@@ -39,10 +39,10 @@ class MailGift {
   /// "🪙 500 · 🚩 3" 요약(0인 항목 생략).
   String get rewardSummary {
     final parts = <String>[];
-    if (coins > 0) parts.add('🪙 ${formatNumber(coins)}');
-    if (flags > 0) parts.add('🚩 $flags');
-    if (megaphones > 0) parts.add('📢 $megaphones');
-    if (radars > 0) parts.add('📡 $radars');
+    if (coins > 0) parts.add('코인 ${formatNumber(coins)}');
+    if (flags > 0) parts.add('자동깃발 $flags');
+    if (megaphones > 0) parts.add('확성기 $megaphones');
+    if (radars > 0) parts.add('레이더 $radars');
     return parts.join(' · ');
   }
 }

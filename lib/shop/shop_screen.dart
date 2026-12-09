@@ -3,15 +3,17 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../core/haptics.dart';
+import '../core/icons.dart';
 import '../core/local_store.dart';
 import '../core/theme.dart';
 import '../core/types.dart';
 import '../core/ui.dart';
+import '../game/cell_view.dart' show MineGlyph;
 import 'rewarded_ads.dart';
 import 'shop_logic.dart';
 
-/// 코인 상점 — Swift ShopView 이식. 잔액 + [🎰 뽑기 | 🪙 충전] 두 탭.
-/// 뽑기: 결과 카드(단일 🎰 / ×3 슬롯 3릴) + 뽑기 버튼 + 획득 확률 + 보유 아이템.
+/// 코인 상점 — Swift ShopView 이식. 잔액 + [뽑기 | 충전] 두 탭.
+/// 뽑기: 결과 카드(슬롯 3칸 — 단일은 가운데만 / ×3은 3릴) + 뽑기 버튼 + 획득 확률 + 보유 아이템.
 /// 충전: 광고 보고 무료 코인(하루 한도). 광고는 시뮬레이션(실제 AdMob 미연동).
 class ShopScreen extends StatefulWidget {
   const ShopScreen({super.key, this.initialTab = 0});
@@ -29,7 +31,6 @@ class _ShopScreenState extends State<ShopScreen>
   late int _tab = widget.initialTab;
 
   GachaItem? _lastDrawn;
-  int _popKey = 0; // 결과가 '팡' 튀는 연출 트리거
   late final AnimationController _nope = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 240));
 
@@ -41,8 +42,6 @@ class _ShopScreenState extends State<ShopScreen>
   TripleDrawResult? _tripleResult;
   bool _jackpotGlow = false;
   Timer? _spinTimer;
-
-  static const _gold = AppTheme.gold;
 
   @override
   void initState() {
@@ -68,34 +67,47 @@ class _ShopScreenState extends State<ShopScreen>
           ListenableBuilder(
             listenable: _s,
             builder: (context, _) => SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _balanceCard(t),
-                  const SizedBox(height: 18),
+                  AppCard(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 20, vertical: 18),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Expanded(child: Text('내 코인', style: AppText.label(t))),
+                        Text(formatNumber(_s.coins),
+                            style: TextStyle(
+                                color: t.text,
+                                fontSize: 30,
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: AppText.tabular)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
                   SegmentedPicker<int>(
                     value: _tab,
-                    items: const {0: '🎰 뽑기', 1: '🪙 충전'},
+                    items: const {0: '뽑기', 1: '충전'},
                     onChanged: (v) => setState(() => _tab = v),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 20),
                   if (_tab == 0) ...[
                     _resultCard(t),
-                    const SizedBox(height: 18),
-                    _drawButtons(t),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 20),
                     _oddsSection(t),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 20),
                     _inventory(t),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 20),
                     _earnHint(t),
                   ] else ...[
                     _freeCoinsSection(t),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 20),
                     Text('코인은 계정 연동 시 클라우드에 안전하게 보관돼요.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: t.textTertiary, fontSize: 11)),
+                        textAlign: TextAlign.center, style: AppText.cap(t)),
                   ],
                 ],
               ),
@@ -110,160 +122,65 @@ class _ShopScreenState extends State<ShopScreen>
     );
   }
 
-  // MARK: 잔액 카드
-
-  Widget _balanceCard(AppTheme t) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 22),
-      decoration: BoxDecoration(
-        color: t.fill,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _gold.withValues(alpha: 0.35), width: 1.5),
-        boxShadow: [
-          BoxShadow(
-              color: _gold.withValues(alpha: 0.18),
-              blurRadius: 18,
-              offset: const Offset(0, 6))
-        ],
-      ),
-      child: Column(
+  Widget _section(AppTheme t, String label, List<Widget> children) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('내 코인',
-              style: TextStyle(
-                  color: t.textSecondary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600)),
+          Text(label, style: AppText.label(t)),
           const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const GoldenMineIcon(size: 38),
-              const SizedBox(width: 10),
-              Text(formatNumber(_s.coins),
-                  style: TextStyle(
-                      color: t.text,
-                      fontSize: 40,
-                      fontWeight: FontWeight.w900)),
-            ],
-          ),
+          ...children,
         ],
-      ),
-    );
-  }
-
-  Widget _sectionLabel(AppTheme t, String text, Color accent) => Row(children: [
-        Container(
-            width: 7,
-            height: 7,
-            decoration: BoxDecoration(color: accent, shape: BoxShape.circle)),
-        const SizedBox(width: 7),
-        Text(text,
-            style: TextStyle(
-                color: t.textSecondary,
-                fontSize: 13,
-                fontWeight: FontWeight.bold)),
-      ]);
+      );
 
   // MARK: 무료 코인 — 광고 보상
 
   Widget _freeCoinsSection(AppTheme t) {
     final remaining = _s.remainingRewardedAds;
     final soldOut = remaining <= 0;
-    const green1 = Color.fromRGBO(51, 168, 133, 1);
-    const green2 = Color.fromRGBO(41, 133, 107, 1);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _sectionLabel(t, '무료 코인', AppTheme.multiAccent),
-        const SizedBox(height: 10),
-        PlainButton(
-          onTap: soldOut ? null : _watchRewardedAd,
-          child: Opacity(
-            opacity: soldOut ? 0.7 : 1,
-            child: Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: soldOut
-                      ? [
-                          Colors.grey.withValues(alpha: 0.55),
-                          Colors.grey.withValues(alpha: 0.4)
-                        ]
-                      : const [green1, green2],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
+    return _section(t, '무료 코인', [
+      AppCard(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('광고 보고 코인 받기', style: AppText.t1(t)),
+                    const SizedBox(height: 3),
+                    Text(
+                        soldOut
+                            ? '오늘은 모두 받았어요 · 내일 다시!'
+                            : '30초 광고 시청 시 +${LocalStore.adRewardCoins} 코인',
+                        style: TextStyle(color: t.text2, fontSize: 13)),
+                  ],
                 ),
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: soldOut
-                    ? null
-                    : [
-                        BoxShadow(
-                            color: green2.withValues(alpha: 0.35),
-                            blurRadius: 10,
-                            offset: const Offset(0, 5))
-                      ],
               ),
-              child: Row(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Container(
-                    width: 46,
-                    height: 46,
-                    decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.22),
-                        shape: BoxShape.circle),
-                    child: const Icon(Icons.smart_display,
-                        size: 22, color: Colors.white),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('광고 보고 코인 받기',
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold)),
-                        const SizedBox(height: 3),
-                        Text(
-                            soldOut
-                                ? '오늘은 모두 받았어요 · 내일 다시!'
-                                : '30초 광고 시청 시 +${LocalStore.adRewardCoins} 코인',
-                            style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.9),
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500)),
-                      ],
-                    ),
-                  ),
-                  Column(
-                    children: [
-                      Text('$remaining/${LocalStore.dailyAdLimit}',
-                          style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w900)),
-                      const SizedBox(height: 2),
-                      Text('오늘 남음',
-                          style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.85),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w500)),
-                    ],
-                  ),
+                  Text('$remaining / ${LocalStore.dailyAdLimit}',
+                      style: TextStyle(
+                          color: t.text,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: AppText.tabular)),
+                  const SizedBox(height: 2),
+                  Text('오늘 남음', style: TextStyle(color: t.text3, fontSize: 11)),
                 ],
               ),
-            ),
-          ),
+            ]),
+            const SizedBox(height: 14),
+            AppButton(soldOut ? '내일 다시 받을 수 있어요' : '광고 보기',
+                onTap: soldOut ? null : _watchRewardedAd),
+          ],
         ),
-        const SizedBox(height: 10),
-        Text('하루 ${LocalStore.dailyAdLimit}번까지 광고를 보고 코인을 받을 수 있어요.',
-            style: TextStyle(
-                color: t.textTertiary,
-                fontSize: 11,
-                fontWeight: FontWeight.w500)),
-      ],
-    );
+      ),
+      const SizedBox(height: 8),
+      Text('하루 ${LocalStore.dailyAdLimit}번까지 광고를 보고 코인을 받을 수 있어요.',
+          style: AppText.cap(t)),
+    ]);
   }
 
   /// 광고 보고 코인 받기 — 실제 AdMob 보상형 광고. 미준비(로딩 중·노필·개발)면 시뮬레이션 광고로 폴백.
@@ -272,7 +189,7 @@ class _ShopScreenState extends State<ShopScreen>
     Haptics.tap();
     void reward() {
       final r = _s.claimRewardedAd();
-      if (r != null) _toast.show('🪙 +$r 코인 받았어요!');
+      if (r != null) _toast.show('+$r 코인 받았어요');
     }
 
     if (RewardedAdManager.shared.present(reward)) return;
@@ -286,168 +203,107 @@ class _ShopScreenState extends State<ShopScreen>
     ));
   }
 
-  // MARK: 결과 카드
+  // MARK: 결과 카드 — 슬롯 3칸 + 제목/설명 + 뽑기 버튼 2개
 
   Widget _resultCard(AppTheme t) {
+    final List<GachaItem?> slots;
+    final List<bool> landed;
+    if (_tripleActive) {
+      slots = _reelItems;
+      landed = _reelLanded;
+    } else {
+      slots = [null, _lastDrawn, null];
+      landed = [false, _lastDrawn != null, false];
+    }
+    final String headline;
+    final String blurb;
+    if (_tripleActive) {
+      headline = _tripleHeadline;
+      blurb = _tripleBlurb;
+    } else {
+      headline = _lastDrawn?.itemName ?? '무엇이 나올까?';
+      blurb = _lastDrawn?.blurb ?? '코인을 써서 아이템을 뽑아보세요';
+    }
     return AnimatedBuilder(
       animation: _nope,
-      builder: (_, child) => Transform.rotate(
-          angle: (_nope.value < 0.5 ? _nope.value : 1 - _nope.value) *
-              2 *
-              0.07,
+      builder: (_, child) => Transform.translate(
+          offset: Offset(
+              (_nope.value < 0.5 ? _nope.value : 1 - _nope.value) * 2 * 8, 0),
           child: child),
-      child: _tripleActive ? _tripleResultCard(t) : _singleResultCard(t),
-    );
-  }
-
-  BoxDecoration _cardDeco({bool glow = false}) => BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            _gold.withValues(alpha: glow ? 0.45 : 0.22),
-            _gold.withValues(alpha: 0.06)
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 300),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        decoration: BoxDecoration(
+          color: t.card,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+              color: _jackpotGlow ? t.accent : Colors.transparent, width: 1.5),
+        ),
+        child: Column(
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var i = 0; i < 3; i++) ...[
+                  if (i > 0) const SizedBox(width: 10),
+                  _slot(t, slots[i], landed[i]),
+                ],
+              ],
+            ),
+            const SizedBox(height: 18),
+            Text(headline,
+                style: TextStyle(
+                    color: t.text, fontSize: 18, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            Text(blurb,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    color: _jackpotGlow ? t.accent : t.text2, fontSize: 13)),
+            const SizedBox(height: 20),
+            Opacity(
+              opacity: _spinning ? 0.6 : 1,
+              child: Row(children: [
+                Expanded(
+                    child: _drawButton(t,
+                        title: '뽑기',
+                        sub: '${LocalStore.drawCost} 코인',
+                        enabled: _s.coins >= LocalStore.drawCost,
+                        primary: false,
+                        onTap: _performDraw)),
+                const SizedBox(width: 8),
+                Expanded(
+                    child: _drawButton(t,
+                        title: '×3 뽑기',
+                        sub: '${LocalStore.tripleDrawCost} 코인 · 잭팟 찬스',
+                        enabled: _s.coins >= LocalStore.tripleDrawCost,
+                        primary: true,
+                        onTap: _performTripleDraw)),
+              ]),
+            ),
           ],
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
         ),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-            color: _gold.withValues(alpha: glow ? 0.95 : 0.45),
-            width: glow ? 2.5 : 1.5),
-        boxShadow: [
-          BoxShadow(
-              color: _gold.withValues(alpha: glow ? 0.5 : 0.25),
-              blurRadius: glow ? 26 : 18,
-              offset: const Offset(0, 6))
-        ],
-      );
-
-  Widget _singleResultCard(AppTheme t) {
-    final item = _lastDrawn;
-    return Column(
-      children: [
-        Container(
-          height: 196,
-          alignment: Alignment.center,
-          decoration: _cardDeco(),
-          child: TweenAnimationBuilder<double>(
-            key: ValueKey(_popKey),
-            tween: Tween(begin: _popKey == 0 ? 1.0 : 0.7, end: 1.0),
-            duration: const Duration(milliseconds: 500),
-            curve: Curves.elasticOut,
-            builder: (_, s, child) => Transform.scale(scale: s, child: child),
-            child: Text(item?.emoji ?? '🎰',
-                style: const TextStyle(fontSize: 88, height: 1.1)),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text(item?.itemName ?? '무엇이 나올까?',
-            style: TextStyle(
-                color: t.text, fontSize: 18, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 12),
-        Text(item?.blurb ?? '코인을 써서 아이템을 뽑아보세요',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-                color: t.textSecondary,
-                fontSize: 13,
-                fontWeight: FontWeight.w500)),
-      ],
+      ),
     );
   }
 
-  Widget _tripleResultCard(AppTheme t) {
-    return Column(
-      children: [
-        SizedBox(
-          height: 196,
-          child: Stack(
-            clipBehavior: Clip.none,
-            alignment: Alignment.center,
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 400),
-                decoration: _cardDeco(glow: _jackpotGlow),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (var i = 0; i < 3; i++) ...[
-                      if (i > 0) const SizedBox(width: 12),
-                      _reelCell(t, i),
-                    ],
-                  ],
-                ),
-              ),
-              if (_jackpotGlow)
-                Positioned(
-                  top: 98 - 74 - 18,
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: 1),
-                    duration: const Duration(milliseconds: 450),
-                    curve: Curves.elasticOut,
-                    builder: (_, v, child) =>
-                        Transform.scale(scale: v, child: child),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 7),
-                      decoration: BoxDecoration(
-                        color: _gold,
-                        borderRadius: BorderRadius.circular(100),
-                        boxShadow: [
-                          BoxShadow(
-                              color: _gold.withValues(alpha: 0.6),
-                              blurRadius: 12,
-                              offset: const Offset(0, 3))
-                        ],
-                      ),
-                      child: const Text('✨ 잭팟 ✨',
-                          style: TextStyle(
-                              color: Colors.black,
-                              fontSize: 22,
-                              fontWeight: FontWeight.w900)),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text(_tripleHeadline,
-            style: TextStyle(
-                color: t.text, fontSize: 18, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 12),
-        Text(_tripleBlurb,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-                color: _jackpotGlow ? _gold : t.textSecondary,
-                fontSize: 13,
-                fontWeight: FontWeight.w500)),
-      ],
-    );
-  }
-
-  Widget _reelCell(AppTheme t, int i) {
-    final landed = _reelLanded[i];
+  Widget _slot(AppTheme t, GachaItem? item, bool landed) {
     return AnimatedScale(
-      scale: landed ? 1.0 : 0.9,
+      scale: landed ? 1.0 : 0.94,
       duration: const Duration(milliseconds: 250),
       curve: Curves.elasticOut,
-      child: Opacity(
-        opacity: landed ? 1 : 0.8,
-        child: Container(
-          width: 78,
-          height: 108,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.10),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-                color: landed ? _gold : t.border.withValues(alpha: 0.4),
-                width: landed ? 2.5 : 1),
-          ),
-          child: Text(_reelItems[i].emoji, style: const TextStyle(fontSize: 50)),
+      child: Container(
+        width: 72,
+        height: 72,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: landed ? t.accentSoft : t.card2,
+          borderRadius: BorderRadius.circular(10),
         ),
+        child: item == null
+            ? Text('?',
+                style: TextStyle(
+                    color: t.text3, fontSize: 26, fontWeight: FontWeight.w700))
+            : AppIcon(item.icon, size: 30, color: landed ? t.accent : t.text2),
       ),
     );
   }
@@ -456,174 +312,81 @@ class _ShopScreenState extends State<ShopScreen>
     if (_spinning) return '두근두근…';
     final r = _tripleResult;
     if (r == null) return '×3 뽑기';
-    return r.jackpot ? '잭팟! 🎉' : '획득 완료!';
+    return r.jackpot ? '잭팟!' : '획득 완료';
   }
 
   String get _tripleBlurb {
     if (_spinning) return '슬롯 3개가 모두 같으면 잭팟!';
     final r = _tripleResult;
     if (r == null) return '';
-    if (r.jackpot) return '모든 아이템을 3개씩 받았어요!';
-    return '${r.reels.map((e) => '${e.emoji} ${e.itemName}').join(' · ')} 획득!';
-  }
-
-  // MARK: 뽑기 버튼
-
-  Widget _drawButtons(AppTheme t) {
-    return Opacity(
-      opacity: _spinning ? 0.6 : 1,
-      child: Row(
-        children: [
-          Expanded(
-            child: _drawButton(t,
-                title: '뽑기',
-                cost: LocalStore.drawCost,
-                enabled: _s.coins >= LocalStore.drawCost,
-                primary: false,
-                onTap: _performDraw),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: _drawButton(t,
-                title: '×3 뽑기',
-                cost: LocalStore.tripleDrawCost,
-                enabled: _s.coins >= LocalStore.tripleDrawCost,
-                primary: true,
-                onTap: _performTripleDraw),
-          ),
-        ],
-      ),
-    );
+    if (r.jackpot) return '모든 아이템을 3개씩 받았어요';
+    return '${r.reels.map((e) => e.itemName).join(' · ')} 획득';
   }
 
   Widget _drawButton(AppTheme t,
       {required String title,
-      required int cost,
+      required String sub,
       required bool enabled,
       required bool primary,
       required VoidCallback onTap}) {
-    final fg = enabled ? Colors.white : t.textTertiary;
+    final on = enabled && !_spinning;
+    final fg = primary ? AppTheme.onAccent : t.text;
     return PlainButton(
-      onTap: (!enabled || _spinning) ? null : onTap,
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.topCenter,
-        children: [
-          Container(
-            height: 60,
-            decoration: BoxDecoration(
-              color: enabled ? null : t.fill,
-              gradient: enabled
-                  ? LinearGradient(
-                      colors: primary
-                          ? const [_gold, Color.fromRGBO(237, 153, 41, 1)]
-                          : [_gold, _gold.withValues(alpha: 0.82)],
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                    )
-                  : null,
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: enabled
-                  ? [
-                      BoxShadow(
-                          color: _gold.withValues(alpha: 0.4),
-                          blurRadius: 10,
-                          offset: const Offset(0, 5))
-                    ]
-                  : null,
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(title,
-                    style: TextStyle(
-                        color: fg, fontSize: 17, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 3),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const GoldenMineIcon(size: 13),
-                    const SizedBox(width: 4),
-                    Text('$cost',
-                        style: TextStyle(
-                            color: fg.withValues(alpha: 0.95),
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600)),
-                  ],
-                ),
-              ],
-            ),
+      onTap: on ? onTap : _coinShortFeedback,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.4,
+        child: Container(
+          height: 56,
+          decoration: BoxDecoration(
+              color: primary ? t.accentBg : t.card2,
+              borderRadius: BorderRadius.circular(10)),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(title,
+                  style: TextStyle(
+                      color: fg, fontSize: 16, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 2),
+              Text(sub,
+                  style: TextStyle(
+                      color: primary ? fg.withValues(alpha: .85) : t.text2,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      fontFeatures: AppText.tabular)),
+            ],
           ),
-          if (primary)
-            Positioned(
-              top: -7,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(100),
-                  boxShadow: [
-                    BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.15),
-                        blurRadius: 2,
-                        offset: const Offset(0, 1))
-                  ],
-                ),
-                child: const Text('잭팟 찬스',
-                    style: TextStyle(
-                        color: Colors.black,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w900)),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }
 
   // MARK: 획득 확률 (루트박스 확률 공개)
 
-  static String _formatPercent(double p) => p == p.roundToDouble()
-      ? '${p.toInt()}%'
-      : '${p.toStringAsFixed(1)}%';
+  static String _formatPercent(double p) =>
+      p == p.roundToDouble() ? '${p.toInt()}%' : '${p.toStringAsFixed(1)}%';
 
   Widget _oddsSection(AppTheme t) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _sectionLabel(t, '획득 확률', _gold),
-        for (final item in GachaItem.values) ...[
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-                color: t.fill, borderRadius: BorderRadius.circular(10)),
-            child: Row(children: [
-              Text(item.emoji, style: const TextStyle(fontSize: 18)),
-              const SizedBox(width: 10),
-              Text(item.itemName,
-                  style: TextStyle(
-                      color: t.textSecondary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600)),
-              const Spacer(),
-              Text(_formatPercent(item.drawPercent),
-                  style: TextStyle(
-                      color: t.text,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w900)),
-            ]),
+    return _section(t, '획득 확률', [
+      AppList(children: [
+        for (final item in GachaItem.values)
+          AppRow(
+            minHeight: 46,
+            leading: AppIcon(item.icon, size: 18, color: t.text2),
+            title: item.itemName,
+            titleStyle: TextStyle(color: t.text, fontSize: 14),
+            trailing: Text(_formatPercent(item.drawPercent),
+                style: TextStyle(
+                    color: t.text,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: AppText.tabular)),
           ),
-        ],
-        const SizedBox(height: 8),
-        Text('아이템은 위 확률에 따라 무작위로 지급돼요.',
-            style: TextStyle(color: t.textTertiary, fontSize: 11)),
-        const SizedBox(height: 8),
-        const Text('×3 뽑기는 위 확률로 3번 뽑아요. 슬롯 3개가 모두 같으면 잭팟! 모든 아이템을 3개씩 드려요.',
-            style: TextStyle(
-                color: _gold, fontSize: 11, fontWeight: FontWeight.w600)),
-      ],
-    );
+      ]),
+      const SizedBox(height: 8),
+      Text(
+          '아이템은 위 확률에 따라 무작위로 지급돼요. ×3 뽑기는 위 확률로 3번 뽑고, 슬롯 3개가 모두 같으면 잭팟으로 모든 아이템을 3개씩 드려요.',
+          style: AppText.cap(t)),
+    ]);
   }
 
   // MARK: 보유 아이템
@@ -635,65 +398,44 @@ class _ShopScreenState extends State<ShopScreen>
       };
 
   Widget _inventory(AppTheme t) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _sectionLabel(t, '보유 아이템', _gold),
-        for (final item in GachaItem.values) ...[
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-                color: t.fill, borderRadius: BorderRadius.circular(12)),
-            child: Row(children: [
-              Text(item.emoji, style: const TextStyle(fontSize: 26)),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(item.itemName,
-                        style: TextStyle(
-                            color: t.text,
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 2),
-                    Text(item.blurb,
-                        style: TextStyle(
-                            color: t.textSecondary,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500)),
-                  ],
-                ),
-              ),
-              Text('×${_owned(item)}',
-                  style: TextStyle(
-                      color: t.text,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900)),
-            ]),
+    return _section(t, '보유 아이템', [
+      AppList(children: [
+        for (final item in GachaItem.values)
+          AppRow(
+            leading: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                  color: t.card2, borderRadius: BorderRadius.circular(10)),
+              alignment: Alignment.center,
+              child: AppIcon(item.icon, size: 22, color: t.text),
+            ),
+            title: item.itemName,
+            subtitle: item.blurb,
+            trailing: Text('×${_owned(item)}',
+                style: TextStyle(
+                    color: t.text,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: AppText.tabular)),
           ),
-        ],
-      ],
-    );
+      ]),
+    ]);
   }
 
   Widget _earnHint(AppTheme t) {
     return Column(
       children: [
         if (_s.coins < LocalStore.drawCost) ...[
-          const Text('코인이 부족해요 · 충전 탭에서 채울 수 있어요',
+          Text('코인이 부족해요 · 충전 탭에서 채울 수 있어요',
               style: TextStyle(
-                  color: _gold, fontSize: 12, fontWeight: FontWeight.bold)),
+                  color: t.accent, fontSize: 12, fontWeight: FontWeight.w600)),
           const SizedBox(height: 4),
         ],
         Text(
             '코인은 솔로 클리어(초급 1·중급 5·고급 10·최고급 20)와\n황금지뢰 발견(+${LocalStore.goldenMineReward})으로도 모을 수 있어요',
             textAlign: TextAlign.center,
-            style: TextStyle(
-                color: t.textTertiary,
-                fontSize: 11,
-                fontWeight: FontWeight.w500)),
+            style: AppText.cap(t)),
       ],
     );
   }
@@ -711,9 +453,8 @@ class _ShopScreenState extends State<ShopScreen>
     setState(() {
       _tripleActive = false;
       _lastDrawn = item;
-      _popKey++;
     });
-    _toast.show('${item.emoji} ${item.itemName} 획득!');
+    _toast.show('${item.itemName} 획득');
   }
 
   void _performTripleDraw() {
@@ -771,8 +512,8 @@ class _ShopScreenState extends State<ShopScreen>
       if (result.jackpot) _jackpotGlow = true;
     });
     _toast.show(result.jackpot
-        ? '🎉 잭팟! 모든 아이템 3개씩 획득!'
-        : '${result.reels.map((e) => e.emoji).join(' ')} 획득!');
+        ? '잭팟! 모든 아이템 3개씩 획득'
+        : '${result.reels.map((e) => e.itemName).join(' · ')} 획득');
   }
 
   void _coinShortFeedback() {
@@ -849,7 +590,7 @@ class _RewardedAdViewState extends State<_RewardedAdView> {
                             fontWeight: FontWeight.w600)),
                 ]),
                 const Spacer(),
-                const Text('💣', style: TextStyle(fontSize: 72)),
+                const MineGlyph(size: 72, color: Colors.white),
                 const SizedBox(height: 14),
                 const Text('지뢰 마스터',
                     style: TextStyle(
@@ -867,15 +608,14 @@ class _RewardedAdViewState extends State<_RewardedAdView> {
                   borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(
                     value: (_duration - _secondsLeft) / _duration,
-                    color: AppTheme.gold,
+                    color: AppTheme.accentBlue,
                     backgroundColor: Colors.white.withValues(alpha: 0.15),
                   ),
                 ),
                 const SizedBox(height: 12),
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   if (_finished) ...[
-                    const Icon(Icons.check_circle,
-                        size: 14, color: AppTheme.gold),
+                    const AppIcon(Ic.check, size: 14, color: AppTheme.meColor),
                     const SizedBox(width: 6),
                   ],
                   Text(
@@ -900,4 +640,12 @@ class _RewardedAdViewState extends State<_RewardedAdView> {
       ),
     );
   }
+}
+
+extension GachaItemIcon on GachaItem {
+  Ic get icon => switch (this) {
+        GachaItem.flag => Ic.autoFlag,
+        GachaItem.megaphone => Ic.megaphone,
+        GachaItem.radar => Ic.radar,
+      };
 }

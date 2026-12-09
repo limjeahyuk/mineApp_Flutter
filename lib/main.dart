@@ -42,8 +42,17 @@ class MineApp extends StatelessWidget {
       brightness: b,
       useMaterial3: true,
       colorScheme: ColorScheme.fromSeed(
-          seedColor: AppTheme.soloAccent, brightness: b, surface: t.surface),
+          seedColor: t.accentBg,
+          brightness: b,
+          surface: t.surface,
+          primary: t.accent),
       scaffoldBackgroundColor: t.bg,
+      // 시안 폰트 스택 — iOS는 Apple SD Gothic Neo, Android는 시스템 한글 글꼴(Noto Sans CJK).
+      fontFamilyFallback: const ['Apple SD Gothic Neo', 'Noto Sans KR'],
+      textSelectionTheme: TextSelectionThemeData(cursorColor: t.accent),
+      bottomSheetTheme: BottomSheetThemeData(
+          dragHandleColor: t.text3.withValues(alpha: .5),
+          dragHandleSize: const Size(36, 4)),
       splashFactory: NoSplash.splashFactory,
       highlightColor: Colors.transparent,
     );

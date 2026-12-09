@@ -1,7 +1,7 @@
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
 
 import '../core/haptics.dart';
+import '../core/icons.dart';
 import '../core/local_store.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
@@ -21,8 +21,6 @@ class _MailScreenState extends State<MailScreen> {
   final LocalStore _s = LocalStore.shared;
   List<MailGift> _gifts = [];
   bool _loaded = false;
-
-  static const _accent = Color.fromRGBO(242, 158, 64, 1); // 따뜻한 앰버
 
   @override
   void initState() {
@@ -56,11 +54,10 @@ class _MailScreenState extends State<MailScreen> {
           ? Center(child: CupertinoActivityIndicator(color: t.textSecondary))
           : _gifts.isEmpty
               ? _empty(t)
-              : ListView.separated(
-                  padding: const EdgeInsets.all(20),
-                  itemCount: _gifts.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 12),
-                  itemBuilder: (_, i) => _giftCard(t, _gifts[i]),
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                  child: AppList(
+                      children: [for (final g in _gifts) _giftCard(t, g)]),
                 ),
     );
   }
@@ -69,88 +66,48 @@ class _MailScreenState extends State<MailScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.card_giftcard_outlined, size: 44, color: t.textTertiary),
+            AppIcon(Ic.gift, size: 36, color: t.text3),
             const SizedBox(height: 12),
             Text('받을 선물이 없어요',
                 style: TextStyle(
-                    color: t.textSecondary,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500)),
+                    color: t.text2, fontSize: 15, fontWeight: FontWeight.w500)),
           ],
         ),
       );
 
   Widget _giftCard(AppTheme t, MailGift g) {
     final claimed = _s.isMailClaimed(g.id);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: t.fill,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-            color: claimed ? Colors.transparent : _accent.withValues(alpha: 0.35)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            const Icon(Icons.card_giftcard, size: 16, color: _accent),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(g.title,
-                  style: TextStyle(
-                      color: t.text, fontSize: 16, fontWeight: FontWeight.bold)),
-            ),
-          ]),
-          const SizedBox(height: 8),
+          Text(g.title,
+              style: TextStyle(
+                  color: t.text, fontSize: 16, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
           Text(g.dateText,
               style: TextStyle(
-                  color: t.textTertiary,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500)),
+                  color: t.text3, fontSize: 12, fontFeatures: AppText.tabular)),
           if (g.body.isNotEmpty) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Text(g.body,
-                style: TextStyle(color: t.textSecondary, fontSize: 14)),
+                style: TextStyle(color: t.text2, fontSize: 14, height: 1.55)),
           ],
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           Row(children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              decoration: BoxDecoration(
-                  color: _accent.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(100)),
+            Expanded(
               child: Text(g.rewardSummary,
                   style: TextStyle(
-                      color: t.text, fontSize: 14, fontWeight: FontWeight.bold)),
+                      color: t.text,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: AppText.tabular)),
             ),
-            const Spacer(),
-            PlainButton(
-              onTap: claimed ? null : () => _claim(g),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: BoxDecoration(
-                  color: claimed ? t.fill : _accent,
-                  borderRadius: BorderRadius.circular(100),
-                  border: Border.all(
-                      color: claimed
-                          ? t.border.withValues(alpha: 0.5)
-                          : Colors.transparent),
-                ),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(claimed ? Icons.check : Icons.move_to_inbox,
-                      size: 14,
-                      color: claimed ? t.textTertiary : Colors.white),
-                  const SizedBox(width: 5),
-                  Text(claimed ? '받음' : '받기',
-                      style: TextStyle(
-                          color: claimed ? t.textTertiary : Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold)),
-                ]),
-              ),
-            ),
+            const SizedBox(width: 8),
+            claimed
+                ? const AppButton('받음', small: true, icon: Ic.check)
+                : AppButton('받기', small: true, onTap: () => _claim(g)),
           ]),
         ],
       ),

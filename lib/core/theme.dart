@@ -46,6 +46,10 @@ class ColorTheme {
         c(v * (1 - mix) + g * mix), c(v * (1 - mix) + b * mix));
   }
 
+  /// 시안 표면색에 대표색을 옅게 섞는다. 다크는 조금 더 진하게.
+  Color tint(Color base, bool dark) =>
+      tinted ? Color.lerp(base, accent, dark ? 0.10 : 0.08)! : base;
+
   static const classic = ColorTheme('classic', '클래식', 0.5, 0.5, 0.5, false);
 
   static const all = <ColorTheme>[
@@ -74,8 +78,8 @@ void selectColorTheme(String id) {
   colorThemeNotifier.value = id;
 }
 
-/// Swift `Theme`(Core/Theme.swift) 이식 — 다크 우선 + 라이트 적응, 무채색(회색조) 기반.
-/// 색상 테마(틴트 스킨)는 클래식(무채색)만 이식(원본 기본값). 글자색은 항상 무채색.
+/// 디자인 시안(app.css) 팔레트 — 다크 우선 grayscale + 포인트 파랑 1색, 다크/라이트 두 벌.
+/// 표면색(배경·카드·보드)에만 색상 테마(스킨) 틴트가 들어가고 글자색은 무채색.
 class AppTheme {
   AppTheme(this.dark);
   final bool dark;
@@ -83,53 +87,75 @@ class AppTheme {
   static AppTheme of(BuildContext c) =>
       AppTheme(Theme.of(c).brightness == Brightness.dark);
 
-  static Color _white(double v) {
-    final n = (v * 255).round().clamp(0, 255);
-    return Color.fromARGB(255, n, n, n);
-  }
-
   /// 표면용(색상 테마 틴트 적용).
-  Color _g(double d, double l) =>
-      ColorTheme.active.tintedSurface(dark ? d : l, dark);
+  Color _g(int d, int l) => ColorTheme.active.tint(Color(dark ? d : l), dark);
+  Color _c(int d, int l) => Color(dark ? d : l);
 
-  /// 글자용(항상 무채색).
-  Color _n(double d, double l) => _white(dark ? d : l);
+  // 배경 / 표면 (--bg --surface --card --card2 --seg-on --line)
+  Color get bg => _g(0xFF121314, 0xFFF4F4F5);
+  Color get surface => _g(0xFF18191B, 0xFFF4F4F5);
+  Color get card => _g(0xFF202124, 0xFFFFFFFF);
+  Color get card2 => _g(0xFF2B2C2F, 0xFFEAEAEC);
+  Color get segOn => _g(0xFF3D3E42, 0xFFFFFFFF);
+  Color get line => _g(0xFF2F3033, 0xFFE4E4E7);
+  Color get peek => _c(0xFF070708, 0xFFD6D6DA);
+  Color get dim => dark ? const Color(0x8C000000) : const Color(0x52000000);
+  List<BoxShadow> get shadow => [
+        BoxShadow(
+            color: Colors.black.withValues(alpha: dark ? .35 : .10),
+            blurRadius: 24,
+            offset: const Offset(0, 8))
+      ];
 
-  // 배경 / 표면
-  Color get bg => _g(0.085, 0.96);
-  Color get surface => _g(0.115, 1.0);
-  Color get fill => _g(0.16, 0.90);
-  Color get fillElevated => _g(0.24, 0.84);
-  Color get border => _g(0.34, 0.80);
+  // 예전 이름(화면 코드 호환): fill=카드, fillElevated=카드2, border=선.
+  Color get fill => card;
+  Color get fillElevated => card2;
+  Color get border => line;
 
   // 텍스트 (무채색)
-  Color get text => _n(0.96, 0.12);
-  Color get textSecondary => _n(0.60, 0.40);
-  Color get textTertiary => _n(0.45, 0.55);
+  Color get text => _c(0xFFECECED, 0xFF17181A);
+  Color get text2 => _c(0xFFA3A5AA, 0xFF55585E);
+  Color get text3 => _c(0xFF8B8E94, 0xFF6B6E75);
+  Color get textSecondary => text2;
+  Color get textTertiary => text3;
+
+  // 포인트(파랑)
+  Color get accent => _c(0xFF6C9EF8, 0xFF1F5FD1);
+  Color get accentBg => _c(0xFF2F6BD6, 0xFF1F5FD1);
+  static const onAccent = Colors.white;
+  Color get accentSoft =>
+      dark ? const Color(0x246C9EF8) : const Color(0xFFE7EEFB);
+  Color get glow => dark ? const Color(0x596C9EF8) : const Color(0x381F5FD1);
 
   // 게임 보드
-  Color get boardFrame => _g(0.16, 0.78);
-  Color get cellRevealed => _g(0.13, 0.88);
-  Color get cellRevealedStroke => _g(0.22, 0.74);
-  Color get cellClosedTop => _g(0.34, 0.82);
-  Color get cellClosedBottom => _g(0.22, 0.70);
-  Color get cellClosedStroke => _g(0.45, 0.62);
-  Color get cellExploded => dark
-      ? const Color.fromRGBO(140, 31, 31, 1) // (0.55,0.12,0.12)
-      : const Color.fromRGBO(245, 158, 148, 1); // (0.96,0.62,0.58)
+  Color get boardFrame => _g(0xFF27282B, 0xFFD8D9DC);
+  Color get cellClosed => _g(0xFF45474D, 0xFFC5C8CE);
+  Color get cellRevealed => _g(0xFF1B1C1E, 0xFFFBFBFC);
+  Color get cellFog => _g(0xFF2F3034, 0xFFE6E7E9);
+  Color get cellHi => dark ? const Color(0x1AFFFFFF) : const Color(0xBFFFFFFF);
+  Color get cellLo => dark ? const Color(0x59000000) : const Color(0x29000000);
+  Color get cellExploded => const Color(0xFFE5484D);
+  Color get flag => _c(0xFFFF5A4F, 0xFFD92D20);
+  Color get opp => _c(0xFFFF9A4D, 0xFFC4620A);
+  Color get mine => _c(0xFFECECED, 0xFF1B1C1F);
+  // 예전 이름 호환
+  Color get cellClosedTop => cellClosed;
+  Color get cellClosedBottom => cellClosed;
+  Color get cellClosedStroke => cellLo;
+  Color get cellRevealedStroke => boardFrame;
 
-  // 강조색 (모드 카드 등, 라이트/다크 공통 — 원본과 동일 RGB)
-  static const soloAccent = Color.fromRGBO(64, 140, 242, 1); // (0.25,0.55,0.95)
-  static const multiAccent = Color.fromRGBO(51, 158, 128, 1); // (0.20,0.62,0.50)
-  static const meColor = Color.fromRGBO(77, 166, 255, 1); // (0.30,0.65,1.00)
-  static const oppColor = Color.fromRGBO(250, 128, 82, 1); // (0.98,0.50,0.32)
-  static const gold = Color.fromRGBO(242, 199, 77, 1); // (0.95,0.78,0.30)
-  static const accentBlue = Color.fromRGBO(51, 115, 217, 1); // (0.20,0.45,0.85)
-  static const accentGreen = Color.fromRGBO(51, 140, 102, 1); // (0.20,0.55,0.40)
-  static const dangerRed = Color.fromRGBO(230, 77, 61, 1); // (0.90,0.30,0.24)
-  static const itemPurple = Color.fromRGBO(148, 107, 245, 1); // (0.58,0.42,0.96)
-  static const radarSky = Color.fromRGBO(51, 173, 219, 1); // (0.20,0.68,0.86)
-  static const ledRed = Color.fromRGBO(255, 59, 48, 1); // (1.0,0.23,0.19)
+  // 강조색 — 시안은 포인트 1색이라 대부분 accent로 모은다. 상대(주황)·위험(빨강)만 따로.
+  static const soloAccent = Color(0xFF2F6BD6);
+  static const multiAccent = Color(0xFF2F6BD6);
+  static const meColor = Color(0xFF6C9EF8);
+  static const oppColor = Color(0xFFFF9A4D);
+  static const gold = Color(0xFFF2C74D);
+  static const accentBlue = Color(0xFF2F6BD6);
+  static const accentGreen = Color(0xFF2F6BD6);
+  static const dangerRed = Color(0xFFE5484D);
+  static const itemPurple = Color(0xFF6C9EF8);
+  static const radarSky = Color(0xFF6C9EF8);
+  static const ledRed = Color(0xFFE5484D);
 }
 
 /// 코드로 그린 '황금 지뢰' 아이콘 — 코인(통화) 표시. Swift `GoldenMineIcon` 이식.
@@ -197,24 +223,10 @@ class _GoldenMinePainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-/// 숫자(주변 지뢰 수) 색 — Swift CellView.numberColor의 dark/light 값 그대로.
+/// 숫자(주변 지뢰 수) 색 — 시안 --n1..--n8.
 Color minesweeperNumberColor(int n, bool dark) {
-  switch (n) {
-    case 1:
-      return dark ? const Color(0xFF66B3FF) : const Color(0xFF1933D9);
-    case 2:
-      return dark ? const Color(0xFF66D973) : const Color(0xFF1A801F);
-    case 3:
-      return dark ? const Color(0xFFFF7373) : const Color(0xFFCC0D0D);
-    case 4:
-      return dark ? const Color(0xFFB394FF) : const Color(0xFF4D1A8C);
-    case 5:
-      return dark ? const Color(0xFFFFB852) : const Color(0xFF8C330D);
-    case 6:
-      return dark ? const Color(0xFF59D9D9) : const Color(0xFF0D7380);
-    case 7:
-      return dark ? const Color(0xFFEBEBEB) : const Color(0xFF1A1A1A);
-    default:
-      return dark ? const Color(0xFF9E9E9E) : const Color(0xFF666666);
-  }
+  const d = [0xFF6AAAFF, 0xFF5CD27A, 0xFFFF6B6B, 0xFFB78CFF, 0xFFFFB547, 0xFF4FD6D6, 0xFFECECED, 0xFFA3A5AA];
+  const l = [0xFF1D5FD6, 0xFF198038, 0xFFD42C2C, 0xFF6A3FD0, 0xFFA85700, 0xFF0B7F80, 0xFF26282C, 0xFF6B6E75];
+  final i = (n.clamp(1, 8)) - 1;
+  return Color(dark ? d[i] : l[i]);
 }

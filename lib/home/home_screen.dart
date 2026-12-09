@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../core/board.dart';
 import '../core/haptics.dart';
+import '../core/icons.dart';
 import '../core/local_store.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
@@ -44,7 +45,6 @@ class _HomeScreenState extends State<HomeScreen> {
   List<MailGift> _gifts = [];
 
   static const _contentMaxWidth = 460.0;
-  static const _gold = AppTheme.gold;
 
   StreamSubscription<Uri>? _linkSub;
 
@@ -120,6 +120,12 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _openShop(int tab) =>
       presentSheet(context, (_) => ShopScreen(initialTab: tab));
 
+  Future<void> _sheet(Widget screen) async {
+    Haptics.tap();
+    await presentSheet(context, (_) => screen);
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
@@ -128,299 +134,182 @@ class _HomeScreenState extends State<HomeScreen> {
       body: ListenableBuilder(
         listenable: _s,
         builder: (context, _) => SafeArea(
-          child: Column(
-            children: [
-              _topBar(t),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, c) => SingleChildScrollView(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(minHeight: c.maxHeight),
-                      child: Center(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: _contentMaxWidth),
+              child: Column(
+                children: [
+                  _topBar(t),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, c) => SingleChildScrollView(
                         child: ConstrainedBox(
-                          constraints:
-                              const BoxConstraints(maxWidth: _contentMaxWidth),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 20, vertical: 24),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                _titleBlock(t),
-                                const SizedBox(height: 24 + 16),
-                                _modeCards(t),
-                                const SizedBox(height: 16 + 4),
-                                _iconRow(t),
-                              ],
+                          constraints: BoxConstraints(minHeight: c.maxHeight),
+                          child: IntrinsicHeight(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(20, 48, 20, 24),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const ScreenHeading('지뢰 찾기',
+                                      subtitle: '플레이 모드를 선택하세요'),
+                                  const SizedBox(height: 32),
+                                  _modeCard(t,
+                                      title: '솔로 플레이',
+                                      subtitle: '초급 · 중급 · 고급 난이도 도전',
+                                      onTap: _pickSolo),
+                                  const SizedBox(height: 10),
+                                  _modeCard(t,
+                                      title: '멀티 플레이',
+                                      subtitle: '지뢰찾기 · 보물찾기 온라인 대전',
+                                      onTap: () => presentFullScreen(context,
+                                          (_) => const VersusMenuScreen())),
+                                  const SizedBox(height: 10),
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: PlainButton(
+                                      onTap: () => openPractice(
+                                          context, OnboardKind.solo),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 4, vertical: 10),
+                                        child: Text('처음이라면 연습 보드부터',
+                                            style: TextStyle(
+                                                color: t.accent,
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w500)),
+                                      ),
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  const SizedBox(height: 24),
+                                  _menu(t),
+                                ],
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  // MARK: 상단 바
+  // MARK: 상단 바 — 알림·선물함 / 코인 칩·상점
 
   Widget _topBar(AppTheme t) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
-      child: Row(
-        children: [
-          _circleChip(t, Icons.notifications, badge: _hasUnreadNotice,
-              onTap: () async {
-            await presentSheet(context, (_) => const NoticeScreen());
-            if (mounted) setState(() {});
-          }),
-          const SizedBox(width: 8),
-          _circleChip(t, Icons.card_giftcard, badge: _hasUnclaimedMail,
-              onTap: () async {
-            await presentSheet(context, (_) => const MailScreen());
-            if (mounted) setState(() {});
-          }),
-          const Spacer(),
-          _coinChip(t),
-          const SizedBox(width: 8),
-          _circleChip(t, Icons.shopping_bag, onTap: () => _openShop(0)),
-        ],
-      ),
-    );
-  }
-
-  Widget _badgeDot(AppTheme t, double size, double stroke) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: Colors.red,
-          shape: BoxShape.circle,
-          border: Border.all(color: t.bg, width: stroke),
-        ),
-      );
-
-  Widget _circleChip(AppTheme t, IconData icon,
-      {bool badge = false, required VoidCallback onTap}) {
-    return PlainButton(
-      onTap: () {
-        Haptics.tap();
-        onTap();
-      },
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(color: t.fill, shape: BoxShape.circle),
-            child: Icon(icon, size: 17, color: t.text),
+    return AppNavBar(
+      leading: [
+        IconCircle(Ic.bell,
+            semanticLabel: '알림',
+            dot: _hasUnreadNotice,
+            onTap: () => _sheet(const NoticeScreen())),
+        IconCircle(Ic.gift,
+            semanticLabel: '선물함',
+            dot: _hasUnclaimedMail,
+            onTap: () => _sheet(const MailScreen())),
+      ],
+      trailing: [
+        Semantics(
+          label: '코인 ${formatNumber(_s.coins)} · 충전',
+          child: TopButton(
+            onTap: () {
+              Haptics.tap();
+              _openShop(1);
+            },
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              AppIcon(Ic.coin, size: 18, color: t.text2),
+              const SizedBox(width: 6),
+              Text(formatNumber(_s.coins),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: AppText.tabular)),
+            ]),
           ),
-          if (badge)
-            Positioned(right: -1, top: -1, child: _badgeDot(t, 9, 1.5)),
-        ],
-      ),
-    );
-  }
-
-  /// 코인 칩 — 잔액을 보여주고, 누르면 충전 탭이 열린다.
-  Widget _coinChip(AppTheme t) {
-    return PlainButton(
-      onTap: () {
-        Haptics.tap();
-        _openShop(1);
-      },
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
-        decoration: BoxDecoration(
-          color: t.fill,
-          borderRadius: BorderRadius.circular(100),
-          border: Border.all(color: _gold.withValues(alpha: 0.4)),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const GoldenMineIcon(size: 17),
-            const SizedBox(width: 7),
-            Text(formatNumber(_s.coins),
-                style: TextStyle(
-                    color: t.text, fontSize: 15, fontWeight: FontWeight.bold)),
-            const SizedBox(width: 7),
-            const Icon(Icons.add_circle, size: 18, color: _gold),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // MARK: 타이틀
-
-  Widget _titleBlock(AppTheme t) {
-    return Column(
-      children: [
-        const Text('💣', style: TextStyle(fontSize: 52, height: 1.15)),
-        const SizedBox(height: 8),
-        Text('지뢰 찾기',
-            style: TextStyle(
-                color: t.text, fontSize: 30, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 8),
-        Text('플레이 모드를 선택하세요',
-            style: TextStyle(
-                color: t.textSecondary,
-                fontSize: 14,
-                fontWeight: FontWeight.w500)),
+        IconCircle(Ic.shop, semanticLabel: '상점', onTap: () {
+          Haptics.tap();
+          _openShop(0);
+        }),
       ],
     );
   }
 
   // MARK: 솔로 / 멀티 카드
 
-  Widget _modeCards(AppTheme t) => Column(
-        children: [
-          Stack(children: [
-            _modeCard(t,
-                emoji: '🎯',
-                title: '솔로 플레이',
-                subtitle: '초급 · 중급 · 고급 난이도 도전',
-                color: AppTheme.soloAccent,
-                onTap: _pickSolo),
-            Positioned(
-              top: 0,
-              right: 0,
-              child: PracticeHelpButton(
-                  onTap: () => openPractice(context, OnboardKind.solo)),
-            ),
-          ]),
-          const SizedBox(height: 12),
-          _modeCard(t,
-              emoji: '🏁',
-              title: '멀티 플레이',
-              subtitle: '지뢰찾기 · 보물찾기 온라인 대전',
-              color: AppTheme.multiAccent,
-              onTap: () =>
-                  presentFullScreen(context, (_) => const VersusMenuScreen())),
-        ],
-      );
-
   Widget _modeCard(AppTheme t,
-      {required String emoji,
-      required String title,
+      {required String title,
       required String subtitle,
-      required Color color,
       required VoidCallback onTap}) {
-    return PlainButton(
+    return AppCard(
       onTap: () {
         Haptics.tap();
         onTap();
       },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
-        decoration: BoxDecoration(
-          color: t.fill,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: color.withValues(alpha: 0.4)),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 60,
-              height: 60,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.20),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Text(emoji, style: const TextStyle(fontSize: 30)),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title,
-                      style: TextStyle(
-                          color: t.text,
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 4),
-                  Text(subtitle,
-                      style: TextStyle(
-                          color: t.textSecondary,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500)),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right, color: t.textTertiary, size: 20),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // MARK: 아이콘 행 — 가이드 / 랭킹 / 업적 / 내 정보 / 설정
-
-  Widget _iconRow(AppTheme t) {
-    return Row(
-      children: [
-        _iconButton(t, Icons.menu_book, '가이드',
-            () => presentSheet(context, (_) => const GuideScreen())),
-        const SizedBox(width: 12),
-        _iconButton(t, Icons.emoji_events, '랭킹',
-            () => presentSheet(context, (_) => const RankingScreen())),
-        const SizedBox(width: 12),
-        _iconButton(t, Icons.workspace_premium, '업적',
-            () => presentSheet(context, (_) => const AchievementsScreen()),
-            badge: Daily.claimableCount > 0),
-        const SizedBox(width: 12),
-        _iconButton(t, Icons.person, '내 정보',
-            () => presentSheet(context, (_) => const ProfileScreen())),
-        const SizedBox(width: 12),
-        _iconButton(t, Icons.settings, '설정',
-            () => presentSheet(context, (_) => const SettingsScreen())),
-      ],
-    );
-  }
-
-  Widget _iconButton(AppTheme t, IconData icon, String label,
-      VoidCallback onTap,
-      {bool badge = false}) {
-    return Expanded(
-      child: PlainButton(
-        onTap: () {
-          Haptics.tap();
-          onTap();
-        },
-        child: Column(
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration:
-                      BoxDecoration(color: t.fill, shape: BoxShape.circle),
-                  child: Icon(icon, size: 20, color: t.textSecondary),
-                ),
-                if (badge)
-                  Positioned(right: -1, top: -1, child: _badgeDot(t, 11, 2)),
+                Text(title,
+                    style: TextStyle(
+                        color: t.text,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                Text(subtitle, style: AppText.t2(t)),
               ],
             ),
-            const SizedBox(height: 6),
-            Text(label,
-                style: TextStyle(
-                    color: t.textSecondary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500)),
-          ],
-        ),
+          ),
+          const SizedBox(width: 12),
+          Text('시작',
+              style: TextStyle(
+                  color: t.accent, fontSize: 14, fontWeight: FontWeight.w600)),
+        ],
       ),
     );
+  }
+
+  // MARK: 메뉴 — 가이드 / 랭킹 / 업적 / 내 정보 / 설정
+
+  Widget _menu(AppTheme t) {
+    return AppList(children: [
+      AppRow(
+          icon: Ic.guide,
+          title: '가이드',
+          chevron: true,
+          onTap: () => _sheet(const GuideScreen())),
+      AppRow(
+          icon: Ic.trophy,
+          title: '랭킹',
+          chevron: true,
+          onTap: () => _sheet(const RankingScreen())),
+      AppRow(
+          icon: Ic.medal,
+          title: '업적',
+          chevron: true,
+          trailing:
+              Daily.claimableCount > 0 ? const AppTag('새 업적', accent: true) : null,
+          onTap: () => _sheet(const AchievementsScreen())),
+      AppRow(
+          icon: Ic.person,
+          title: '내 정보',
+          chevron: true,
+          onTap: () => _sheet(const ProfileScreen())),
+      AppRow(
+          icon: Ic.sliders,
+          title: '설정',
+          chevron: true,
+          onTap: () => _sheet(const SettingsScreen())),
+    ]);
   }
 
   // MARK: 솔로 난이도 선택 시트
@@ -432,61 +321,49 @@ class _HomeScreenState extends State<HomeScreen> {
         final t = AppTheme.of(ctx);
         return SingleChildScrollView(
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('솔로 플레이',
-                  style: TextStyle(
-                      color: t.text,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold)),
-              const SizedBox(height: 4),
-              Text('난이도를 선택하세요',
-                  style: TextStyle(color: t.textSecondary, fontSize: 13)),
-              const SizedBox(height: 16),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    for (final d in Difficulty.values)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: PlainButton(
-                          onTap: () {
-                            Haptics.tap();
-                            Navigator.pop(ctx);
-                            pushGame(context,
-                                () => GameScreen(initialDifficulty: d),
-                                landscape: d.prefersLandscape);
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 15),
-                            decoration: BoxDecoration(
-                                color: t.fill,
-                                borderRadius: BorderRadius.circular(12)),
-                            child: Row(
-                              children: [
-                                Text(d.label,
-                                    style: TextStyle(
-                                        color: t.text,
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.bold)),
-                                const Spacer(),
-                                Text('${d.rows}×${d.cols} · 지뢰 ${d.mineCount}',
-                                    style: TextStyle(
-                                        color: t.textSecondary,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w500)),
-                                const SizedBox(width: 4),
-                                Icon(Icons.chevron_right,
-                                    color: t.textTertiary, size: 18),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
+                    Text('솔로 플레이',
+                        style: TextStyle(
+                            color: t.text,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 4),
+                    Text('난이도를 선택하세요', style: AppText.t2(t)),
                   ],
                 ),
               ),
+              const SizedBox(height: 18),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: AppList(children: [
+                  for (final d in Difficulty.values)
+                    AppRow(
+                      title: d.label,
+                      minHeight: 58,
+                      trailing: Text(
+                          '${d.rows}×${d.cols} · 지뢰 ${d.mineCount}',
+                          style: TextStyle(
+                              fontSize: 14,
+                              color: t.text2,
+                              fontFeatures: AppText.tabular)),
+                      onTap: () {
+                        Haptics.tap();
+                        Navigator.pop(ctx);
+                        pushGame(context, () => GameScreen(initialDifficulty: d),
+                            landscape: d.prefersLandscape);
+                      },
+                    ),
+                ]),
+              ),
+              const SizedBox(height: 10),
+              AppButton('취소',
+                  kind: BtnKind.plain, onTap: () => Navigator.pop(ctx)),
             ],
           ),
         );

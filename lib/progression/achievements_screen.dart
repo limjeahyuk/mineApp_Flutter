@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Title;
 
 import '../core/haptics.dart';
+import '../core/icons.dart';
 import '../core/local_store.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
@@ -22,9 +23,6 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   final LocalStore _s = LocalStore.shared;
   final _toast = ToastController();
   _Tab _tab = _Tab.challenges;
-
-  /// 일일 도전과제(코인 보상) 강조색 — 황금지뢰 금색.
-  static const _goldAccent = Color.fromRGBO(245, 194, 61, 1);
 
   @override
   void initState() {
@@ -49,7 +47,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
           ListenableBuilder(
             listenable: _s,
             builder: (_, _) => Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
               child: Column(
                 children: [
                   SegmentedPicker<_Tab>(
@@ -60,10 +58,9 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                     },
                     onChanged: (v) => setState(() => _tab = v),
                   ),
-                  const SizedBox(height: 14),
                   Expanded(
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.only(bottom: 24),
+                      padding: const EdgeInsets.only(top: 24, bottom: 28),
                       child: _tab == _Tab.challenges
                           ? _challengesSection(t)
                           : _titlesSection(t),
@@ -82,86 +79,63 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   // MARK: - 도전과제 탭
 
   Widget _challengesSection(AppTheme t) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _dailySection(t),
-          const SizedBox(height: 20),
+          const SizedBox(height: 24),
           _achievementsList(t),
         ],
       );
 
-  Widget _sectionHeader(AppTheme t, String title, {bool coins = false}) {
+  Widget _sectionHeader(AppTheme t, String title, {String? trailing}) {
     return Row(
       children: [
-        Text(title,
-            style: TextStyle(
-                color: t.textSecondary,
-                fontSize: 13,
-                fontWeight: FontWeight.w600)),
-        const Spacer(),
-        if (coins) ...[
-          const GoldenMineIcon(size: 13),
-          const SizedBox(width: 4),
-          Text(formatNumber(_s.coins),
+        Expanded(child: Text(title, style: AppText.label(t))),
+        if (trailing != null)
+          Text(trailing,
               style: TextStyle(
-                  color: t.textSecondary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold)),
-        ],
+                  color: t.text3, fontSize: 13, fontFeatures: AppText.tabular)),
       ],
     );
+  }
+
+  String get _coinsLabel => '보유 ${formatNumber(_s.coins)} 코인';
+
+  Widget _progress(AppTheme t, double fraction, String label, {double? width}) {
+    return Row(children: [
+      Expanded(child: CapsuleProgress(fraction: fraction.clamp(0, 1))),
+      const SizedBox(width: 10),
+      SizedBox(
+        width: width,
+        child: Text(label,
+            maxLines: 1,
+            style: TextStyle(
+                color: t.text3, fontSize: 12, fontFeatures: AppText.tabular)),
+      ),
+    ]);
   }
 
   Widget _dailySection(AppTheme t) {
     final today = DailyChallenge.forDay(LocalStore.todayKey());
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _sectionHeader(t, '오늘의 도전과제', coins: true),
-        for (final c in today) ...[
-          const SizedBox(height: 10),
-          _dailyRow(t, c),
-        ],
-        const SizedBox(height: 10),
+        _sectionHeader(t, '오늘의 도전과제', trailing: _coinsLabel),
+        const SizedBox(height: 8),
+        AppList(children: [for (final c in today) _dailyRow(t, c)]),
+        const SizedBox(height: 8),
         Text('매일 자정에 새로 갱신돼요. 달성하면 코인을 받을 수 있어요.',
-            style: TextStyle(color: t.textTertiary, fontSize: 11)),
+            style: AppText.cap(t)),
       ],
-    );
-  }
-
-  Widget _iconCircle(Color color, bool on, IconData icon, Color fg,
-      {double size = 44, double iconSize = 18}) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-          color: (on ? color : Colors.grey).withValues(alpha: 0.16),
-          shape: BoxShape.circle),
-      child: Icon(icon, size: iconSize, color: fg),
-    );
-  }
-
-  Widget _rowCard(AppTheme t, Widget child,
-      {Color? fill, Color? stroke}) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: fill ?? t.fill.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(14),
-        border: stroke == null ? null : Border.all(color: stroke, width: 1.2),
-      ),
-      child: child,
     );
   }
 
   Widget _dailyRow(AppTheme t, DailyChallenge c) {
     final s = Daily.state(c.kind);
-    return _rowCard(
-      t,
-      Row(
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: Row(
         children: [
-          _iconCircle(_goldAccent, s.done, c.icon,
-              s.done ? _goldAccent : t.textSecondary),
-          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -172,168 +146,90 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                     style: TextStyle(
                         color: t.text,
                         fontSize: 15,
-                        fontWeight: FontWeight.bold)),
-                const SizedBox(height: 5),
-                if (s.claimed)
-                  Row(children: [
-                    Icon(Icons.verified, size: 13, color: t.textTertiary),
-                    const SizedBox(width: 4),
-                    Text('보상을 받았어요',
-                        style: TextStyle(
-                            color: t.textTertiary,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600)),
-                  ])
-                else ...[
-                  CapsuleProgress(
-                      fraction: s.target > 0 ? s.current / s.target : 0,
-                      color: _goldAccent),
-                  const SizedBox(height: 5),
-                  Text('${s.current} / ${s.target}',
-                      style: TextStyle(
-                          color: t.textTertiary,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600)),
-                ],
+                        fontWeight: FontWeight.w600)),
+                const SizedBox(height: 8),
+                _progress(
+                    t,
+                    s.claimed ? 1 : (s.target > 0 ? s.current / s.target : 0),
+                    s.claimed ? '보상 받음' : '${s.current} / ${s.target}',
+                    width: 64),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          _dailyTrailing(t, c, s.done, s.claimed),
+          const SizedBox(width: 14),
+          SizedBox(
+            width: 76,
+            child: s.claimed
+                ? Text('받음',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(color: t.text3, fontSize: 13))
+                : s.done
+                    ? AppButton('받기 +${c.reward}',
+                        small: true, onTap: () => _claimDaily(c))
+                    : Text('+${c.reward} 코인',
+                        textAlign: TextAlign.right,
+                        style: TextStyle(
+                            color: t.text2,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: AppText.tabular)),
+          ),
         ],
       ),
     );
-  }
-
-  Widget _dailyTrailing(AppTheme t, DailyChallenge c, bool done, bool claimed) {
-    if (claimed) {
-      return Icon(Icons.check_circle,
-          size: 22, color: _goldAccent.withValues(alpha: 0.55));
-    }
-    if (done) {
-      return PlainButton(
-        onTap: () => _claimDaily(c),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-          decoration: BoxDecoration(
-              color: _goldAccent, borderRadius: BorderRadius.circular(100)),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            const GoldenMineIcon(size: 13),
-            const SizedBox(width: 3),
-            Text('받기 +${c.reward}',
-                style: const TextStyle(
-                    color: Color.fromRGBO(64, 41, 0, 1),
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold)),
-          ]),
-        ),
-      );
-    }
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      const GoldenMineIcon(size: 12),
-      const SizedBox(width: 3),
-      Text('+${c.reward}',
-          style: TextStyle(
-              color: t.textTertiary,
-              fontSize: 12,
-              fontWeight: FontWeight.bold)),
-    ]);
   }
 
   Widget _achievementsList(AppTheme t) {
     final all = Title.achievements;
     final done = all.where((x) => _s.isTitleOwned(x.id)).length;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _sectionHeader(t, '업적 · 달성 $done / 전체 ${all.length}'),
-        for (final x in all) ...[
-          const SizedBox(height: 10),
-          _achievementRow(t, x),
-        ],
+        _sectionHeader(t, '업적', trailing: '달성 $done / 전체 ${all.length}'),
+        const SizedBox(height: 8),
+        AppList(children: [for (final x in all) _achievementRow(t, x)]),
       ],
     );
   }
 
-  Widget _rarityTag(TitleRarity r) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        decoration: BoxDecoration(
-            color: r.color.withValues(alpha: 0.15),
-            borderRadius: BorderRadius.circular(100)),
-        child: Text(r.label,
-            style: TextStyle(
-                color: r.color, fontSize: 9, fontWeight: FontWeight.bold)),
-      );
-
   Widget _achievementRow(AppTheme t, Title x) {
     final done = _s.isTitleOwned(x.id);
     final masked = x.hidden && !done;
-    final accent = done ? x.rarity.color : t.textSecondary;
     final goal = x.source.goal;
-    return _rowCard(
-      t,
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _iconCircle(
-              x.rarity.color,
-              done,
-              masked
-                  ? Icons.question_mark
-                  : (done ? Icons.check : Icons.workspace_premium_outlined),
-              accent),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(children: [
-                  Flexible(
-                    child: Text(masked ? '???' : x.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            color: t.text,
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold)),
-                  ),
-                  if (!masked) ...[
-                    const SizedBox(width: 6),
-                    _rarityTag(x.rarity)
-                  ],
-                  const Spacer(),
-                  if (done)
-                    Row(children: [
-                      Icon(Icons.verified, size: 12, color: x.rarity.color),
-                      const SizedBox(width: 3),
-                      Text('획득',
-                          style: TextStyle(
-                              color: x.rarity.color,
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold)),
-                    ]),
-                ]),
-                const SizedBox(height: 4),
-                Text(masked ? '히든 업적 · 숨겨진 조건을 달성하면 공개돼요' : x.hint,
-                    maxLines: 2,
-                    style: TextStyle(color: t.textSecondary, fontSize: 12)),
-                if (!done && !masked && goal != null) ...[
-                  const SizedBox(height: 4),
-                  Builder(builder: (_) {
-                    final p = goalProgress(goal);
-                    return CapsuleProgress(
-                        fraction: p.target > 0 ? p.current / p.target : 0,
-                        color: x.rarity.color);
-                  }),
-                  const SizedBox(height: 4),
-                  Text(goalDisplay(goal),
-                      style: TextStyle(
-                          color: t.textTertiary,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600)),
-                ],
-              ],
+          Row(children: [
+            Flexible(
+              child: Text(masked ? '???' : x.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      color: masked ? t.text3 : t.text,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600)),
             ),
-          ),
+            if (!masked) ...[
+              const SizedBox(width: 6),
+              AppTag(x.rarity.label),
+            ],
+            const Spacer(),
+            if (done) const AppTag('획득', accent: true),
+          ]),
+          const SizedBox(height: 4),
+          Text(masked ? '히든 업적 · 숨겨진 조건을 달성하면 공개돼요' : x.hint,
+              maxLines: 2,
+              style: TextStyle(color: t.text2, fontSize: 13)),
+          if (!done && !masked && goal != null) ...[
+            const SizedBox(height: 8),
+            Builder(builder: (_) {
+              final p = goalProgress(goal);
+              return _progress(t, p.target > 0 ? p.current / p.target : 0,
+                  goalDisplay(goal));
+            }),
+          ],
         ],
       ),
     );
@@ -342,56 +238,56 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   // MARK: - 칭호 탭
 
   Widget _titlesSection(AppTheme t) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _sectionHeader(t, '내 칭호', coins: true),
-          const SizedBox(height: 12),
+          _sectionHeader(t, '내 칭호', trailing: _coinsLabel),
+          const SizedBox(height: 8),
           _previewCard(t),
-          for (final x in Title.all) ...[
-            const SizedBox(height: 12),
-            _titleRow(t, x),
-          ],
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
+          AppList(children: [for (final x in Title.all) _titleRow(t, x)]),
+          const SizedBox(height: 8),
           Text('도전과제를 깨거나 코인으로 칭호를 얻고, 탭하면 착용돼요. 착용한 칭호는 대전·랭킹에서 이름 밑에 보여요.',
-              style: TextStyle(color: t.textTertiary, fontSize: 11)),
+              style: AppText.cap(t)),
         ],
       );
 
   Widget _previewCard(AppTheme t) {
     final name = _s.equippedTitleName;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      decoration: BoxDecoration(
-          color: t.fill, borderRadius: BorderRadius.circular(16)),
-      child: Column(
+    return AppCard(
+      padding: const EdgeInsets.all(16),
+      child: Row(
         children: [
-          Text('이렇게 보여요',
-              style: TextStyle(
-                  color: t.textSecondary,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
-          Text(_s.nickname,
-              style: TextStyle(
-                  color: t.text, fontSize: 18, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          if (name.isEmpty)
-            Text('칭호 미착용',
-                style: TextStyle(color: t.textTertiary, fontSize: 12))
-          else ...[
-            TitleBadge(name: name, size: 11),
-            const SizedBox(height: 8),
-            PlainButton(
-              onTap: () {
-                _s.equip(null);
-                Haptics.tap();
-              },
-              child: Text('칭호 떼기',
-                  style: TextStyle(
-                      color: t.textSecondary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('이렇게 보여요',
+                    style: TextStyle(color: t.text3, fontSize: 12)),
+                const SizedBox(height: 4),
+                Text(_s.nickname,
+                    style: TextStyle(
+                        color: t.text,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                if (name.isEmpty)
+                  Text('칭호 미착용',
+                      style: TextStyle(color: t.text3, fontSize: 12))
+                else
+                  AppTag(name, accent: true),
+              ],
             ),
+          ),
+          if (name.isNotEmpty) ...[
+            const SizedBox(width: 12),
+            AppButton('칭호 떼기',
+                small: true,
+                kind: BtnKind.secondary,
+                expand: false,
+                onTap: () {
+                  _s.equip(null);
+                  Haptics.tap();
+                }),
           ],
         ],
       ),
@@ -401,11 +297,11 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   String _sourceText(Title x) {
     switch (x.source.kind) {
       case TitleSourceKind.starter:
-        return '${x.rarity.label} · 기본 제공';
+        return '기본 제공';
       case TitleSourceKind.achievement:
-        return '${x.rarity.label} · 도전과제 보상 — ${x.hint}';
+        return '도전과제 보상 — ${x.hint}';
       case TitleSourceKind.purchase:
-        return '${x.rarity.label} · 코인 구매';
+        return '코인 구매';
     }
   }
 
@@ -415,24 +311,10 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     final masked = x.hidden && !owned;
     return PlainButton(
       onTap: () => _tapTitle(x),
-      child: _rowCard(
-        t,
-        fill: equipped
-            ? x.rarity.color.withValues(alpha: 0.14)
-            : t.fill.withValues(alpha: 0.5),
-        stroke: equipped ? x.rarity.color.withValues(alpha: 0.6) : null,
-        Row(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
           children: [
-            _iconCircle(
-                x.rarity.color,
-                owned,
-                masked
-                    ? Icons.question_mark
-                    : (owned ? Icons.workspace_premium_outlined : Icons.lock),
-                owned ? x.rarity.color : t.textSecondary,
-                size: 40,
-                iconSize: 16),
-            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -443,24 +325,23 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                              color: t.text,
+                              color: owned ? t.text : t.text2,
                               fontSize: 15,
-                              fontWeight: FontWeight.bold)),
+                              fontWeight: FontWeight.w600)),
                     ),
                     if (!masked) ...[
                       const SizedBox(width: 6),
-                      _rarityTag(x.rarity)
+                      AppTag(x.rarity.label),
                     ],
                   ]),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 4),
                   Text(masked ? '히든 칭호' : _sourceText(x),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: t.textTertiary, fontSize: 11)),
+                      style: TextStyle(
+                          color: t.text2, fontSize: 12, height: 1.45)),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 12),
             _trailing(t, x, owned, equipped),
           ],
         ),
@@ -469,36 +350,23 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   }
 
   Widget _trailing(AppTheme t, Title x, bool owned, bool equipped) {
-    if (equipped) {
-      return Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.check_circle, size: 13, color: t.text),
-        const SizedBox(width: 3),
-        Text('착용 중',
-            style: TextStyle(
-                color: t.text, fontSize: 12, fontWeight: FontWeight.bold)),
-      ]);
-    }
+    if (equipped) return const AppTag('착용 중', accent: true);
     if (owned) {
-      return Text('착용',
-          style: TextStyle(
-              color: t.textSecondary,
-              fontSize: 12,
-              fontWeight: FontWeight.w600));
+      return SizedBox(
+        width: 72,
+        child: AppButton('착용',
+            small: true, kind: BtnKind.secondary, onTap: () => _tapTitle(x)),
+      );
     }
     final cost = x.purchaseCost;
     if (cost != null) {
-      final affordable = _s.coins >= cost;
-      return Row(mainAxisSize: MainAxisSize.min, children: [
-        const GoldenMineIcon(size: 12),
-        const SizedBox(width: 3),
-        Text(formatNumber(cost),
-            style: TextStyle(
-                color: affordable ? t.text : t.textTertiary,
-                fontSize: 12,
-                fontWeight: FontWeight.bold)),
-      ]);
+      return SizedBox(
+        width: 92,
+        child: AppButton('${formatNumber(cost)} 코인',
+            small: true, kind: BtnKind.secondary, onTap: () => _tapTitle(x)),
+      );
     }
-    return Icon(Icons.lock, size: 12, color: t.textTertiary);
+    return AppIcon(Ic.lock, size: 20, color: t.text3);
   }
 
   // MARK: - 동작
@@ -557,7 +425,6 @@ class TitleUnlockBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
-    final c = title.rarity.color;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Material(
@@ -566,8 +433,8 @@ class TitleUnlockBanner extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             color: t.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: c.withValues(alpha: 0.5)),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: t.line),
             boxShadow: [
               BoxShadow(
                   color: Colors.black.withValues(alpha: 0.25),
@@ -577,7 +444,7 @@ class TitleUnlockBanner extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(Icons.workspace_premium_outlined, size: 22, color: c),
+              AppIcon(Ic.medal, size: 22, color: t.accent),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -598,16 +465,7 @@ class TitleUnlockBanner extends StatelessWidget {
                   ],
                 ),
               ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                    color: c.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(100)),
-                child: Text(title.rarity.label,
-                    style: TextStyle(
-                        color: c, fontSize: 10, fontWeight: FontWeight.bold)),
-              ),
+              AppTag(title.rarity.label, accent: true),
             ],
           ),
         ),

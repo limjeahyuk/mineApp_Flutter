@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../core/board.dart';
 import '../core/haptics.dart';
-import '../core/local_store.dart';
+import '../core/icons.dart';
 import '../core/theme.dart';
 import '../core/types.dart';
 import '../core/ui.dart';
 import '../game/board_widget.dart';
+import '../game/cell_view.dart' show FlagGlyph;
 import '../game/item_dock.dart';
-import '../progression/title.dart' show TitleBadge;
 import 'bot_match_service.dart';
 import 'firebase_match_service.dart';
 import 'match_widgets.dart';
@@ -102,7 +102,6 @@ class _VersusScreenState extends State<VersusScreen>
         body: ListenableBuilder(
           listenable: vm,
           builder: (context, _) {
-            final g = vm.game;
             return Stack(
               fit: StackFit.expand,
               children: [
@@ -113,21 +112,6 @@ class _VersusScreenState extends State<VersusScreen>
                     _ => _raceView(t),
                   },
                 ),
-                if (vm.flow == RaceFlow.racing)
-                  SafeArea(
-                    child: Stack(children: [
-                      ItemDock(
-                        tickets: g.autoFlagTickets,
-                        isPlaying: g.state == GameState.playing,
-                        probing: probing,
-                        onProbingChanged: (v) => setState(() => probing = v),
-                        drawerBottomPadding:
-                            g.difficulty.prefersLandscape ? 40 : 96,
-                        radarTickets: g.radarTickets,
-                        onRadar: g.useRadar,
-                      ),
-                    ]),
-                  ),
                 if (vm.flow == RaceFlow.finished && vm.result != null)
                   _resultOverlay(vm.result!),
                 if (vm.flow == RaceFlow.racing && vm.afkWarning)
@@ -188,32 +172,82 @@ class _VersusScreenState extends State<VersusScreen>
         opponentTitle: vm.match?.opponentTitle ?? '',
         countdown: vm.startCountdown,
         footer: _isCoop ? '잠시 후 함께 시작합니다' : '잠시 후 시작합니다',
-        icon: _isCoop ? Icons.people : Icons.person,
-        iconColor: _isCoop ? kRaceCoop : kRaceOpp,
-        numberColor: _isCoop ? kRaceCoop : kRaceMe,
+        icon: _isCoop ? Ic.coop : Ic.person,
       );
 
-  // MARK: 레이스
+  // MARK: 레이스 — 상단(✕ · 시간 · 깃발) · 진행 줄 · 보드 · 범례/아이템
 
   Widget _raceView(AppTheme t) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
-      child: Column(
-        children: [
-          _raceTopBar(t),
-          const SizedBox(height: 10),
-          Expanded(
-            child: BoardWidget(
-              game: vm.game,
-              flagMode: flagMode,
-              probing: probing,
-              onProbe: _handleProbe,
+    final g = vm.game;
+    return Column(
+      children: [
+        AppNavBar(
+          leading: [CircleIconButton(icon: Ic.close, onTap: _close)],
+          title: g.difficulty.formatTimer(g.elapsed),
+          trailing: [
+            CircleFlagToggle(
+                on: flagMode, onTap: () => setState(() => flagMode = !flagMode)),
+          ],
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
+            child: Column(
+              children: [
+                _progress(t),
+                Expanded(
+                  child: BoardWidget(
+                    game: g,
+                    flagMode: flagMode,
+                    probing: probing,
+                    onProbe: _handleProbe,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Row(
+                    children: [
+                      if (_isCoop)
+                        Flexible(
+                          child: Text(
+                              '${vm.match?.opponentName ?? '파트너'}와 함께 푸는 중',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: t.text2, fontSize: 12)),
+                        )
+                      else ...[
+                        BoardLegend(
+                            swatch: _flagSwatch(t, t.accent), label: '내 깃발'),
+                        const SizedBox(width: 14),
+                        BoardLegend(
+                            swatch: _flagSwatch(t, t.opp), label: '상대 깃발'),
+                      ],
+                      const Spacer(),
+                      ItemButton(
+                        tickets: g.autoFlagTickets,
+                        isPlaying: g.state == GameState.playing,
+                        probing: probing,
+                        onProbingChanged: (v) => setState(() => probing = v),
+                        radarTickets: g.radarTickets,
+                        onRadar: g.useRadar,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
+
+  Widget _flagSwatch(AppTheme t, Color c) => Container(
+        decoration: BoxDecoration(
+            color: t.cellClosed, borderRadius: BorderRadius.circular(3)),
+        alignment: Alignment.center,
+        child: FlagGlyph(size: 13, color: c),
+      );
 
   void _handleProbe(int r, int c) {
     final used = vm.game.useAutoFlag(r, c);
@@ -225,77 +259,35 @@ class _VersusScreenState extends State<VersusScreen>
     }
   }
 
-  Widget _raceTopBar(AppTheme t) {
+  Widget _progress(AppTheme t) {
+    if (_isCoop) {
+      // 합동: 한 보드를 공유하므로 진행바는 하나(공동 진행도).
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+        child: RaceProgressRow(
+            label: '함께',
+            title: vm.match?.opponentTitle ?? '',
+            value: vm.myBarProgress,
+            color: t.accent),
+      );
+    }
     return Column(
       children: [
-        Row(
-          children: [
-            CircleIconButton(icon: Icons.close, onTap: _close),
-            const Spacer(),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                  color: Colors.black, borderRadius: BorderRadius.circular(6)),
-              child: Text(vm.game.difficulty.formatTimer(vm.game.elapsed),
-                  style: const TextStyle(
-                      color: AppTheme.ledRed,
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      fontFamily: 'Menlo',
-                      fontFamilyFallback: ['Courier', 'monospace'],
-                      fontFeatures: [FontFeature.tabularFigures()])),
-            ),
-            const Spacer(),
-            CircleFlagToggle(
-                on: flagMode, onTap: () => setState(() => flagMode = !flagMode)),
-          ],
+        VersusBar(
+          meName: '나',
+          me: vm.myBarProgress,
+          oppName: vm.match?.opponentName ?? '상대',
+          opp: vm.opponentBarProgress,
+          meScore: _isScoreMode ? vm.myScore : null,
+          oppScore: _isScoreMode ? vm.opponentScore : null,
         ),
-        const SizedBox(height: 8),
-        if (_isCoop) ...[
-          // 합동: 한 보드를 공유하므로 진행바는 하나(공동 진행도) + 파트너 표시.
-          RaceProgressRow(
-              label: '함께', value: vm.myBarProgress, color: kRaceCoop),
-          const SizedBox(height: 8),
-          Row(children: [
-            const Icon(Icons.people, size: 13, color: kRaceCoop),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text('${vm.match?.opponentName ?? '파트너'}와 함께 푸는 중',
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      color: t.textSecondary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500)),
-            ),
-            const SizedBox(width: 6),
-            TitleBadge(name: vm.match?.opponentTitle ?? '', size: 8),
-          ]),
-        ] else ...[
-          RaceProgressRow(
-            label: '나',
-            title: LocalStore.shared.equippedTitleName,
-            value: vm.myBarProgress,
-            color: kRaceMe,
-            score: _isScoreMode ? vm.myScore : null,
+        // 스피드: 상대가 지뢰를 밟아도 판은 안 끝난다 — 끝까지 풀면 이긴다는 걸 알려 준다.
+        if (!_isScoreMode && vm.opponent.phase == RacerPhase.lost)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text('상대가 지뢰를 밟았어요 · 끝까지 풀면 승리!',
+                style: TextStyle(color: t.text2, fontSize: 12)),
           ),
-          const SizedBox(height: 8),
-          RaceProgressRow(
-            label: vm.match?.opponentName ?? '상대',
-            title: vm.match?.opponentTitle ?? '',
-            value: vm.opponentBarProgress,
-            color: kRaceOpp,
-            score: _isScoreMode ? vm.opponentScore : null,
-          ),
-          // 스피드: 상대가 지뢰를 밟아도 판은 안 끝난다 — 끝까지 풀면 이긴다는 걸 알려 준다.
-          if (!_isScoreMode && vm.opponent.phase == RacerPhase.lost) ...[
-            const SizedBox(height: 6),
-            Text('💥 상대가 지뢰를 밟았어요 · 끝까지 풀면 승리!',
-                style: TextStyle(
-                    color: t.textSecondary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600)),
-          ],
-        ],
       ],
     );
   }
@@ -320,32 +312,31 @@ class _VersusScreenState extends State<VersusScreen>
     return vm.game.state == GameState.lost ? '지뢰를 밟았어요' : '상대가 먼저 끝냈어요';
   }
 
-  String _resultEmoji(RaceResult r) {
-    if (_isCoop) {
-      if (vm.opponentLeft) return '👋';
-      return r == RaceResult.win ? '🎉' : '💥';
-    }
-    return switch (r) {
-      RaceResult.win => '🏆',
-      RaceResult.lose => '💥',
-      RaceResult.draw => '🤝',
+  String get _resultLabel {
+    final m = vm.match;
+    if (m == null) return '';
+    final rule = switch (m.rule) {
+      RaceRule.speed => '스피드',
+      RaceRule.score => '지뢰 대결',
+      RaceRule.coop => '합동',
     };
+    return '$rule · ${m.difficulty.label}';
   }
 
   String _resultTitle(RaceResult r) {
     if (_isCoop) {
       if (vm.opponentLeft) return '게임 종료';
-      return r == RaceResult.win ? '함께 클리어!' : '함께 실패';
+      return r == RaceResult.win ? '함께 클리어' : '함께 실패';
     }
     return switch (r) {
-      RaceResult.win => '승리!',
+      RaceResult.win => '승리',
       RaceResult.lose => '패배',
       RaceResult.draw => '무승부',
     };
   }
 
   Widget _resultOverlay(RaceResult r) => ResultOverlay(
-        emoji: _resultEmoji(r),
+        label: _resultLabel,
         title: _resultTitle(r),
         subtitle: _resultSubtitle(r),
         children: [

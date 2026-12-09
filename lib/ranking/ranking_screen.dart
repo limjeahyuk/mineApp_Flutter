@@ -1,12 +1,11 @@
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart' hide Title;
 
 import '../core/board.dart';
 import '../core/haptics.dart';
+import '../core/icons.dart';
 import '../core/local_store.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
-import '../progression/title.dart';
 import 'ranking_service.dart';
 
 /// 랭킹 화면 — Swift RankingView 이식.
@@ -30,16 +29,6 @@ class _RankingScreenState extends State<RankingScreen> {
   final Map<Difficulty, List<ScoreEntry>> _online = {};
   final Set<Difficulty> _loading = {};
   int? _touchRank;
-
-  static const _gold = AppTheme.gold;
-  static const _coopAccent = Color.fromRGBO(102, 179, 140, 1);
-
-  static Color _accent(Difficulty d) => switch (d) {
-        Difficulty.beginner => const Color.fromRGBO(77, 199, 115, 1),
-        Difficulty.intermediate => const Color.fromRGBO(64, 140, 242, 1),
-        Difficulty.expert => const Color.fromRGBO(242, 140, 64, 1),
-        Difficulty.ultimate => const Color.fromRGBO(204, 89, 217, 1),
-      };
 
   @override
   void initState() {
@@ -82,103 +71,24 @@ class _RankingScreenState extends State<RankingScreen> {
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
-    return Material(
-      color: t.bg,
+    return SheetScaffold(
+      title: '랭킹',
+      background: t.bg,
       child: Column(
         children: [
-          const SizedBox(height: 14),
-          _header(t),
-          const SizedBox(height: 16),
-          _segment(t),
-          const SizedBox(height: 16),
-          Expanded(child: _soloTab ? _soloContent(t) : _versusContent(t)),
-        ],
-      ),
-    );
-  }
-
-  Widget _header(AppTheme t) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        children: [
-          PlainButton(
-            onTap: () => Navigator.of(context).maybePop(),
-            child: Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(color: t.fill, shape: BoxShape.circle),
-              child: Icon(Icons.close, size: 17, color: t.textSecondary),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            child: SegmentedPicker<bool>(
+              value: _soloTab,
+              items: const {true: '솔로 랭킹', false: '대전·협동'},
+              onChanged: (v) {
+                Haptics.tap();
+                setState(() => _soloTab = v);
+              },
             ),
           ),
-          const Spacer(),
-          Text('🏆 랭킹',
-              style: TextStyle(
-                  color: t.text, fontSize: 20, fontWeight: FontWeight.w900)),
-          const Spacer(),
-          // 내 닉네임 표시(읽기 전용) — 변경은 '내 정보'에서.
-          Container(
-            height: 36,
-            constraints: const BoxConstraints(maxWidth: 130),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-                color: t.fill, borderRadius: BorderRadius.circular(100)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.account_circle_outlined, size: 14, color: _gold),
-              const SizedBox(width: 5),
-              Flexible(
-                child: Text(_s.nickname,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        color: _gold,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600)),
-              ),
-            ]),
-          ),
+          Expanded(child: _soloTab ? _soloContent(t) : _versusContent(t)),
         ],
-      ),
-    );
-  }
-
-  Widget _segment(AppTheme t) {
-    Widget btn(bool solo, String label) {
-      final selected = _soloTab == solo;
-      return Expanded(
-        child: PlainButton(
-          onTap: () {
-            Haptics.tap();
-            setState(() => _soloTab = solo);
-          },
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            height: 38,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-                color: selected ? _gold : Colors.transparent,
-                borderRadius: BorderRadius.circular(9)),
-            child: Text(label,
-                style: TextStyle(
-                    color: selected ? Colors.black : t.textSecondary,
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold)),
-          ),
-        ),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Container(
-        padding: const EdgeInsets.all(5),
-        decoration: BoxDecoration(
-            color: t.fill, borderRadius: BorderRadius.circular(13)),
-        child: Row(children: [
-          btn(true, '솔로 랭킹'),
-          const SizedBox(width: 6),
-          btn(false, '대전·협동'),
-        ]),
       ),
     );
   }
@@ -189,42 +99,19 @@ class _RankingScreenState extends State<RankingScreen> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              for (final d in Difficulty.values) ...[
-                if (d != Difficulty.beginner) const SizedBox(width: 8),
-                Expanded(
-                  child: PlainButton(
-                    onTap: () {
-                      Haptics.tap();
-                      setState(() => _difficulty = d);
-                      _pages.animateToPage(d.index,
-                          duration: const Duration(milliseconds: 200),
-                          curve: Curves.easeInOut);
-                    },
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      height: 38,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                          color: _difficulty == d ? _accent(d) : t.fill,
-                          borderRadius: BorderRadius.circular(10)),
-                      child: Text(d.label,
-                          style: TextStyle(
-                              color: _difficulty == d
-                                  ? Colors.black
-                                  : t.textSecondary,
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold)),
-                    ),
-                  ),
-                ),
-              ],
-            ],
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: OptionChips<Difficulty>(
+            value: _difficulty,
+            items: {for (final d in Difficulty.values) d: d.label},
+            onChanged: (d) {
+              Haptics.tap();
+              setState(() => _difficulty = d);
+              _pages.animateToPage(d.index,
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeInOut);
+            },
           ),
         ),
-        const SizedBox(height: 16),
         Expanded(
           child: PageView(
             controller: _pages,
@@ -233,11 +120,12 @@ class _RankingScreenState extends State<RankingScreen> {
             children: [
               for (final d in Difficulty.values)
                 SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _myRecordCard(t, d),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 24),
                       _onlineSection(t, d),
                     ],
                   ),
@@ -251,57 +139,26 @@ class _RankingScreenState extends State<RankingScreen> {
 
   Widget _myRecordCard(AppTheme t, Difficulty d) {
     final best = _s.soloBest(d);
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: t.fill,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _accent(d).withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('내 최고 기록',
-                  style: TextStyle(
-                      color: t.textSecondary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600)),
-              const SizedBox(height: 4),
-              if (best != null)
-                Text(timeLabel(best),
-                    style: TextStyle(
-                        color: t.text,
-                        fontSize: 30,
-                        fontWeight: FontWeight.w900))
-              else
-                Text('기록 없음',
-                    style: TextStyle(
-                        color: t.textTertiary,
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold)),
-            ],
-          ),
-          const Spacer(),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text('클리어 횟수',
-                  style: TextStyle(
-                      color: t.textSecondary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600)),
-              const SizedBox(height: 4),
-              Text('${_s.soloClearCount(d)}회',
-                  style: TextStyle(
-                      color: t.text,
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold)),
-            ],
-          ),
-        ],
-      ),
+    return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      child: Row(children: [
+        Expanded(
+          child: StatBlock(
+              label: '내 최고 기록',
+              labelSize: 12,
+              valueSize: best != null ? 28 : 20,
+              valueColor: best != null ? null : t.text3,
+              value: best != null ? timeLabel(best) : '기록 없음'),
+        ),
+        Expanded(
+          child: StatBlock(
+              label: '클리어 횟수',
+              labelSize: 12,
+              end: true,
+              valueSize: 28,
+              value: '${_s.soloClearCount(d)}회'),
+        ),
+      ]),
     );
   }
 
@@ -309,113 +166,92 @@ class _RankingScreenState extends State<RankingScreen> {
     final list = _online[d] ?? const [];
     final loading = _loading.contains(d);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(children: [
-          Text('전체 랭킹',
-              style: TextStyle(
-                  color: t.text, fontSize: 15, fontWeight: FontWeight.bold)),
-          const Spacer(),
-          PlainButton(
-            onTap: loading ? null : () => _loadOnline(d),
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: Icon(Icons.refresh, size: 17, color: t.textSecondary),
-            ),
+          Expanded(
+            child: Text('전체 랭킹',
+                style: TextStyle(
+                    color: t.text, fontSize: 15, fontWeight: FontWeight.w600)),
           ),
+          IconCircle(Ic.refresh,
+              bare: true,
+              semanticLabel: '새로고침',
+              onTap: loading ? null : () => _loadOnline(d)),
         ]),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         if (loading && list.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 24),
-            child: Center(
-                child: CupertinoActivityIndicator(color: t.textSecondary)),
+            child: Center(child: CupertinoActivityIndicator(color: t.text2)),
           )
         else if (list.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 24),
-            child: Center(
-              child: Text('아직 등록된 기록이 없어요.\n클리어하면 자동으로 등록됩니다.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: t.textTertiary, fontSize: 13)),
-            ),
+            child: Text('아직 등록된 기록이 없어요.\n클리어하면 자동으로 등록됩니다.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: t.text3, fontSize: 13)),
           )
         else
-          for (var i = 0; i < list.length; i++) ...[
-            if (i > 0) const SizedBox(height: 6),
-            _rankRow(t, i + 1, list[i]),
-          ],
+          AppList(children: [
+            for (var i = 0; i < list.length; i++) _rankRow(t, i + 1, list[i]),
+          ]),
       ],
     );
   }
 
-  String _rankBadge(int rank) => switch (rank) {
-        1 => '🥇',
-        2 => '🥈',
-        3 => '🥉',
-        _ => '#$rank',
-      };
-
   Widget _rankRow(AppTheme t, int rank, ScoreEntry e) {
     final mine = e.deviceId == _s.deviceId;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-      decoration: BoxDecoration(
-        color: mine ? _gold.withValues(alpha: 0.12) : t.fill,
-        borderRadius: BorderRadius.circular(12),
-      ),
+      color: mine ? t.accentSoft : null,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         children: [
           SizedBox(
-            width: 34,
-            child: Text(_rankBadge(rank),
-                textAlign: TextAlign.center,
+            width: 26,
+            child: Text('$rank',
                 style: TextStyle(
-                    color: rank <= 3 ? _gold : t.textSecondary,
+                    color: rank <= 3 ? t.text : t.text3,
                     fontSize: 15,
-                    fontWeight: FontWeight.w900)),
+                    fontWeight: rank <= 3 ? FontWeight.w700 : FontWeight.w500,
+                    fontFeatures: AppText.tabular)),
           ),
           const SizedBox(width: 12),
-          Flexible(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(e.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        color: mine ? _gold : t.text,
-                        fontSize: 15,
-                        fontWeight:
-                            mine ? FontWeight.bold : FontWeight.w500)),
+                Row(children: [
+                  Flexible(
+                    child: Text(e.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            color: t.text,
+                            fontSize: 15,
+                            fontWeight:
+                                mine ? FontWeight.w600 : FontWeight.w500)),
+                  ),
+                  if (mine) ...[
+                    const SizedBox(width: 6),
+                    const AppTag('나', accent: true),
+                  ],
+                ]),
                 if (e.title.isNotEmpty) ...[
                   const SizedBox(height: 2),
-                  TitleBadge(name: e.title, size: 9),
+                  Text(e.title,
+                      style: TextStyle(color: t.text3, fontSize: 12)),
                 ],
               ],
             ),
           ),
-          if (mine) ...[
-            const SizedBox(width: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                  color: _gold, borderRadius: BorderRadius.circular(100)),
-              child: const Text('나',
-                  style: TextStyle(
-                      color: Colors.black,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold)),
-            ),
-          ],
-          const Spacer(),
+          const SizedBox(width: 12),
           Text(timeLabel(e.timeSec),
               style: TextStyle(
                   color: t.text,
                   fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  fontFamily: 'Menlo',
-                  fontFamilyFallback: const ['Courier', 'monospace'])),
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: AppText.tabular)),
         ],
       ),
     );
@@ -424,138 +260,88 @@ class _RankingScreenState extends State<RankingScreen> {
   // MARK: 대전·협동
 
   Widget _versusContent(AppTheme t) {
+    final best = _s.touchBest;
+    Widget vline() => Container(width: 1, height: 44, color: t.line);
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _raceStatsCard(t),
+          Row(children: [
+            Expanded(child: Text('대전 전적', style: AppText.label(t))),
+            Text('${_s.raceTotal}전',
+                style: TextStyle(
+                    color: t.text3,
+                    fontSize: 13,
+                    fontFeatures: AppText.tabular)),
+          ]),
+          const SizedBox(height: 8),
+          AppCard(
+            padding: const EdgeInsets.symmetric(vertical: 18),
+            child: Row(children: [
+              Expanded(
+                  child: StatBlock(
+                      center: true,
+                      labelSize: 12,
+                      label: '승',
+                      value: '${_s.raceWins}')),
+              vline(),
+              Expanded(
+                  child: StatBlock(
+                      center: true,
+                      labelSize: 12,
+                      label: '패',
+                      value: '${_s.raceLosses}')),
+              if (_s.raceDraws > 0) ...[
+                vline(),
+                Expanded(
+                    child: StatBlock(
+                        center: true,
+                        labelSize: 12,
+                        label: '무',
+                        value: '${_s.raceDraws}')),
+              ],
+              vline(),
+              Expanded(
+                  child: StatBlock(
+                      center: true,
+                      labelSize: 12,
+                      label: '승률',
+                      valueColor: t.accent,
+                      value: '${_s.raceWinRate}%')),
+            ]),
+          ),
           const SizedBox(height: 16),
-          _coopBestCard(t),
+          Text('너에게 닿기를 · 협동 최고', style: AppText.label(t)),
+          const SizedBox(height: 8),
+          AppCard(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+            child: Row(children: [
+              Expanded(
+                child: StatBlock(
+                    label: '기록',
+                    labelSize: 12,
+                    valueColor: best != null ? null : t.text3,
+                    valueSize: best != null ? 22 : 17,
+                    value: best != null ? timeLabel(best) : '아직 기록 없음'),
+              ),
+              Expanded(
+                child: StatBlock(
+                    label: '전체 순위',
+                    labelSize: 12,
+                    end: true,
+                    value: _touchRank != null ? '$_touchRank등' : '-'),
+              ),
+            ]),
+          ),
           const SizedBox(height: 16),
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Text(
                 '대전은 레이스·지뢰 대결의 승패가, 협동은 ‘너에게 닿기를’을 함께 클리어한 기록이 쌓여요.',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                    color: t.textTertiary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500)),
+                style: AppText.cap(t)),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _statItem(AppTheme t, String value, String label, Color color) =>
-      Expanded(
-        child: Column(children: [
-          Text(value,
-              style: TextStyle(
-                  color: color, fontSize: 22, fontWeight: FontWeight.w900)),
-          const SizedBox(height: 3),
-          Text(label,
-              style: TextStyle(
-                  color: t.textSecondary,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600)),
-        ]),
-      );
-
-  Widget _divider(AppTheme t) =>
-      Container(width: 1, height: 30, color: t.fillElevated);
-
-  Widget _raceStatsCard(AppTheme t) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: t.fill,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _gold.withValues(alpha: 0.25)),
-      ),
-      child: Column(
-        children: [
-          Row(children: [
-            Text('⚔️ 대전 전적',
-                style: TextStyle(
-                    color: t.text, fontSize: 13, fontWeight: FontWeight.bold)),
-            const Spacer(),
-            Text('${_s.raceTotal}전',
-                style: TextStyle(
-                    color: t.textSecondary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600)),
-          ]),
-          const SizedBox(height: 12),
-          Row(children: [
-            _statItem(t, '${_s.raceWins}', '승',
-                const Color.fromRGBO(77, 199, 115, 1)),
-            _divider(t),
-            _statItem(t, '${_s.raceLosses}', '패',
-                const Color.fromRGBO(235, 102, 97, 1)),
-            if (_s.raceDraws > 0) ...[
-              _divider(t),
-              _statItem(t, '${_s.raceDraws}', '무', t.textSecondary),
-            ],
-            _divider(t),
-            _statItem(t, '${_s.raceWinRate}%', '승률', _gold),
-          ]),
-        ],
-      ),
-    );
-  }
-
-  Widget _coopBestCard(AppTheme t) {
-    final best = _s.touchBest;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: t.fill,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _coopAccent.withValues(alpha: 0.30)),
-      ),
-      child: Row(
-        children: [
-          const Text('🤝', style: TextStyle(fontSize: 26)),
-          const SizedBox(width: 14),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('너에게 닿기를 · 협동 최고',
-                  style: TextStyle(
-                      color: t.textSecondary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600)),
-              const SizedBox(height: 3),
-              if (best != null)
-                Text(timeLabel(best),
-                    style: TextStyle(
-                        color: t.text,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w900))
-              else
-                Text('아직 기록 없음',
-                    style: TextStyle(
-                        color: t.textTertiary,
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold)),
-            ],
-          ),
-          const Spacer(),
-          if (_touchRank != null)
-            Column(children: [
-              Text('전체',
-                  style: TextStyle(
-                      color: t.textSecondary,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600)),
-              const SizedBox(height: 2),
-              Text('$_touchRank등',
-                  style: const TextStyle(
-                      color: _coopAccent,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w900)),
-            ]),
         ],
       ),
     );
