@@ -11,7 +11,7 @@ enum TreasureFlow { searching, racing, finished }
 
 /// 보물찾기 "같은 보드 레이스" 진행 — Swift TreasureRaceViewModel 이식.
 /// 로컬 TreasureModel(51×51) + MatchService: 매칭→레이스→결과.
-/// 양쪽이 같은 시드·반대 꼭짓점(호스트=좌상단, 게스트=우하단)에서 출발해 중앙 💎를 먼저 열면 승.
+/// 양쪽이 같은 시드·반대 꼭짓점(호스트=좌상단, 게스트=우하단)에서 출발해 중앙 보물을 먼저 열면 승.
 class TreasureController extends ChangeNotifier {
   TreasureController(this.service) : game = TreasureModel(size: 51) {
     game.addListener(_onChange);

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../core/haptics.dart';
@@ -15,6 +16,7 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  static const _accent = AppTheme.soloAccent; // (0.25,0.55,0.95)
   bool _hapticsOn = Haptics.isEnabled;
   bool _flagHapticsOn = Haptics.isFlagEnabled;
 
@@ -24,14 +26,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return SheetScaffold(
       title: '환경설정',
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _themeSection(t),
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
             const _ColorThemeGallery(),
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
             _hapticsSection(t),
           ],
         ),
@@ -39,60 +41,119 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Widget _label(AppTheme t, String s) => Text(s,
+      style: TextStyle(
+          color: t.textSecondary, fontSize: 13, fontWeight: FontWeight.w600));
+
   /// 화면 테마(시스템/라이트/다크) — 고르면 즉시 반영되고 이후로 고정된다.
   Widget _themeSection(AppTheme t) {
+    final current = themeModeNotifier.value;
+    const modes = [
+      (ThemeMode.system, '시스템', Icons.phone_iphone_outlined),
+      (ThemeMode.light, '라이트', Icons.wb_sunny_outlined),
+      (ThemeMode.dark, '다크', Icons.dark_mode_outlined),
+    ];
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('화면 테마', style: AppText.label(t)),
+        _label(t, '화면 테마'),
         const SizedBox(height: 8),
-        SegmentedPicker<ThemeMode>(
-          value: themeModeNotifier.value,
-          items: const {
-            ThemeMode.system: '시스템',
-            ThemeMode.light: '라이트',
-            ThemeMode.dark: '다크',
-          },
-          onChanged: (mode) {
-            Haptics.tap();
-            setThemeMode(mode);
-            setState(() {});
-          },
+        Row(
+          children: [
+            for (final (mode, label, icon) in modes) ...[
+              if (mode != ThemeMode.system) const SizedBox(width: 8),
+              Expanded(
+                child: PlainButton(
+                  onTap: () {
+                    Haptics.tap();
+                    setThemeMode(mode);
+                    setState(() {});
+                  },
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 66),
+                    decoration: BoxDecoration(
+                        color: current == mode ? _accent : t.fill,
+                        borderRadius: BorderRadius.circular(12)),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(icon,
+                            size: 20,
+                            color: current == mode
+                                ? Colors.white
+                                : t.textSecondary),
+                        const SizedBox(height: 6),
+                        Text(label,
+                            style: TextStyle(
+                                color: current == mode
+                                    ? Colors.white
+                                    : t.textSecondary,
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
         ),
         const SizedBox(height: 8),
         Text('시스템은 기기 설정을 따르고, 라이트·다크는 그 모드로 고정돼요',
-            style: AppText.cap(t)),
+            style: TextStyle(color: t.textTertiary, fontSize: 11)),
       ],
     );
   }
 
   Widget _hapticsSection(AppTheme t) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('게임', style: AppText.label(t)),
+        _label(t, '게임'),
         const SizedBox(height: 8),
-        AppList(children: [
-          _toggle(t, '진동(햅틱)', '칸 열기·결과 시 진동', _hapticsOn, (v) {
-            setState(() => _hapticsOn = v);
-            Haptics.isEnabled = v;
-          }),
-          _toggle(t, '깃발 꽂으면 진동', '깃발을 꽂거나 뺄 때 진동', _flagHapticsOn, (v) {
-            setState(() => _flagHapticsOn = v);
-            Haptics.isFlagEnabled = v;
-          }),
-        ]),
+        _toggle(t, '진동(햅틱)', '칸 열기·결과 시 진동', _hapticsOn, (v) {
+          setState(() => _hapticsOn = v);
+          Haptics.isEnabled = v;
+        }),
+        const SizedBox(height: 8),
+        _toggle(t, '깃발 꽂으면 진동', '깃발을 꽂거나 뺄 때 진동', _flagHapticsOn, (v) {
+          setState(() => _flagHapticsOn = v);
+          Haptics.isFlagEnabled = v;
+        }),
       ],
     );
   }
 
   Widget _toggle(AppTheme t, String title, String subtitle, bool value,
       ValueChanged<bool> onChanged) {
-    return AppRow(
-      title: title,
-      titleStyle: AppText.t1(t).copyWith(fontSize: 15),
-      subtitle: subtitle,
-      trailing: AppSwitch(value: value, onChanged: onChanged),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration:
+          BoxDecoration(color: t.fill, borderRadius: BorderRadius.circular(12)),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: TextStyle(
+                        color: t.text,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                Text(subtitle,
+                    style: TextStyle(
+                        color: t.textSecondary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500)),
+              ],
+            ),
+          ),
+          CupertinoSwitch(
+              value: value, activeTrackColor: _accent, onChanged: onChanged),
+        ],
+      ),
     );
   }
 }
@@ -124,33 +185,37 @@ class _ColorThemeGalleryState extends State<_ColorThemeGallery> {
         clipBehavior: Clip.none,
         children: [
           Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(children: [
-                Expanded(child: Text('색상 테마', style: AppText.label(t))),
-                Text('보유 ${formatNumber(_s.coins)} 코인',
+                Text('색상 테마',
                     style: TextStyle(
-                        color: t.text3,
+                        color: t.textSecondary,
                         fontSize: 13,
-                        fontFeatures: AppText.tabular)),
+                        fontWeight: FontWeight.w600)),
+                const Spacer(),
+                const GoldenMineIcon(size: 13),
+                const SizedBox(width: 4),
+                Text(formatNumber(_s.coins),
+                    style: TextStyle(
+                        color: t.textSecondary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold)),
               ]),
-              const SizedBox(height: 8),
-              // 3열 그리드
-              for (var i = 0; i < ColorTheme.all.length; i += 3) ...[
-                if (i > 0) const SizedBox(height: 8),
-                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  for (var j = i; j < i + 3; j++) ...[
-                    if (j > i) const SizedBox(width: 8),
-                    Expanded(
-                        child: j < ColorTheme.all.length
-                            ? _card(t, ColorTheme.all[j])
-                            : const SizedBox()),
+              const SizedBox(height: 10),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.all(2),
+                child: Row(children: [
+                  for (final theme in ColorTheme.all) ...[
+                    if (theme != ColorTheme.classic) const SizedBox(width: 12),
+                    _card(t, theme),
                   ],
                 ]),
-              ],
-              const SizedBox(height: 8),
+              ),
+              const SizedBox(height: 10),
               Text('테마를 구매하면 앱 전체 색이 바뀌어요. 보유한 테마는 언제든 바꿀 수 있어요.',
-                  style: AppText.cap(t)),
+                  style: TextStyle(color: t.textTertiary, fontSize: 11)),
             ],
           ),
           Positioned(
@@ -168,44 +233,109 @@ class _ColorThemeGalleryState extends State<_ColorThemeGallery> {
   Widget _card(AppTheme t, ColorTheme theme) {
     final owned = _s.ownsTheme(theme.id);
     final selected = ColorTheme.active.id == theme.id;
-    final state = selected
-        ? '사용 중'
-        : owned
-            ? '적용하기'
-            : '${formatNumber(LocalStore.themeCost)} 코인';
     return PlainButton(
       onTap: () => _tap(theme),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.all(12),
+        width: 96,
+        padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
-          color: t.card,
-          borderRadius: BorderRadius.circular(12),
+          color: t.fill,
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(
-              color: selected ? t.accent : Colors.transparent, width: 1.5),
+              color: selected
+                  ? theme.accent
+                  : t.border.withValues(alpha: 0.4),
+              width: selected ? 2 : 1),
         ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              height: 36,
-              decoration: BoxDecoration(
-                  color: theme.accent, borderRadius: BorderRadius.circular(6)),
-            ),
-            const SizedBox(height: 10),
+            _preview(t, theme, owned),
+            const SizedBox(height: 8),
             Text(theme.name,
                 style: TextStyle(
-                    color: t.text, fontSize: 14, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 10),
-            Text(state,
-                maxLines: 1,
-                style: TextStyle(
-                    color: selected ? t.accent : t.text2,
-                    fontSize: 12,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    fontFeatures: AppText.tabular)),
+                    color: t.text, fontSize: 13, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            if (selected)
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.check_circle_outline, size: 12, color: theme.accent),
+                const SizedBox(width: 3),
+                Text('사용 중',
+                    style: TextStyle(
+                        color: theme.accent,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold)),
+              ])
+            else if (owned)
+              Text('적용하기',
+                  style: TextStyle(
+                      color: t.textSecondary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600))
+            else
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                const GoldenMineIcon(size: 11),
+                const SizedBox(width: 3),
+                Text(formatNumber(LocalStore.themeCost),
+                    style: TextStyle(
+                        color: t.text,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold)),
+              ]),
           ],
         ),
+      ),
+    );
+  }
+
+  /// 테마 고유색으로 만든 미니 보드 미리보기. 미보유면 자물쇠를 덮는다.
+  Widget _preview(AppTheme t, ColorTheme theme, bool owned) {
+    Widget sq() => Container(
+          width: 16,
+          height: 16,
+          decoration: BoxDecoration(
+              color: theme.tintedSurface(t.dark ? 0.30 : 0.30, t.dark),
+              borderRadius: BorderRadius.circular(4)),
+        );
+    return SizedBox(
+      width: 72,
+      height: 56,
+      child: Stack(
+        children: [
+          Container(
+            decoration: BoxDecoration(
+                color: theme.tintedSurface(0.13, t.dark),
+                borderRadius: BorderRadius.circular(12)),
+          ),
+          Positioned(
+            right: 6,
+            bottom: 6,
+            child: Container(
+                width: 12,
+                height: 12,
+                decoration: BoxDecoration(
+                    color: theme.accent, shape: BoxShape.circle)),
+          ),
+          Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Row(mainAxisSize: MainAxisSize.min,
+                  children: [sq(), const SizedBox(width: 4), sq()]),
+              const SizedBox(height: 4),
+              Row(mainAxisSize: MainAxisSize.min,
+                  children: [sq(), const SizedBox(width: 4), sq()]),
+            ]),
+          ),
+          if (!owned) ...[
+            Container(
+              decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.30),
+                  borderRadius: BorderRadius.circular(12)),
+            ),
+            Center(
+                child: Icon(Icons.lock_outline,
+                    size: 20, color: Colors.white.withValues(alpha: 0.95))),
+          ],
+        ],
       ),
     );
   }
@@ -230,7 +360,7 @@ class _ColorThemeGalleryState extends State<_ColorThemeGallery> {
     if (_s.purchaseTheme(theme.id)) {
       Haptics.success();
       selectColorTheme(theme.id);
-      _toast.show('‘${theme.name}’ 테마를 적용했어요!');
+      _toast.show('‘${theme.name}’ 테마를 적용했어요');
     }
   }
 }

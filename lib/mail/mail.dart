@@ -36,7 +36,7 @@ class MailGift {
 
   bool get hasReward => coins > 0 || flags > 0 || megaphones > 0 || radars > 0;
 
-  /// "🪙 500 · 🚩 3" 요약(0인 항목 생략).
+  /// "코인 500 · 자동깃발 3" 요약(0인 항목 생략).
   String get rewardSummary {
     final parts = <String>[];
     if (coins > 0) parts.add('코인 ${formatNumber(coins)}');

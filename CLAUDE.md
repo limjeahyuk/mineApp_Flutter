@@ -39,15 +39,14 @@
 - **저장 키 = 원본 Swift UserDefaults 키 그대로**(`SharedPreferences.setPrefix('')`, LocalStore.init). 이 앱은 App Store의 Swift 앱(같은 번들 ID)을 대체하므로 업데이트 사용자의 코인·기록·칭호가 이어진다. 읽을 수 없는 타입(Data·Date·Dictionary)은 `ios/Runner/AppDelegate.swift`의 `migrateLegacyDefaults`가 첫 실행 때 `ranking.localRecords.json`·`solo.resume.snapshot.json`·`daily.progress.json`·`notice.lastSeenMs`로 변환(플래그 `migration.legacyConverted.v1`). 시작 지급도 Swift 플래그(`shop.startGranted`·`shop.starter*Granted`). 로컬 기록 date는 Swift JSONEncoder 기본(2001 기준 초, `ScoreEntry.toLocalJson`). 키를 바꾸면 기존 사용자 데이터가 끊기니 금지. prefix가 ''라 `_prefs.clear()` 금지(다른 SDK 값까지 지움) — `wipeLocalData`는 앱 키 접두사만 지운다. 테스트에서 값을 미리 채울 땐 `test/prefs_helper.dart`의 `mockSavedPrefs`. 검증: `test/legacy_test.dart`.
 - 테마: `lib/core/theme.dart` `AppTheme` — 원본 `Theme.swift` 팔레트(다크 우선 grayscale) 이식. 색상 테마(스킨) `ColorTheme`(클래식+5종, 1000코인)도 이식 — 표면색에만 틴트, 글자는 무채색. `colorThemeNotifier`/`selectColorTheme`. `GoldenMineIcon`(코인 아이콘)도 여기.
 - **UI 규약(core/ui.dart)**: SwiftUI 표현을 흉내 — `presentSheet`(=.sheet, CupertinoSheetRoute) + `SheetScaffold`(inline 제목+우상단 "닫기"), `presentFullScreen`(=.fullScreenCover), `presentMediumSheet`(=.presentationDetents medium), `fadeRoute`(홈↔게임 0.25초 크로스페이드), `PlainButton`(=.buttonStyle(.plain), 물결 없음), `ToastController/ToastOverlay`(검은 캡슐 토스트), `showAppAlert`/`showConfirmSheet`(Cupertino alert/action sheet), `SegmentedPicker`, `timeLabel`/`formatNumber`. 새 화면도 이 규약을 따른다.
-- **디자인 시안(2026-12 리디자인)**: 포인트 파랑 1색·이모지 없음·선 아이콘. 토큰은 `AppTheme`(bg/surface/card/card2/line/text·text2·text3/accent·accentBg·accentSoft/보드 cellClosed·cellRevealed·cellFog·cellExploded·flag·opp). 시안 조각 위젯은 `ui.dart`: `AppText`(label/cap/t1/t2 스타일), `AppButton`(primary/secondary/plain, small), `AppCard`, `AppList`+`AppRow`(icon 또는 leading), `AppTag`, `IconCircle`, `AppNavBar`, `BackTopButton`, `AppSwitch`, `OptionChips`, `AppField`, `StatBlock`, `AppPopup`/`showAppPopup`, `ScreenHeading`. 아이콘은 `core/icons.dart`의 `Ic` + `AppIcon`(flutter_svg, 시안 SVG 그대로) — Material `Icons.`·이모지 새로 쓰지 말 것. 깃발/지뢰 글리프는 `cell_view.dart`의 `FlagGlyph`/`MineGlyph`(캔버스용 `drawFlag`/`drawMine`).
+- **이모지 금지(2026-12 정리)**: 화면 배치·색은 원본(Swift) 그대로 두되 이모지는 쓰지 않는다. 아이콘은 Material **외곽선**(`Icons.*_outlined`) 한 세트, 지뢰·깃발은 `cell_view.dart`의 `MineGlyph`/`FlagGlyph`(캔버스용 `drawMine`/`drawFlag`, 색 `flagRed`/`mineInk`), 보물은 `Icons.diamond`(금색). 문구에 느낌표·🎉 금지, 색 글로우(BoxShadow 색)·색 그라디언트 금지(닫힌 칸 명암 그라디언트·코인 아이콘은 예외), 글자 굵기 최대 w800(보드 숫자).
 - 모드: 솔로 `game_screen`, 대전(스피드/점수) `multiplayer/`, 협동 `modes/touch_model`, 보물찾기 `modes/treasure_model`.
 - 명령: `flutter run -d <id>`, `flutter test`.
 - **포맷 주의**: 기존 코드는 옛(short) 스타일이다. `dart format`(3.7+ tall 스타일)을 `lib` 전체나 기존 파일에 돌리면 수천 줄이 바뀐다 — 디렉터리 단위 포맷 금지. 필요하면 손댄 파일만 `dart format --language-version=3.6 <파일>`.
 
-## 솔로 게임 화면(game_screen) — Swift ContentView 이식 + 시안
-- 내비(홈·난이도·⋯=판 코드 시트) + 헤더(`StatBlock` 남은 지뢰 %03d · 가운데 얼굴 `IconCircle`(faceSmile/Win/Lose)=같은 판 재시작 · 시간, 고급부터 4자리 `Difficulty.formatTimer`) + 보드 + 상태 문구 + **하단 버튼줄**(`_actionRow`: 깃발 모드 · 자동깃발 · 레이더). 고급↑은 dense, 가로(최고급)는 얇은 `_compactBar`.
-- 숫자칸을 탭하면 주변 3×3에 포인트 링(board_widget `_sel`) + 기존처럼 chord.
-- 패배 팝업(이어하기/새 판/보드 보기), 클리어 팝업(색종이·최고 기록 태그·전체 등수 조회·한 번 더/홈으로/결과 보기), 이어하기 팝업(앱 종료 후 복원 — `makeResumeSnapshot/restore`, 백그라운드 진입 시 저장). 팝업은 `AppPopup`.
+## 솔로 게임 화면(game_screen) — Swift ContentView 이식
+- 상단바(홈·난이도·⋯=판 코드 시트) + 헤더(LED 카운터 %03d, 타이머는 고급부터 4자리 `Difficulty.formatTimer`·가운데 얼굴 이모지=같은 판 재시작) + 보드 + 상태 문구 + **떠 있는 원형 깃발 버튼**(`_floatingFlag`: 탭=깃발 모드, 드래그 이동, 기본 우하단, 오른쪽으로 끌면 오른쪽 가장자리 손잡이로 접힘·색=모드 상태·탭하면 다시 나옴). 고급은 dense 레이아웃, 가로(최고급)는 얇은 헤더바.
+- 패배 팝업(이어하기/새 판/보드 보기), 클리어 팝업(색종이·신기록 배지·전체 등수 조회·한 번 더/홈으로/결과 보기), 이어하기 팝업(앱 종료 후 복원 — `makeResumeSnapshot/restore`, 백그라운드 진입 시 저장).
 - 클리어 보상 코인(`LocalStore.clearReward`), 황금지뢰 +10코인 + 상단 토스트. 판 코드별 최고기록은 `LocalStore.bestTimeForCode`.
 - 셀 제스처: 탭/길게(0.3초). probing 중엔 **어떤 탭이든** onProbe(실패하면 그냥 해제). 보드 확대는 핀치만(확대 버튼 없음).
 
@@ -55,7 +54,7 @@
 - 로직은 `game_model.dart`(`useRadar`/`useAutoFlag`, 티켓=min(보유, 상한)). 상한: 레이더 `Difficulty.radarCap`(초1·중1·고2·최고3), 자동깃발 솔로 `soloAutoFlagCap`(초3·중3·고5·최고7)·타모드 3. 확성기는 협동 전용.
 - 인벤토리: `LocalStore.ownedFlags/ownedRadars/ownedMegaphones`(시작지급 10/5/5).
 - 배선: 솔로는 game_screen, 대전/보물/협동은 각 컨트롤러 생성자에서 LocalStore에 연결(startSolo/startShared 전에 — 거기서 티켓 계산).
-- UI: 솔로는 game_screen 하단 버튼줄. 대전/보물/협동은 `item_dock.dart`의 `ItemButton`(작은 '아이템' 버튼 → 하프 시트에서 자동깃발/확성기/레이더 '사용', 자동깃발 대기 중엔 '자동깃발 취소') — 각 화면 하단 범례 줄 오른쪽. 예전 엣지 서랍(ItemDock)은 없앰.
+- UI: `item_dock.dart` = Swift AutoFlagDock(+솔로 변형 `solo:true`). 모든 난이도·모드 우측 엣지 서랍(손잡이 드래그 이동) — 플로팅 버튼 없음. Stack 안에 `Positioned`로 들어간다.
 
 ## 상점(코인·가챠) — 이식됨
 - `shop/shop_screen.dart`(뽑기/충전 2탭, initialTab 0=뽑기 1=충전 — 홈 코인칩=충전, 가방=뽑기), `shop/shop_logic.dart`(draw/drawTriple, 균등 1/3, 잭팟=×3 전부 일치 시 전 아이템 3개씩). ×3은 슬롯 3릴 순차 정지 연출.

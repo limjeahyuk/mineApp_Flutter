@@ -1,12 +1,11 @@
 import 'dart:math';
 
+import '../game/cell_view.dart' show drawFlag, drawMine, flagRed, mineInk;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
-import '../core/icons.dart';
 import '../core/theme.dart';
 import '../core/types.dart';
-import '../game/cell_view.dart' show drawFlag, drawMine;
 import 'coop_controller.dart';
 import 'touch_model.dart';
 
@@ -44,6 +43,7 @@ class _TouchBoardState extends State<TouchBoard>
   static const cell = 30.0;
   static const gap = 1.0;
   static const pad = 3.0;
+  static const _gold = AppTheme.gold;
 
   final _h = ScrollController();
   final _v = ScrollController();
@@ -180,7 +180,7 @@ class _TouchBoardState extends State<TouchBoard>
       builder: (_, child) => Transform.translate(
           offset: Offset(7 * sin(_shake.value * pi * 3), 0), child: child),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
         child: Container(
           color: t.boardFrame,
           child: Stack(
@@ -283,13 +283,16 @@ class _TouchBoardState extends State<TouchBoard>
               margin: const EdgeInsets.only(bottom: 6),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
-                  color: AppTheme.accentBlue,
+                  color: _gold.withValues(alpha: 0.92),
                   borderRadius: BorderRadius.circular(100)),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: p.mine
                     ? const [
-                        Text('사이렌을 울렸어요! 파트너에게 알렸어요',
+                        Icon(Icons.campaign_outlined,
+                            size: 16, color: Colors.white),
+                        SizedBox(width: 8),
+                        Text('사이렌을 울려 파트너에게 알렸어요',
                             style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 13,
@@ -299,11 +302,8 @@ class _TouchBoardState extends State<TouchBoard>
                         Transform.rotate(
                           angle: atan2((p.c - game.myStart.$2).toDouble(),
                               -(p.r - game.myStart.$1).toDouble()),
-                          // 왼쪽 화살표를 90° 돌려 '위'를 기준 방향으로.
-                          child: Transform.rotate(
-                              angle: pi / 2,
-                              child: const AppIcon(Ic.back,
-                                  size: 16, color: Colors.white)),
+                          child: const Icon(Icons.navigation_outlined,
+                              size: 16, color: Colors.white),
                         ),
                         const SizedBox(width: 8),
                         const Text('파트너가 이쪽에서 울렸어요',
@@ -335,7 +335,8 @@ class _TouchPainter extends CustomPainter {
   static const gap = _TouchBoardState.gap;
   static const pad = _TouchBoardState.pad;
   static const _gold = AppTheme.gold;
-  static const _opp = AppTheme.oppColor;
+  static const _opp = Color.fromRGBO(242, 115, 77, 1);
+  static const _fog = Color.fromRGBO(148, 161, 184, 1);
 
   static final Map<String, TextPainter> _cache = {};
 
@@ -347,6 +348,24 @@ class _TouchPainter extends CustomPainter {
     });
   }
 
+  Rect _flagRect(Offset c) => Rect.fromCenter(
+      center: c, width: cell * 0.6 * .62, height: cell * 0.6 * .74);
+
+  TextPainter _icon(IconData icon, double size, Color color,
+          [List<Shadow>? shadows]) =>
+      _tp(
+          'i${icon.codePoint}$size${color.toARGB32()}',
+          TextSpan(
+            text: String.fromCharCode(icon.codePoint),
+            style: TextStyle(
+                fontFamily: icon.fontFamily,
+                package: icon.fontPackage,
+                fontSize: size,
+                height: 1,
+                color: color,
+                shadows: shadows),
+          ));
+
   TextPainter _number(int n, Color color) => _tp(
       'n$n${color.toARGB32()}',
       TextSpan(
@@ -354,11 +373,8 @@ class _TouchPainter extends CustomPainter {
           style: TextStyle(
               fontSize: cell * 0.5,
               height: 1,
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w700,
               color: color)));
-
-  static Rect _flagRect(Offset c) => Rect.fromCenter(
-      center: c, width: cell * .56 * .62, height: cell * .56 * .74);
 
   void _center(Canvas canvas, TextPainter tp, Offset c) =>
       tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
@@ -370,8 +386,7 @@ class _TouchPainter extends CustomPainter {
     final stroke = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.6
-      ..strokeWidth = 1.5
-      ..color = t.accent;
+      ..color = _gold.withValues(alpha: 0.9);
     const step = cell + gap;
     final n = game.size;
     for (var r = 0; r < n; r++) {
@@ -382,19 +397,19 @@ class _TouchPainter extends CustomPainter {
         final rr = RRect.fromRectAndRadius(rect, const Radius.circular(3));
         Color bg;
         if (!vis) {
-          bg = t.cellFog;
+          bg = _fog;
         } else if (d.isRevealed) {
           if (d.exploded) {
-            bg = t.cellExploded;
+            bg = Colors.red.withValues(alpha: 0.30);
           } else if (d.isMegaphone) {
             bg = _gold.withValues(alpha: 0.30);
           } else {
             bg = d.owner == FlagOwner.opponent
-                ? _opp.withValues(alpha: 0.22)
+                ? _opp.withValues(alpha: 0.32)
                 : t.cellRevealed;
           }
         } else {
-          bg = t.cellClosed;
+          bg = t.cellClosedTop;
         }
         fill.color = bg;
         canvas.drawRRect(rr, fill);
@@ -405,9 +420,9 @@ class _TouchPainter extends CustomPainter {
         final center = rect.center;
         if (d.isRevealed) {
           if (d.exploded) {
-            drawMine(canvas, Rect.fromCenter(center: center, width: cell * .46, height: cell * .46), Colors.white);
+            drawMine(canvas, Rect.fromCenter(center: center, width: cell * 0.5, height: cell * 0.5), mineInk(t.dark));
           } else if (d.isMegaphone) {
-            canvas.drawCircle(center, cell * .16, fill..color = _gold);
+            _center(canvas, _icon(Icons.campaign_outlined, cell * 0.6, _gold), center);
           } else if (d.adjacent > 0) {
             final color = d.adjacent == 7
                 ? t.text
@@ -420,7 +435,7 @@ class _TouchPainter extends CustomPainter {
           if (d.isGolden) {
             drawFlag(canvas, _flagRect(center), _gold);
           } else {
-            drawFlag(canvas, _flagRect(center), t.flag);
+            drawFlag(canvas, _flagRect(center), flagRed);
           }
         } else if (d.oppFlagged) {
           drawFlag(canvas, _flagRect(center), _opp);
@@ -434,7 +449,7 @@ class _TouchPainter extends CustomPainter {
       old.version != version || old.reveal != reveal || old.theme.dark != theme.dark;
 }
 
-/// 복기 화면에서 "두 사람이 처음 만난 칸"을 가리키는 펄스 링 + 두 사람 아이콘.
+/// 복기 화면에서 "두 사람이 처음 만난 칸"을 가리키는 펄스 링 + 악수 아이콘.
 class _MeetMarker extends StatefulWidget {
   const _MeetMarker({required this.cell});
   final double cell;
@@ -448,6 +463,7 @@ class _MeetMarkerState extends State<_MeetMarker>
   late final AnimationController _c = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 1000))
     ..repeat(reverse: true);
+  static const _accent = Color.fromRGBO(102, 179, 140, 1);
 
   @override
   void dispose() {
@@ -475,11 +491,11 @@ class _MeetMarkerState extends State<_MeetMarker>
                   height: s,
                   decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      border: Border.all(color: AppTheme.accentBlue, width: 3)),
+                      border: Border.all(color: _accent, width: 3)),
                 ),
               ),
             ),
-            AppIcon(Ic.coop, size: widget.cell * 0.85, color: AppTheme.accentBlue),
+            Icon(Icons.handshake_outlined, size: widget.cell * 0.7, color: _accent),
           ]);
         },
       ),

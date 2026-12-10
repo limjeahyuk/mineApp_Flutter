@@ -1,9 +1,9 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../core/haptics.dart';
-import '../core/icons.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
 import '../progression/title.dart';
@@ -12,10 +12,9 @@ import 'multiplayer.dart';
 /// 대전·보물·협동 화면이 함께 쓰는 Swift MultiplayerView 계열 UI 조각.
 
 /// 대전 화면 색 — Swift MultiplayerView의 meColor/oppColor/coopColor.
-/// 시안: 나=포인트 파랑, 상대=주황(깃발)·회색(진행바), 협동=포인트 파랑.
-const kRaceMe = AppTheme.meColor;
-const kRaceOpp = AppTheme.oppColor;
-const kRaceCoop = AppTheme.meColor;
+const kRaceMe = Color.fromRGBO(51, 140, 242, 1); // (0.20,0.55,0.95)
+const kRaceOpp = Color.fromRGBO(242, 115, 77, 1); // (0.95,0.45,0.30)
+const kRaceCoop = Color.fromRGBO(56, 184, 140, 1); // (0.22,0.72,0.55)
 
 /// 초대 링크 — Swift InviteLink.webURL (Firebase Hosting 랜딩 → mineapp:// 로 앱 열기).
 class InviteLink {
@@ -37,20 +36,30 @@ class InviteLink {
   }
 }
 
-/// 원형 아이콘 버튼(✕ 등) — 시안 `.ib`.
+/// 원형 아이콘 버튼(닫기 등) — 38×38, fill 바탕.
 class CircleIconButton extends StatelessWidget {
   const CircleIconButton(
-      {super.key, required this.icon, required this.onTap, this.label});
-  final Ic icon;
+      {super.key, required this.icon, required this.onTap, this.size = 38});
+  final IconData icon;
   final VoidCallback onTap;
-  final String? label;
+  final double size;
 
   @override
-  Widget build(BuildContext context) =>
-      IconCircle(icon, onTap: onTap, semanticLabel: label ?? '나가기');
+  Widget build(BuildContext context) {
+    final t = AppTheme.of(context);
+    return PlainButton(
+      onTap: onTap,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(color: t.fill, shape: BoxShape.circle),
+        child: Icon(icon, size: 18, color: t.textSecondary),
+      ),
+    );
+  }
 }
 
-/// 원형 깃발 모드 토글 — 켜지면 포인트색.
+/// 원형 깃발 모드 토글 — 켜지면 빨강.
 class CircleFlagToggle extends StatelessWidget {
   const CircleFlagToggle({super.key, required this.on, required this.onTap});
   final bool on;
@@ -59,130 +68,21 @@ class CircleFlagToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
-    return Semantics(
-      toggled: on,
-      child: IconCircle(Ic.flag,
-          semanticLabel: '깃발 모드',
-          background: on ? t.accentBg : null,
-          color: on ? AppTheme.onAccent : null, onTap: () {
+    return PlainButton(
+      onTap: () {
         Haptics.tap();
         onTap();
-      }),
-    );
-  }
-}
-
-/// 시안 대전 진행 줄 — 내 이름·% · [내 바 | 상대 바] · 상대 %·이름 (40 높이).
-class VersusBar extends StatelessWidget {
-  const VersusBar({
-    super.key,
-    required this.meName,
-    required this.me,
-    required this.oppName,
-    required this.opp,
-    this.meScore,
-    this.oppScore,
-  });
-
-  final String meName;
-  final double me;
-  final String oppName;
-  final double opp;
-  final int? meScore;
-  final int? oppScore;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = AppTheme.of(context);
-    final m = me.clamp(0.0, 1.0), o = opp.clamp(0.0, 1.0);
-    TextStyle st(Color c) => TextStyle(
-        fontSize: 13,
-        fontWeight: FontWeight.w600,
-        color: c,
-        fontFeatures: AppText.tabular);
-    Widget bar(double v, Color c, bool left) => Expanded(
-          child: Container(
-            height: 6,
-            decoration: BoxDecoration(
-              color: t.card2,
-              borderRadius: BorderRadius.horizontal(
-                  left: Radius.circular(left ? 3 : 0),
-                  right: Radius.circular(left ? 0 : 3)),
-            ),
-            alignment: left ? Alignment.centerLeft : Alignment.centerRight,
-            child: FractionallySizedBox(
-              widthFactor: v,
-              child: Container(
-                decoration: BoxDecoration(
-                    color: c, borderRadius: BorderRadius.circular(2)),
-              ),
-            ),
-          ),
-        );
-    final mePct = meScore != null ? '$meScore' : '${(m * 100).round()}%';
-    final opPct = oppScore != null ? '$oppScore' : '${(o * 100).round()}%';
-    return Semantics(
-      label: '진행률 나 $mePct, 상대 $opPct',
-      child: SizedBox(
-        height: 40,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Row(
-            children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 72),
-                child: Text(meName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: st(t.text)),
-              ),
-              const SizedBox(width: 8),
-              SizedBox(width: 34, child: Text(mePct, style: st(t.accent))),
-              const SizedBox(width: 8),
-              bar(m, t.accent, true),
-              const SizedBox(width: 3),
-              Container(
-                  width: 2,
-                  height: 12,
-                  decoration: BoxDecoration(
-                      color: t.text3, borderRadius: BorderRadius.circular(1))),
-              const SizedBox(width: 3),
-              bar(o, t.text3, false),
-              const SizedBox(width: 8),
-              SizedBox(
-                  width: 34,
-                  child: Text(opPct,
-                      textAlign: TextAlign.right, style: st(t.text2))),
-              const SizedBox(width: 8),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 80),
-                child: Text(oppName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: st(t.text2)),
-              ),
-            ],
-          ),
-        ),
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+            color: on ? AppTheme.dangerRed : t.fill, shape: BoxShape.circle),
+        child: Icon(Icons.flag_outlined,
+            size: 20, color: on ? Colors.white : t.textSecondary),
       ),
     );
-  }
-}
-
-/// 보드 아래 범례 한 칸(작은 칸 견본 + 설명).
-class BoardLegend extends StatelessWidget {
-  const BoardLegend({super.key, required this.swatch, required this.label});
-  final Widget swatch;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = AppTheme.of(context);
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      SizedBox(width: 16, height: 16, child: swatch),
-      const SizedBox(width: 6),
-      Text(label, style: TextStyle(fontSize: 12, color: t.text2)),
-    ]);
   }
 }
 
@@ -221,7 +121,9 @@ class RaceProgressRow extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                      color: t.text2, fontSize: 13, fontWeight: FontWeight.w600)),
+                      color: t.textSecondary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600)),
               if (title.isNotEmpty) ...[
                 const SizedBox(height: 2),
                 TitleBadge(name: title, size: 8),
@@ -230,7 +132,7 @@ class RaceProgressRow extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        Expanded(child: CapsuleProgress(fraction: v, color: color, height: 6)),
+        Expanded(child: CapsuleProgress(fraction: v, color: color, height: 10)),
         const SizedBox(width: 8),
         SizedBox(
           width: 44,
@@ -241,8 +143,8 @@ class RaceProgressRow extends StatelessWidget {
               style: TextStyle(
                   color: color,
                   fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: AppText.tabular)),
+                  fontWeight: FontWeight.bold,
+                  fontFeatures: const [FontFeature.tabularFigures()])),
         ),
         if (score != null) ...[
           const SizedBox(width: 8),
@@ -253,8 +155,8 @@ class RaceProgressRow extends StatelessWidget {
                 style: TextStyle(
                     color: color,
                     fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: AppText.tabular)),
+                    fontWeight: FontWeight.bold,
+                    fontFeatures: const [FontFeature.tabularFigures()])),
           ),
         ],
       ],
@@ -262,7 +164,7 @@ class RaceProgressRow extends StatelessWidget {
   }
 }
 
-/// 상대 검색 화면 — (방 코드) · 진행바 · 제목 · 설명 · 취소. 시안 MatchRoom.
+/// 상대 검색 화면(스피너 + 제목 + 하단 설명/방 코드 + 취소).
 class MatchSearchingView extends StatelessWidget {
   const MatchSearchingView({
     super.key,
@@ -278,34 +180,32 @@ class MatchSearchingView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      child: Column(
-        children: [
-          const Spacer(),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 260),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(2),
-              child: LinearProgressIndicator(
-                  minHeight: 4,
-                  color: t.accent,
-                  backgroundColor: t.card2),
-            ),
+    return Column(
+      children: [
+        const Spacer(),
+        Transform.scale(
+            scale: 1.6,
+            child: CupertinoActivityIndicator(color: t.textSecondary)),
+        const SizedBox(height: 20),
+        Text(title,
+            style: TextStyle(
+                color: t.text, fontSize: 18, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 20),
+        detail,
+        const Spacer(),
+        PlainButton(
+          onTap: onCancel,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Text('취소',
+                style: TextStyle(
+                    color: t.textSecondary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500)),
           ),
-          const SizedBox(height: 14),
-          Text(title,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                  color: t.text, fontSize: 16, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 10),
-          detail,
-          const Spacer(),
-          AppButton('취소',
-              kind: BtnKind.plain, expand: false, onTap: onCancel),
-          const SizedBox(height: 16),
-        ],
-      ),
+        ),
+        const SizedBox(height: 24),
+      ],
     );
   }
 }
@@ -318,7 +218,12 @@ class MatchDetailText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
-    return Text(text, textAlign: TextAlign.center, style: AppText.t2(t));
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Text(text,
+          textAlign: TextAlign.center,
+          style: TextStyle(color: t.textSecondary, fontSize: 13)),
+    );
   }
 }
 
@@ -340,36 +245,55 @@ class RoomCodeBlock extends StatelessWidget {
     final t = AppTheme.of(context);
     final code = this.code;
     if (code == null) {
-      return Text('방을 만드는 중…', style: AppText.t2(t));
+      return Text('방을 만드는 중…',
+          style: TextStyle(color: t.textSecondary, fontSize: 13));
     }
+    Widget action(IconData icon, String label, VoidCallback onTap) =>
+        PlainButton(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 16, color: t.text),
+              const SizedBox(width: 5),
+              Text(label,
+                  style: TextStyle(
+                      color: t.text,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600)),
+            ]),
+          ),
+        );
     return Column(
       children: [
-        Text(footer, textAlign: TextAlign.center, style: AppText.t2(t)),
-        const SizedBox(height: 36),
-        Text('방 코드', style: AppText.label(t)),
-        const SizedBox(height: 12),
-        Text(code,
+        Text('방 코드',
             style: TextStyle(
-                color: t.text,
-                fontSize: 40,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 5.6,
-                fontFeatures: AppText.tabular)),
-        const SizedBox(height: 20),
+                color: t.textSecondary,
+                fontSize: 12,
+                fontWeight: FontWeight.w600)),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+          decoration: BoxDecoration(
+              color: t.fill, borderRadius: BorderRadius.circular(14)),
+          child: Text(code,
+              style: TextStyle(
+                  color: t.text,
+                  fontSize: 34,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 6,
+                  fontFamily: 'Menlo',
+                  fontFamilyFallback: const ['Courier', 'monospace'])),
+        ),
+        const SizedBox(height: 12),
         Row(mainAxisSize: MainAxisSize.min, children: [
-          AppButton('복사',
-              small: true,
-              icon: Ic.copy,
-              kind: BtnKind.secondary, onTap: () {
+          action(Icons.copy_outlined, '복사', () {
             Clipboard.setData(ClipboardData(text: code));
             Haptics.tap();
           }),
-          const SizedBox(width: 8),
+          const SizedBox(width: 10),
           Builder(
-            builder: (ctx) => AppButton('공유',
-                small: true,
-                icon: Ic.share,
-                kind: BtnKind.secondary, onTap: () {
+            builder: (ctx) => action(Icons.ios_share, '공유', () {
               final box = ctx.findRenderObject() as RenderBox?;
               SharePlus.instance.share(ShareParams(
                 text: shareText(code),
@@ -380,6 +304,9 @@ class RoomCodeBlock extends StatelessWidget {
             }),
           ),
         ]),
+        const SizedBox(height: 12),
+        Text(footer,
+            style: TextStyle(color: t.textSecondary, fontSize: 12)),
       ],
     );
   }
@@ -394,25 +321,42 @@ class MatchFailedView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      child: Column(
-        children: [
-          const Spacer(),
-          Text(error.message,
+    return Column(
+      children: [
+        const Spacer(),
+        const Icon(Icons.warning_amber_rounded, size: 44, color: kRaceOpp),
+        const SizedBox(height: 16),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Text(error.message,
               textAlign: TextAlign.center,
               style: TextStyle(
                   color: t.text, fontSize: 17, fontWeight: FontWeight.w600)),
-          const Spacer(),
-          AppButton('돌아가기', onTap: onClose),
-          const SizedBox(height: 24),
-        ],
-      ),
+        ),
+        const Spacer(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(36, 0, 36, 24),
+          child: PlainButton(
+            onTap: onClose,
+            child: Container(
+              height: 50,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                  color: kRaceMe, borderRadius: BorderRadius.circular(12)),
+              child: const Text('돌아가기',
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600)),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
 
-/// 매칭 직후 카운트다운 인트로(상대 + 3·2·1).
+/// 매칭 직후 카운트다운 인트로(상대 카드 + 3·2·1).
 class MatchStartingView extends StatelessWidget {
   const MatchStartingView({
     super.key,
@@ -421,7 +365,9 @@ class MatchStartingView extends StatelessWidget {
     required this.opponentTitle,
     required this.countdown,
     required this.footer,
-    this.icon = Ic.person,
+    required this.icon,
+    required this.iconColor,
+    required this.numberColor,
   });
 
   final String headline;
@@ -429,7 +375,9 @@ class MatchStartingView extends StatelessWidget {
   final String opponentTitle;
   final int countdown;
   final String footer;
-  final Ic icon;
+  final IconData icon;
+  final Color iconColor;
+  final Color numberColor;
 
   @override
   Widget build(BuildContext context) {
@@ -437,15 +385,17 @@ class MatchStartingView extends StatelessWidget {
     return Column(
       children: [
         const Spacer(),
-        Text(headline, style: AppText.label(t)),
+        Text(headline,
+            style: TextStyle(
+                color: t.text, fontSize: 22, fontWeight: FontWeight.bold)),
         const SizedBox(height: 22),
         Container(
           width: 64,
           height: 64,
-          decoration: BoxDecoration(color: t.card, shape: BoxShape.circle),
-          child: Center(child: AppIcon(icon, size: 30, color: t.text2)),
+          decoration: BoxDecoration(color: t.fill, shape: BoxShape.circle),
+          child: Icon(icon, size: 30, color: iconColor),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         Text(opponentName,
             style: TextStyle(
                 color: t.text, fontSize: 18, fontWeight: FontWeight.w600)),
@@ -461,30 +411,30 @@ class MatchStartingView extends StatelessWidget {
           child: Text('$countdown',
               key: ValueKey(countdown),
               style: TextStyle(
-                  color: t.accent,
+                  color: numberColor,
                   fontSize: 64,
                   fontWeight: FontWeight.w700,
-                  fontFeatures: AppText.tabular)),
+                  fontFeatures: const [FontFeature.tabularFigures()])),
         ),
         const SizedBox(height: 22),
-        Text(footer, style: AppText.t2(t)),
+        Text(footer, style: TextStyle(color: t.textSecondary, fontSize: 14)),
         const Spacer(),
       ],
     );
   }
 }
 
-/// 결과 팝업 — 작은 라벨(모드·난이도) · 큰 제목(승리/패배) · 설명 · 버튼들.
+/// 결과 오버레이 카드(아이콘·제목·부제·버튼들).
 class ResultOverlay extends StatelessWidget {
   const ResultOverlay({
     super.key,
-    this.label,
+    required this.glyph,
     required this.title,
     required this.subtitle,
     required this.children,
   });
 
-  final String? label;
+  final Widget glyph;
   final String title;
   final String subtitle;
   final List<Widget> children;
@@ -493,42 +443,70 @@ class ResultOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
     return Container(
-      color: t.dim,
-      padding: const EdgeInsets.all(32),
-      child: AppPopup(children: [
-        if (label != null) ...[
-          Text(label!, style: AppText.label(t)),
-          const SizedBox(height: 8),
-        ],
-        Text(title,
-            style: TextStyle(
-                color: t.text, fontSize: 32, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        Text(subtitle, textAlign: TextAlign.center, style: AppPopup.body(t)),
-        const SizedBox(height: 24),
-        for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) const SizedBox(height: 8),
-          children[i],
-        ],
-      ]),
+      color: Colors.black.withValues(alpha: 0.6),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.all(36),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 300),
+        child: Container(
+          padding: const EdgeInsets.all(26),
+          decoration: BoxDecoration(
+            color: t.fill,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: t.fillElevated),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              glyph,
+              const SizedBox(height: 12),
+              Text(title,
+                  style: TextStyle(
+                      color: t.text,
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold)),
+              const SizedBox(height: 12),
+              Text(subtitle,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: t.textSecondary, fontSize: 14)),
+              const SizedBox(height: 18),
+              ...children,
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
 
-/// 결과 카드용 꽉 찬 버튼(primary).
+/// 결과 카드용 꽉 찬 버튼.
 class FilledWideButton extends StatelessWidget {
   const FilledWideButton(
-      {super.key, required this.label, required this.onTap, this.secondary = false});
+      {super.key,
+      required this.label,
+      required this.onTap,
+      this.color = kRaceMe,
+      this.height = 50});
   final String label;
   final VoidCallback onTap;
-  final bool secondary;
+  final Color color;
+  final double height;
 
   @override
-  Widget build(BuildContext context) => AppButton(label,
-      kind: secondary ? BtnKind.secondary : BtnKind.primary, onTap: () {
-        Haptics.tap();
-        onTap();
-      });
+  Widget build(BuildContext context) => PlainButton(
+        onTap: onTap,
+        child: Container(
+          height: height,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+              color: color, borderRadius: BorderRadius.circular(12)),
+          child: Text(label,
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600)),
+        ),
+      );
 }
 
 /// 결과 카드용 텍스트 버튼(나가기).
@@ -538,8 +516,20 @@ class TextLinkButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) =>
-      AppButton(label, kind: BtnKind.plain, onTap: onTap);
+  Widget build(BuildContext context) {
+    final t = AppTheme.of(context);
+    return PlainButton(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 2),
+        child: Text(label,
+            style: TextStyle(
+                color: t.textSecondary,
+                fontSize: 14,
+                fontWeight: FontWeight.w500)),
+      ),
+    );
+  }
 }
 
 /// 자리비움 경고 배너 — 탭하면 계속하기.
@@ -559,7 +549,6 @@ class AfkWarningBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = AppTheme.of(context);
     return Align(
       alignment: Alignment.topCenter,
       child: Padding(
@@ -572,29 +561,33 @@ class AfkWarningBanner extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-                color: t.card,
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: t.shadow),
+              color: const Color.fromRGBO(140, 64, 26, 1),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.yellow.withValues(alpha: 0.6)),
+            ),
             child: Row(
               children: [
+                const Icon(Icons.warning_amber_rounded,
+                    size: 20, color: Colors.yellow),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text('자리를 비우셨나요?', style: AppText.t1(t)),
+                      const Text('자리를 비우셨나요?',
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold)),
                       const SizedBox(height: 2),
                       Text('${_time(remaining)} 후 항복 · 탭하면 계속하기',
-                          style: AppText.t2(t)),
+                          style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.9),
+                              fontSize: 12)),
                     ],
                   ),
                 ),
-                const SizedBox(width: 10),
-                Text('계속하기',
-                    style: TextStyle(
-                        color: t.accent,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600)),
               ],
             ),
           ),

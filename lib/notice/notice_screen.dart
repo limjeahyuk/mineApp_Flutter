@@ -1,6 +1,6 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 
-import '../core/icons.dart';
 import '../core/local_store.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
@@ -18,6 +18,7 @@ class NoticeScreen extends StatefulWidget {
 class _NoticeScreenState extends State<NoticeScreen> {
   final NoticeService _service = NoticeService();
   List<Notice>? _notices; // null=로딩 중
+  static const _accent = Color(0xFF408CF2); // (0.25,0.55,0.95)
 
   @override
   void initState() {
@@ -53,40 +54,66 @@ class _NoticeScreenState extends State<NoticeScreen> {
       return Center(child: CupertinoActivityIndicator(color: t.textSecondary));
     }
     if (notices.isEmpty) return _emptyState(t);
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      child: AppList(children: [for (final n in notices) _noticeRow(t, n)]),
+    return ListView.separated(
+      padding: const EdgeInsets.all(20),
+      itemCount: notices.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
+      itemBuilder: (_, i) => _noticeCard(t, notices[i]),
     );
   }
 
-  Widget _noticeRow(AppTheme t, Notice n) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+  Widget _noticeCard(AppTheme t, Notice n) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration:
+            BoxDecoration(color: t.fill, borderRadius: BorderRadius.circular(14)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(children: [
-              if (n.pinned) ...[
-                const AppTag('고정', accent: true),
-                const SizedBox(width: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (n.pinned) ...[
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    decoration: BoxDecoration(
+                        color: _accent.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(20)),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: const [
+                        Icon(Icons.push_pin_outlined, size: 10, color: _accent),
+                        SizedBox(width: 3),
+                        Text('고정',
+                            style: TextStyle(
+                                color: _accent,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: Text(n.title,
+                      style: TextStyle(
+                          color: t.text,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold)),
+                ),
               ],
-              Expanded(
-                child: Text(n.title,
-                    style: TextStyle(
-                        color: t.text,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600)),
-              ),
-            ]),
-            const SizedBox(height: 6),
+            ),
+            const SizedBox(height: 8),
             Text(n.dateText,
                 style: TextStyle(
-                    color: t.text3,
-                    fontSize: 12,
-                    fontFeatures: AppText.tabular)),
+                    color: t.textTertiary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500)),
             if (n.body.isNotEmpty) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
               Text(n.body,
-                  style: TextStyle(color: t.text2, fontSize: 14, height: 1.55)),
+                  style: TextStyle(color: t.textSecondary, fontSize: 14)),
             ],
           ],
         ),
@@ -96,11 +123,14 @@ class _NoticeScreenState extends State<NoticeScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AppIcon(Ic.bell, size: 36, color: t.text3),
+            Icon(Icons.notifications_off_outlined,
+                size: 40, color: t.textTertiary),
             const SizedBox(height: 12),
             Text('등록된 공지가 없어요',
                 style: TextStyle(
-                    color: t.text2, fontSize: 15, fontWeight: FontWeight.w500)),
+                    color: t.textSecondary,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500)),
           ],
         ),
       );

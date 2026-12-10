@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart' hide Title;
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../core/account_auth.dart';
@@ -11,10 +12,10 @@ import '../core/board.dart';
 import '../core/cloud_backup.dart';
 import '../core/google_auth.dart';
 import '../core/haptics.dart';
-import '../core/icons.dart';
 import '../core/local_store.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
+import '../progression/title.dart';
 
 /// 내 정보 시트 — Swift StartView.ProfileView 이식.
 /// 닉네임(변경) + 장착 칭호 + 보유(코인·자동깃발) + 난이도별 기록 + 계정 연동 + 계정 삭제.
@@ -39,18 +40,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
       child: ListenableBuilder(
         listenable: _s,
         builder: (context, _) => SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _profileHeader(t),
-              const SizedBox(height: 24),
+              const SizedBox(height: 18),
               _walletSection(t),
-              const SizedBox(height: 24),
+              const SizedBox(height: 18),
               _recordList(t),
-              const SizedBox(height: 24),
+              const SizedBox(height: 18),
               _accountSection(t),
-              const SizedBox(height: 24),
+              const SizedBox(height: 18),
               _dangerSection(t),
             ],
           ),
@@ -59,41 +60,54 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _sectionLabel(AppTheme t, String text) =>
-      Text(text, style: AppText.label(t));
+  Widget _sectionLabel(AppTheme t, String text) => Text(text,
+      style: TextStyle(
+          color: t.textSecondary, fontSize: 13, fontWeight: FontWeight.w600));
 
-  // MARK: 헤더 — 이니셜 아바타 + 닉네임 + 장착 칭호 + 닉네임 변경 링크
+  // MARK: 헤더 — 아바타 + 닉네임(탭해서 변경) + 장착 칭호
 
   Widget _profileHeader(AppTheme t) {
     final titleName = _s.equippedTitleName;
-    final nick = _s.nickname;
-    return Column(
-      children: [
-        Container(
-          width: 72,
-          height: 72,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(color: t.card2, shape: BoxShape.circle),
-          child: Text(nick.isEmpty ? '?' : nick.characters.first,
-              style: TextStyle(
-                  color: t.text2, fontSize: 28, fontWeight: FontWeight.w600)),
-        ),
-        const SizedBox(height: 12),
-        Text(nick,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-                color: t.text, fontSize: 21, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        if (titleName.isEmpty)
-          Text('칭호 미착용 · 업적 탭에서 칭호를 얻어 보세요',
-              style: TextStyle(color: t.text3, fontSize: 12))
-        else
-          AppTag(titleName, accent: true),
-        const SizedBox(height: 4),
-        AppButton('닉네임 변경',
-            kind: BtnKind.plain, expand: false, height: 36, fontSize: 14,
-            onTap: _editName),
-      ],
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        children: [
+          Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(color: t.fill, shape: BoxShape.circle),
+            child: Icon(Icons.person_outline, size: 36, color: t.text),
+          ),
+          const SizedBox(height: 10),
+          PlainButton(
+            onTap: _editName,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(_s.nickname,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          color: t.text,
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold)),
+                ),
+                const SizedBox(width: 6),
+                Icon(Icons.edit_outlined, size: 15, color: t.textSecondary),
+              ],
+            ),
+          ),
+          const SizedBox(height: 7),
+          if (titleName.isEmpty)
+            Text('칭호 미착용 · 업적 탭에서 칭호를 얻어 보세요',
+                style: TextStyle(color: t.textTertiary, fontSize: 11))
+          else
+            TitleBadge(name: titleName, size: 12),
+          const SizedBox(height: 10),
+          Text('닉네임을 눌러 변경할 수 있어요',
+              style: TextStyle(color: t.textSecondary, fontSize: 12)),
+        ],
+      ),
     );
   }
 
@@ -133,25 +147,48 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _s.nickname = trimmed.length > 16 ? trimmed.substring(0, 16) : trimmed;
   }
 
-  // MARK: 보유 — 코인 잔액 + 자동깃발
+  // MARK: 보유 — 코인 잔액 + 뽑기로 모은 아이템
 
   Widget _walletSection(AppTheme t) {
-    Widget stat(String label, String value) => Expanded(
-          child: AppCard(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: StatBlock(
-                label: label, labelSize: 12, valueSize: 20, value: value),
+    Widget chip(Widget icon, String value, String label) => Expanded(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+                color: t.fill, borderRadius: BorderRadius.circular(12)),
+            child: Row(
+              children: [
+                icon,
+                const SizedBox(width: 10),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(value,
+                        style: TextStyle(
+                            color: t.text,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 2),
+                    Text(label,
+                        style: TextStyle(
+                            color: t.textSecondary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500)),
+                  ],
+                ),
+              ],
+            ),
           ),
         );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _sectionLabel(t, '보유'),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         Row(children: [
-          stat('코인', formatNumber(_s.coins)),
-          const SizedBox(width: 8),
-          stat('자동깃발', '${_s.ownedFlags}'),
+          chip(const GoldenMineIcon(size: 24), formatNumber(_s.coins), '코인'),
+          const SizedBox(width: 10),
+          chip(Icon(Icons.flag_outlined, size: 22, color: t.textSecondary),
+              '${_s.ownedFlags}', '자동깃발'),
         ]),
       ],
     );
@@ -161,37 +198,50 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Widget _recordList(AppTheme t) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _sectionLabel(t, '난이도별 기록'),
-        const SizedBox(height: 8),
-        AppList(children: [
-          for (final d in Difficulty.values)
-            AppRow(
-              title: d.label,
-              trailing: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  if (_s.soloBest(d) != null)
-                    Text('최고 ${_s.soloBest(d)}초',
+        for (final d in Difficulty.values) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+                color: t.fill, borderRadius: BorderRadius.circular(12)),
+            child: Row(
+              children: [
+                Text(d.label,
+                    style: TextStyle(
+                        color: t.text,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold)),
+                const Spacer(),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    if (_s.soloBest(d) != null)
+                      Text('최고 ${_s.soloBest(d)}초',
+                          style: TextStyle(
+                              color: t.text,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600))
+                    else
+                      Text('기록 없음',
+                          style: TextStyle(
+                              color: t.textTertiary,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500)),
+                    const SizedBox(height: 2),
+                    Text('클리어 ${_s.soloClearCount(d)}회',
                         style: TextStyle(
-                            color: t.text,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: AppText.tabular))
-                  else
-                    Text('기록 없음',
-                        style: TextStyle(color: t.text3, fontSize: 14)),
-                  const SizedBox(height: 2),
-                  Text('클리어 ${_s.soloClearCount(d)}회',
-                      style: TextStyle(
-                          color: t.text3,
-                          fontSize: 12,
-                          fontFeatures: AppText.tabular)),
-                ],
-              ),
+                            color: t.textSecondary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500)),
+                  ],
+                ),
+              ],
             ),
-        ]),
+          ),
+        ],
       ],
     );
   }
@@ -218,11 +268,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _sectionLabel(t, '계정 연동'),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         if (!appleLinked && !googleLinked) ...[
           Text('로그인하면 닉네임·기록·전적이 안전하게 보관되어, 기기를 바꿔도 그대로 복구할 수 있어요.',
-              style: AppText.t2(t)),
-          const SizedBox(height: 12),
+              style: TextStyle(color: t.textSecondary, fontSize: 12)),
+          const SizedBox(height: 10),
         ],
         if (showApple) ...[
           if (appleLinked)
@@ -233,37 +283,81 @@ class _ProfileScreenState extends State<ProfileScreen> {
               child: SignInWithAppleButton(
                 text: 'Apple로 로그인',
                 height: 48,
-                borderRadius: const BorderRadius.all(Radius.circular(10)),
+                borderRadius: const BorderRadius.all(Radius.circular(12)),
                 style: t.dark
                     ? SignInWithAppleButtonStyle.white
                     : SignInWithAppleButtonStyle.black,
                 onPressed: _linking ? () {} : () => _runLogin(AppleAuth.signIn),
               ),
             ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
         ],
         if (googleLinked)
           _linkedRow(t, 'Google 계정 연동됨', _providerEmail('google.com'))
         else
-          AppButton('Google로 계속하기',
-              kind: BtnKind.secondary,
-              onTap: _linking ? null : () => _runLogin(GoogleAuth.signIn)),
+          PlainButton(
+            onTap: _linking ? null : () => _runLogin(GoogleAuth.signIn),
+            child: Opacity(
+              opacity: _linking ? 0.6 : 1,
+              child: Container(
+                height: 48,
+                decoration: BoxDecoration(
+                    color: const Color.fromRGBO(66, 133, 245, 1),
+                    borderRadius: BorderRadius.circular(12)),
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.language_outlined, size: 20, color: Colors.white),
+                    SizedBox(width: 8),
+                    Text('Google로 계속하기',
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+            ),
+          ),
         if (_linkMessage != null) ...[
           const SizedBox(height: 10),
-          Text(_linkMessage!, style: AppText.t2(t)),
+          Text(_linkMessage!,
+              style: TextStyle(
+                  color: t.textSecondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500)),
         ],
       ],
     );
   }
 
   Widget _linkedRow(AppTheme t, String title, String? subtitle) {
-    return AppList(children: [
-      AppRow(
-        leading: AppIcon(Ic.check, size: 22, color: t.accent),
-        title: title,
-        subtitle: subtitle ?? '기기를 바꿔도 기록이 복구돼요',
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration:
+          BoxDecoration(color: t.fill, borderRadius: BorderRadius.circular(12)),
+      child: Row(
+        children: [
+          const Icon(Icons.verified_outlined, size: 24, color: Colors.green),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: TextStyle(
+                        color: t.text,
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold)),
+                const SizedBox(height: 2),
+                Text(subtitle ?? '기기를 바꿔도 기록이 복구돼요',
+                    style: TextStyle(color: t.textSecondary, fontSize: 12)),
+              ],
+            ),
+          ),
+        ],
       ),
-    ]);
+    );
   }
 
   /// 연동 결과(Apple·Google 공통) — 데이터 동기화(머지) + 안내 메시지.
@@ -277,7 +371,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     switch (outcome) {
       case LinkLinked(:final uid, :final suggestedName):
         await CloudBackup.syncAfterLink(uid, suggestedName);
-        msg = '연동 완료! 이제 기기를 바꿔도 기록이 복구돼요.';
+        msg = '연동 완료 · 이제 기기를 바꿔도 기록이 복구돼요.';
       case LinkSwitched(:final uid, :final suggestedName):
         await CloudBackup.syncAfterLink(uid, suggestedName);
         msg = '기존 계정의 기록을 불러왔어요.';
@@ -296,34 +390,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // MARK: 계정 삭제 (회원탈퇴)
 
   Widget _dangerSection(AppTheme t) {
-    return Container(
-      padding: const EdgeInsets.only(top: 16),
-      decoration: BoxDecoration(border: Border(top: BorderSide(color: t.line))),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(children: [
-            AppButton(_deleting ? '삭제 중…' : '계정 삭제',
-                kind: BtnKind.plain,
-                expand: false,
-                height: 40,
-                color: t.text,
-                onTap: _deleting
-                    ? null
-                    : () {
-                        Haptics.tap();
-                        _confirmDelete();
-                      }),
-            if (_deleting) ...[
-              const SizedBox(width: 8),
-              CupertinoActivityIndicator(color: t.text2),
-            ],
-          ]),
-          const SizedBox(height: 6),
-          Text('계정과 모든 기록·전적·코인·아이템이 영구 삭제되며 되돌릴 수 없어요.',
-              style: AppText.cap(t)),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Divider(color: t.border.withValues(alpha: 0.6), height: 12),
+        const SizedBox(height: 8),
+        PlainButton(
+          onTap: _deleting
+              ? null
+              : () {
+                  Haptics.tap();
+                  _confirmDelete();
+                },
+          child: Container(
+            height: 48,
+            decoration: BoxDecoration(
+                color: Colors.red.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(12)),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (_deleting)
+                  const CupertinoActivityIndicator(color: Colors.red)
+                else
+                  const Icon(Icons.delete_outline, size: 18, color: Colors.red),
+                const SizedBox(width: 8),
+                Text(_deleting ? '삭제 중…' : '계정 삭제',
+                    style: const TextStyle(
+                        color: Colors.red,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600)),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text('계정과 모든 기록·전적·코인·아이템이 영구 삭제되며 되돌릴 수 없어요.',
+            style: TextStyle(color: t.textTertiary, fontSize: 11)),
+      ],
     );
   }
 

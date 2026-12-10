@@ -2,20 +2,20 @@ import 'package:flutter/material.dart';
 
 import '../core/board.dart';
 import '../core/local_store.dart';
-import '../core/theme.dart';
 
 /// 칭호(타이틀) 시스템 — Swift Title.swift 이식. 데이터 카탈로그 + 목표 평가 + 해금.
 /// 보유/장착/통계는 LocalStore가, 카탈로그(이 파일)는 순수 데이터다.
 
 enum TitleRarity {
-  common('일반', Color(0xFF9EA6B3)),
-  rare('레어', Color(0xFF4D9EF2)),
-  epic('에픽', Color(0xFFAB75F5)),
-  legendary('전설', Color(0xFFFAC74D));
+  common('일반', Color(0xFF9EA6B3), Icons.workspace_premium_outlined),
+  rare('레어', Color(0xFF4D9EF2), Icons.verified_outlined),
+  epic('에픽', Color(0xFFAB75F5), Icons.diamond_outlined),
+  legendary('전설', Color(0xFFFAC74D), Icons.emoji_events_outlined);
 
-  const TitleRarity(this.label, this.color);
+  const TitleRarity(this.label, this.color, this.icon);
   final String label;
   final Color color;
+  final IconData icon;
 }
 
 /// 업적 달성 조건.
@@ -298,20 +298,32 @@ class TitleBadge extends StatelessWidget {
   final String name;
   final double size;
 
-  /// 시안 `.tag.accent` — 포인트 연한 바탕 + 포인트 글자. 등급색 대신 단일 포인트색.
   @override
   Widget build(BuildContext context) {
     if (name.isEmpty) return const SizedBox.shrink();
-    final t = AppTheme.of(context);
+    final rarity = Title.byName(name)?.rarity ?? TitleRarity.common;
+    final c = rarity.color;
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: size * 0.65, vertical: size * 0.25),
+      padding: EdgeInsets.symmetric(horizontal: size * 0.8, vertical: size * 0.3),
       decoration: BoxDecoration(
-          color: t.accentSoft, borderRadius: BorderRadius.circular(5)),
-      child: Text(name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-              color: t.accent, fontSize: size + 1, fontWeight: FontWeight.w600)),
+        color: c.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(100),
+        border: Border.all(color: c.withValues(alpha: 0.45), width: 0.8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(rarity.icon, size: size, color: c),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    color: c, fontSize: size, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
     );
   }
 }

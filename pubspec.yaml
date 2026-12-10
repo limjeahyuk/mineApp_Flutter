@@ -46,7 +46,6 @@ dependencies:
   app_links: ^7.2.2
   google_mobile_ads: ^9.1.0
   app_tracking_transparency: ^2.0.7
-  flutter_svg: ^2.5.1
 
 dev_dependencies:
   flutter_test:

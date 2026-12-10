@@ -1,3 +1,5 @@
+import 'package:flutter/material.dart';
+
 import '../core/local_store.dart';
 
 /// 일일 도전과제 — Swift DailyChallenge 이식. 매일 풀에서 결정적으로 3개가 뽑히고,
@@ -8,21 +10,22 @@ import '../core/local_store.dart';
 enum DailyKind { clears, raceWins, golden, draws, touch }
 
 class DailyChallenge {
-  const DailyChallenge(this.kind, this.title, this.goal, this.reward);
+  const DailyChallenge(this.kind, this.title, this.goal, this.reward, this.icon);
   final DailyKind kind;
   final String title;
   final int goal;
   final int reward;
+  final IconData icon;
 
   String get id => kind.name;
 
   /// 전체 풀 — 매일 이 중 [dailyCount]개가 뽑힌다. 추가/튜닝은 여기 한 곳에서.
   static const pool = <DailyChallenge>[
-    DailyChallenge(DailyKind.clears, '아무 난이도나 3판 클리어', 3, 20),
-    DailyChallenge(DailyKind.raceWins, '대전에서 1승 하기', 1, 25),
-    DailyChallenge(DailyKind.golden, '황금지뢰 5개 발견하기', 5, 20),
-    DailyChallenge(DailyKind.draws, '뽑기 1회 돌리기', 1, 15),
-    DailyChallenge(DailyKind.touch, '‘너에게 닿기를’ 1회 성공', 1, 25),
+    DailyChallenge(DailyKind.clears, '아무 난이도나 3판 클리어', 3, 20, Icons.sports_score_outlined),
+    DailyChallenge(DailyKind.raceWins, '대전에서 1승 하기', 1, 25, Icons.bolt_outlined),
+    DailyChallenge(DailyKind.golden, '황금지뢰 5개 발견하기', 5, 20, Icons.workspace_premium_outlined),
+    DailyChallenge(DailyKind.draws, '뽑기 1회 돌리기', 1, 15, Icons.card_giftcard_outlined),
+    DailyChallenge(DailyKind.touch, '‘너에게 닿기를’ 1회 성공', 1, 25, Icons.handshake_outlined),
   ];
 
   static const dailyCount = 3;

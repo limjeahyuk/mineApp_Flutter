@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../core/game_model.dart';
 import '../core/haptics.dart';
-import '../core/icons.dart';
 import '../core/ui.dart';
 import '../core/theme.dart';
 import '../game/cell_view.dart';
@@ -73,29 +72,29 @@ enum OnboardKind {
 
   PracticeScript get script => switch (this) {
         OnboardKind.solo => PracticeScript(
-              title: '솔로',
-              rows: 6,
-              cols: 5,
-              mines: _basicMines,
-              steps: [
-                ..._basicSteps,
-                const PStep(PKind.info, '클리어!',
-                    '지뢰가 아닌 칸을 모두 열면 승리예요. 더 많은 공식은 홈의 가이드에 있어요.'),
-              ]),
+            title: '솔로',
+            rows: 6,
+            cols: 5,
+            mines: _basicMines,
+            steps: [
+              ..._basicSteps,
+              const PStep(PKind.info, '클리어',
+                  '지뢰가 아닌 칸을 모두 열면 승리예요. 더 많은 공식은 홈의 가이드에 있어요.'),
+            ]),
         OnboardKind.mine => PracticeScript(
-              title: '지뢰찾기 대전',
-              rows: 6,
-              cols: 5,
-              mines: _basicMines,
-              steps: [
-                ..._basicSteps,
-                const PStep(
-                    PKind.info,
-                    '같은 보드, 세 가지 승부',
-                    '스피드: 안전한 칸을 먼저 다 열면 승리\n'
-                        '지뢰 대결: 방금처럼 깃발로 맞힌 지뢰 +1, 틀린 깃발 −1\n'
-                        '합동: 둘이 함께 열고, 누구든 지뢰를 밟으면 함께 패배'),
-              ]),
+            title: '지뢰찾기 대전',
+            rows: 6,
+            cols: 5,
+            mines: _basicMines,
+            steps: [
+              ..._basicSteps,
+              const PStep(
+                  PKind.info,
+                  '같은 보드, 세 가지 승부',
+                  '스피드 — 안전한 칸을 먼저 다 열면 승리\n'
+                      '지뢰 대결 — 방금처럼 깃발로 맞힌 지뢰 +1, 틀린 깃발 −1\n'
+                      '합동 — 둘이 함께 열고, 누구든 지뢰를 밟으면 함께 패배'),
+            ]),
         // 7×7 — 왼쪽 위 구석에서 출발해 가운데 보물까지. 지뢰를 일부러 밟아 '도로 닫힘'을 겪어 본다.
         OnboardKind.treasure => const PracticeScript(
             title: '보물찾기',
@@ -108,18 +107,18 @@ enum OnboardKind {
             mineResetRadius: 2,
             steps: [
               PStep(PKind.tap, '열린 칸 옆만 열 수 있어요',
-                  '내 출발 구석(왼쪽 위)은 처음부터 열려 있어요. 테두리가 표시된 칸(이미 연 칸 옆)만 열 수 있어요. 반짝이는 칸을 열어 길을 이어가세요.',
+                  '내 출발 구석(왼쪽 위)은 처음부터 열려 있어요. 금색 테두리 칸(이미 연 칸 옆)만 열 수 있어요. 반짝이는 칸을 열어 길을 이어가세요.',
                   at: (6, 2)),
               PStep(PKind.tap, '지뢰를 밟으면? 일부러 밟아봐요',
-                  '반짝이는 칸은 지뢰예요. 밟아도 게임오버는 아니니 눌러보세요!',
+                  '반짝이는 칸은 지뢰예요. 밟아도 게임오버는 아니니 눌러보세요.',
                   at: (6, 0)),
               PStep(PKind.tap, '주변이 도로 닫혔어요',
                   '지뢰를 밟으면 주변 5×5 칸이 다시 닫혀서 그만큼 시간을 잃어요. 반짝이는 칸을 열어 길을 다시 뚫으세요.',
                   at: (4, 0)),
-              PStep(
-                  PKind.tap, '가운데 보물을 열어요', '보물 칸이 테두리 안에 들어왔어요. 먼저 여는 사람이 승리!',
+              PStep(PKind.tap, '가운데 보물을 열어요',
+                  '보물 칸이 금색 테두리 안에 들어왔어요. 먼저 여는 사람이 승리해요.',
                   at: (3, 3)),
-              PStep(PKind.info, '보물 발견!',
+              PStep(PKind.info, '보물 발견',
                   '온라인에선 상대가 반대편 구석에서 출발해요. 가운데로 갈수록 지뢰가 빽빽하고, 온라인에선 지뢰를 5번 밟으면 패배예요.'),
             ]),
         // 8×8 — 안개 속에서 오른쪽 위의 파트너 쪽으로 파 들어가, 파트너 칸과 맞닿으면 성공.
@@ -145,10 +144,10 @@ enum OnboardKind {
                   "반짝이는 칸을 열어보세요. 확성기 칸을 열면 파트너 화면에 '여기서 울렸어요' 방향 화살표가 떠요.",
                   at: (3, 4)),
               PStep(PKind.tap, '주황색 = 파트너',
-                  '안개 안에 파트너가 연 칸과 깃발(주황)이 보여요. 내 칸이 파트너 칸과 위·아래·옆으로 맞닿으면 만나요!',
+                  '안개 안에 파트너가 연 칸과 깃발(주황)이 보여요. 내 칸이 파트너 칸과 위·아래·옆으로 맞닿으면 만나요.',
                   at: (2, 4)),
-              PStep(PKind.info, '만났어요!',
-                  '둘 다 성공! 걸린 시간이 협동 랭킹에 올라가요. 지뢰를 밟으면 1.5초 멈추고 파트너 깃발 1개가 빠지니 조심하세요.'),
+              PStep(PKind.info, '만났어요',
+                  '둘 다 성공이에요. 걸린 시간이 협동 랭킹에 올라가요. 지뢰를 밟으면 1.5초 멈추고 파트너 깃발 1개가 빠지니 조심하세요.'),
             ]),
       };
 
@@ -161,7 +160,7 @@ enum OnboardKind {
         '반짝이는 칸을 탭하세요. 첫 칸은 절대 지뢰가 아니라서, 주변 빈 칸이 한꺼번에 열려요.',
         at: (5, 0)),
     PStep(PKind.flagMode, '깃발 모드를 켜보세요',
-        "맨 위 '1' 주변에 닫힌 칸은 딱 하나뿐이에요. 그러니 그 칸이 지뢰! 위의 깃발 버튼을 눌러 깃발 모드를 켜세요.",
+        "맨 위 '1' 주변에 닫힌 칸은 딱 하나뿐이에요. 그러니 그 칸이 지뢰예요. 위의 깃발 버튼을 눌러 깃발 모드를 켜세요.",
         hint: (0, 1)),
     PStep(PKind.flag, '지뢰 칸에 깃발을 꽂으세요',
         '반짝이는 칸을 탭하면 깃발이 꽂혀요. (깃발 모드를 끈 상태에선 길게 눌러도 꽂혀요.)',
@@ -185,8 +184,7 @@ class PracticeBoard {
   final Set<PPos> partner = {};
 
   Cell at(PPos p) => grid[p.$1][p.$2];
-  bool inBounds(PPos p) =>
-      p.$1 >= 0 && p.$1 < s.rows && p.$2 >= 0 && p.$2 < s.cols;
+  bool inBounds(PPos p) => p.$1 >= 0 && p.$1 < s.rows && p.$2 >= 0 && p.$2 < s.cols;
 
   List<PPos> neighbors(PPos p) => [
         for (var dr = -1; dr <= 1; dr++)
@@ -245,8 +243,7 @@ class PracticeBoard {
     while (stack.isNotEmpty) {
       final q = stack.removeLast();
       final d = at(q);
-      final outside =
-          (q.$1 - p.$1).abs() > radius || (q.$2 - p.$2).abs() > radius;
+      final outside = (q.$1 - p.$1).abs() > radius || (q.$2 - p.$2).abs() > radius;
       if (keep.contains(q) || !d.isRevealed || d.isMine || !outside) continue;
       keep.add(q);
       stack.addAll(neighbors(q));
@@ -278,9 +275,7 @@ class PracticeBoard {
                 ..adjacent = [
                   for (var dr = -1; dr <= 1; dr++)
                     for (var dc = -1; dc <= 1; dc++)
-                      if ((dr != 0 || dc != 0) &&
-                          mines.contains((r + dr, c + dc)))
-                        1
+                      if ((dr != 0 || dc != 0) && mines.contains((r + dr, c + dc))) 1
                 ].length,
           ],
       ];
@@ -343,7 +338,7 @@ class PracticeHelpButton extends StatelessWidget {
             ),
             child: Text('?',
                 style: TextStyle(
-                    color: t.text, fontSize: 11, fontWeight: FontWeight.w900)),
+                    color: t.text, fontSize: 11, fontWeight: FontWeight.w700)),
           ),
         ),
       ),
@@ -381,7 +376,9 @@ class _PracticeScreenState extends State<PracticeScreen>
   bool flagMode = false;
   bool busy = false; // 지뢰 폭발 연출 중 입력 막기
 
-  static const _gold = AppTheme.gold;
+  static const _gold = Color(0xFFF2C74D);
+  static const _flagRed = Color(0xFFE64D3D);
+  static const _fog = Color(0xFF94A1B8);
 
   PracticeScript get s => widget.script;
   PStep get step => s.steps[stepIndex];
@@ -453,84 +450,109 @@ class _PracticeScreenState extends State<PracticeScreen>
     return Scaffold(
       backgroundColor: t.bg,
       body: SafeArea(
-        child: Column(
-          children: [
-            AppNavBar(
-              leading: [
-                Text('${s.title} 연습',
-                    style: TextStyle(
-                        color: t.text,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600)),
-              ],
-              trailing: [
-                if (!isLast)
-                  AppButton('건너뛰기',
-                      kind: BtnKind.plain,
-                      expand: false,
-                      onTap: widget.onFinish),
-              ],
-            ),
-            Expanded(
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: SingleChildScrollView(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 460),
-                    child: Column(
-                      children: [
-                        _instructionCard(t),
-                        const SizedBox(height: 24),
-                        if (usesFlags) ...[
-                          _flagButton(t),
-                          const SizedBox(height: 18),
-                        ],
-                        _board(t),
-                        if (step.kind == PKind.info) ...[
-                          const SizedBox(height: 24),
-                          AppButton(isLast ? widget.finishTitle : '다음',
-                              onTap: next),
-                        ],
-                      ],
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Column(
+                children: [
+                  Row(children: [
+                    Expanded(
+                      child: Text('${s.title} 연습',
+                          style: TextStyle(
+                              color: t.text,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700)),
                     ),
-                  ),
-                ),
+                    if (!isLast)
+                      TextButton(
+                        onPressed: widget.onFinish,
+                        child: Text('건너뛰기',
+                            style: TextStyle(
+                                color: t.textSecondary,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600)),
+                      ),
+                  ]),
+                  const SizedBox(height: 12),
+                  _instructionCard(t),
+                  const SizedBox(height: 18),
+                  if (usesFlags) ...[
+                    _flagButton(t),
+                    const SizedBox(height: 18),
+                  ],
+                  _board(t),
+                  if (step.kind == PKind.info) ...[
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: _gold,
+                          foregroundColor: Colors.black,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14)),
+                        ),
+                        onPressed: next,
+                        child: Text(isLast ? widget.finishTitle : '다음',
+                            style: const TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
   Widget _instructionCard(AppTheme t) {
-    return AppCard(
+    return Container(
+      width: double.infinity,
       // 안내 길이(2~4줄)가 달라도 보드가 위아래로 밀리지 않게 높이를 고정한다.
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-      child: ConstrainedBox(
-        constraints:
-            const BoxConstraints(minHeight: 76, minWidth: double.infinity),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(isLast ? '완료' : '${stepIndex + 1}단계', style: AppText.label(t)),
-          const SizedBox(height: 6),
-          Text(step.title,
-              style: TextStyle(
-                  color: t.text, fontSize: 17, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 6),
-          Text(step.detail,
-              style: TextStyle(color: t.text2, fontSize: 14, height: 1.55)),
-        ]),
-      ),
+      constraints: const BoxConstraints(minHeight: 112),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+          color: t.fill, borderRadius: BorderRadius.circular(16)),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          width: 30,
+          height: 30,
+          alignment: Alignment.center,
+          decoration: const BoxDecoration(color: _gold, shape: BoxShape.circle),
+          child: isLast
+              ? const Icon(Icons.check, size: 18, color: Colors.black)
+              : Text('${stepIndex + 1}',
+                  style: const TextStyle(
+                      color: Colors.black,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700)),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(step.title,
+                style: TextStyle(
+                    color: t.text, fontSize: 17, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 4),
+            Text(step.detail,
+                style: TextStyle(color: t.textSecondary, fontSize: 14)),
+          ]),
+        ),
+      ]),
     );
   }
 
   Widget _flagButton(AppTheme t) {
-    final on = flagMode;
     return Semantics(
       button: true,
-      label: on ? '깃발 모드 켜짐' : '깃발 모드 꺼짐',
+      label: flagMode ? '깃발 모드 켜짐' : '깃발 모드 꺼짐',
       child: GestureDetector(
         onTap: () {
           if (step.kind != PKind.flagMode && step.kind != PKind.flag) return;
@@ -540,24 +562,17 @@ class _PracticeScreenState extends State<PracticeScreen>
         },
         child: Stack(children: [
           Container(
-            height: 40,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            width: 50,
+            height: 50,
             decoration: BoxDecoration(
-              color: on ? t.accentBg : t.card2,
+              color: flagMode ? _flagRed : t.fillElevated,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              AppIcon(Ic.flag,
-                  size: 18, color: on ? AppTheme.onAccent : t.text),
-              const SizedBox(width: 6),
-              Text('깃발 모드',
-                  style: TextStyle(
-                      color: on ? AppTheme.onAccent : t.text,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600)),
-            ]),
+            child: Icon(Icons.flag_outlined,
+                size: 26, color: flagMode ? Colors.white : t.textSecondary),
           ),
-          if (step.kind == PKind.flagMode) Positioned.fill(child: _ring(10)),
+          if (step.kind == PKind.flagMode)
+            Positioned.fill(child: _ring(12)),
         ]),
       ),
     );
@@ -565,9 +580,9 @@ class _PracticeScreenState extends State<PracticeScreen>
 
   Widget _board(AppTheme t) {
     return Container(
-      padding: const EdgeInsets.all(5),
+      padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
-          color: t.boardFrame, borderRadius: BorderRadius.circular(6)),
+          color: t.boardFrame, borderRadius: BorderRadius.circular(8)),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -612,7 +627,7 @@ class _PracticeScreenState extends State<PracticeScreen>
           Positioned.fill(
             child: Container(
               decoration: BoxDecoration(
-                  color: t.cellFog, borderRadius: BorderRadius.circular(3)),
+                  color: _fog, borderRadius: BorderRadius.circular(3)),
             ),
           ),
         if (vis && step.at == p && step.kind != PKind.info)
@@ -624,8 +639,7 @@ class _PracticeScreenState extends State<PracticeScreen>
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(4),
                   // ponytail: Flutter엔 점선 테두리가 없어 반투명 실선으로 대신한다.
-                  border: Border.all(
-                      color: t.accent.withValues(alpha: 0.6), width: 2),
+                  border: Border.all(color: _gold.withValues(alpha: 0.8), width: 2),
                 ),
               ),
             ),
@@ -643,7 +657,7 @@ class _PracticeScreenState extends State<PracticeScreen>
       layers.addAll([
         Container(
             decoration: BoxDecoration(
-                color: d.isRevealed ? t.cellRevealed : t.cellClosed,
+                color: d.isRevealed ? t.cellRevealed : t.cellClosedTop,
                 borderRadius: r)),
         Container(
             decoration: BoxDecoration(
@@ -652,47 +666,51 @@ class _PracticeScreenState extends State<PracticeScreen>
         Center(
             child: Opacity(
                 opacity: d.isRevealed ? 1 : 0.5,
-                child: AppIcon(Ic.treasure, size: unit * 0.55, color: _gold))),
+                child: Icon(Icons.diamond, size: unit * 0.5, color: _gold))),
       ]);
     } else if (d.isRevealed && s.megaphones.contains(p)) {
       layers.addAll([
         Container(
-            decoration: BoxDecoration(color: t.cellRevealed, borderRadius: r)),
-        Center(
-            child: AppIcon(Ic.megaphone, size: unit * 0.55, color: t.accent)),
+            decoration:
+                BoxDecoration(color: t.cellRevealed, borderRadius: r)),
+        Container(
+            decoration: BoxDecoration(
+                color: _gold.withValues(alpha: 0.30), borderRadius: r)),
+        Center(child: Icon(Icons.campaign_outlined, size: unit * 0.55, color: _gold)),
       ]);
     } else if (board.partner.contains(p)) {
       layers.add(Container(
           decoration: BoxDecoration(
-              color: AppTheme.oppColor.withValues(alpha: 0.22),
+              color: AppTheme.oppColor.withValues(alpha: 0.32),
               borderRadius: r)));
     } else if (!d.isRevealed && s.partnerFlags.contains(p)) {
       layers.add(Center(
-          child: FlagGlyph(size: unit * 0.56, color: AppTheme.oppColor)));
+          child: Icon(Icons.flag_outlined, size: unit * 0.55, color: AppTheme.oppColor)));
     }
     if (s.frontierOnly && !isLast && board.isFrontier(p)) {
       layers.add(Container(
           decoration: BoxDecoration(
               borderRadius: r,
-              border: Border.all(color: t.accent, width: 1.5))));
+              border: Border.all(
+                  color: _gold.withValues(alpha: 0.9), width: 1.6))));
     }
     return Stack(fit: StackFit.expand, children: layers);
   }
 
-  /// 지금 해야 할 칸/버튼 — 포인트색 테두리 + 은은한 채움이 숨 쉬듯 반짝인다.
+  /// 지금 해야 할 칸/버튼 — 흰 테두리 + 금빛 채움이 숨 쉬듯 반짝인다(금색 프런티어 테두리와 구분).
   Widget _ring(double radius) {
-    final t = AppTheme.of(context);
     return IgnorePointer(
       child: AnimatedBuilder(
         animation: pulse,
         builder: (_, _) => Container(
           decoration: BoxDecoration(
-            color: t.accent.withValues(alpha: 0.06 + 0.18 * pulse.value),
+            color: _gold.withValues(alpha: 0.08 + 0.27 * pulse.value),
             borderRadius: BorderRadius.circular(radius),
-            border: Border.all(color: t.accent, width: 2),
+            border: Border.all(color: Colors.white, width: 3),
             boxShadow: [
+              // outer — 반투명 채움 아래로 그림자가 비쳐 칸이 금색으로 꽉 차 보이지 않게.
               BoxShadow(
-                  color: t.glow,
+                  color: _gold,
                   blurRadius: 3 + 7 * pulse.value,
                   blurStyle: BlurStyle.outer),
             ],

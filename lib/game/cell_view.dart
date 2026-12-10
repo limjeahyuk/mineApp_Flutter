@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
@@ -21,7 +23,6 @@ class CellView extends StatelessWidget {
     required this.onFlag,
     this.probing = false,
     this.onProbe,
-    this.neighborLit = false,
   });
 
   final Cell cell;
@@ -33,8 +34,8 @@ class CellView extends StatelessWidget {
   final bool probing;
   final VoidCallback? onProbe;
 
-  /// 숫자 3×3 표시 중 주변 닫힌 칸(포인트색을 은은하게 섞는다).
-  final bool neighborLit;
+  /// 황금지뢰 깃발 색(금색) — (0.95, 0.74, 0.18)
+  static const _goldFlag = Color.fromRGBO(242, 189, 46, 1);
 
   void _flagAction() {
     Haptics.flagTap();
@@ -92,79 +93,80 @@ class CellView extends StatelessWidget {
         height: size,
         decoration: _decoration(t),
         alignment: Alignment.center,
-        child: _content(t),
+        child: _content(t.dark),
       ),
     );
   }
 
   BoxDecoration _decoration(AppTheme t) {
-    final r = BorderRadius.circular(size < 24 ? 2 : 3);
     if (cell.isRevealed) {
       return BoxDecoration(
-          color: cell.exploded ? t.cellExploded : t.cellRevealed,
-          borderRadius: r);
+        color: cell.exploded ? t.cellExploded : t.cellRevealed,
+        borderRadius: BorderRadius.circular(2),
+        border: Border.all(color: t.cellRevealedStroke, width: 0.5),
+      );
     }
-    // 닫힌 칸 — 위 1px 밝은 선, 아래 2px 어두운 선(시안 inset 그림자).
-    final base =
-        neighborLit ? Color.lerp(t.cellClosed, t.accent, 0.10)! : t.cellClosed;
     return BoxDecoration(
-      borderRadius: r,
       gradient: LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        stops: [0, 1 / size, 1 / size, 1 - 2 / size, 1 - 2 / size, 1],
-        colors: [
-          Color.alphaBlend(t.cellHi, base),
-          Color.alphaBlend(t.cellHi, base),
-          base,
-          base,
-          Color.alphaBlend(t.cellLo, base),
-          Color.alphaBlend(t.cellLo, base),
-        ],
+        colors: [t.cellClosedTop, t.cellClosedBottom],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
       ),
+      borderRadius: BorderRadius.circular(3),
+      border: Border.all(color: t.cellClosedStroke, width: 0.5),
     );
   }
 
-  Widget? _content(AppTheme t) {
+  Widget? _content(bool dark) {
     final unit = size;
-    final glyph = unit * 0.56; // 시안: 39px 칸에 22px 글자
     if (cell.isFlagged && !cell.isRevealed) {
       // 게임이 끝났는데 지뢰가 아닌 곳에 깃발이면 오답 표시
       if (gameEnded && !cell.isMine) {
         return CustomPaint(
-            size: Size.square(glyph), painter: WrongMarkPainter(t.flag));
+            size: Size.square(unit * 0.6),
+            painter: WrongMarkPainter(AppTheme.dangerRed));
       }
       final color = cell.flagOwner != null
-          ? (cell.flagOwner == FlagOwner.me ? t.accent : t.opp)
-          : (cell.isGolden ? AppTheme.gold : t.flag);
-      return FlagGlyph(size: glyph, color: color);
+          ? _flagColor(cell.flagOwner!)
+          : cell.isGolden
+              ? _goldFlag
+              : flagRed;
+      return FlagGlyph(size: unit * 0.62, color: color);
     }
     if (cell.isRevealed) {
       if (cell.isMine) {
         return MineGlyph(
-            size: glyph,
-            color: cell.exploded
-                ? Colors.white
-                : (cell.isGolden ? AppTheme.gold : t.mine));
+            size: unit * 0.62,
+            color: cell.isGolden ? AppTheme.gold : mineInk(dark));
       }
       if (cell.adjacent > 0) {
         return Text(
           '${cell.adjacent}',
           style: TextStyle(
-            fontSize: glyph,
+            fontSize: unit * 0.58,
             height: 1,
             fontWeight: FontWeight.w800,
-            fontFeatures: const [FontFeature.tabularFigures()],
-            color: minesweeperNumberColor(cell.adjacent, t.dark),
+            color: minesweeperNumberColor(cell.adjacent, dark),
           ),
         );
       }
     }
     return null;
   }
+
+  /// 깃발 소유자 색 (나=파랑, 상대=주황)
+  Color _flagColor(FlagOwner owner) =>
+      owner == FlagOwner.me ? AppTheme.meColor : AppTheme.oppColor;
 }
 
-/// 시안 깃발 — 막대 + 삼각 깃발 한 덩어리(clip-path 폴리곤). 폭 .62em × 높이 .74em.
+/// 보드 깃발 빨강.
+const flagRed = Color.fromRGBO(226, 59, 48, 1);
+
+/// 지뢰 몸통 색 — 다크에선 밝게, 라이트에선 거의 검정.
+Color mineInk(bool dark) =>
+    dark ? const Color(0xFFE4E4E6) : const Color(0xFF1E1E20);
+
+/// 깃발 — 막대 + 삼각 깃발 한 덩어리. 폭 .62 × 높이 .74 (size 기준).
 class FlagGlyph extends StatelessWidget {
   const FlagGlyph({super.key, required this.size, required this.color});
   final double size;
@@ -186,7 +188,7 @@ class _FlagPainter extends CustomPainter {
   bool shouldRepaint(_FlagPainter o) => o.color != color;
 }
 
-/// 시안 지뢰 — 십자 가시 + 동그란 몸통 + 좌상단 하이라이트.
+/// 지뢰 — 십자 가시 + 둥근 몸통 + 좌상단 하이라이트.
 class MineGlyph extends StatelessWidget {
   const MineGlyph({super.key, required this.size, required this.color});
   final double size;
@@ -208,7 +210,7 @@ class _MinePainter extends CustomPainter {
   bool shouldRepaint(_MinePainter o) => o.color != color;
 }
 
-/// 캔버스용 깃발(시안 폴리곤) — r 안에 그대로 채운다. 폭:높이 = .62:.74.
+/// 캔버스용 깃발 — r 안에 채운다. 폭:높이 = .62:.74.
 void drawFlag(Canvas canvas, Rect r, Color color) {
   final p = Path()
     ..moveTo(r.left + r.width * .08, r.top)
@@ -220,17 +222,23 @@ void drawFlag(Canvas canvas, Rect r, Color color) {
   canvas.drawPath(p, Paint()..color = color);
 }
 
-/// 캔버스용 지뢰 — 정사각 r 안에.
+/// 캔버스용 지뢰 — 정사각 box 안에. 둥근 몸통 + 가시 8개(상하좌우 길게, 대각 짧게).
 void drawMine(Canvas canvas, Rect box, Color color) {
   final w = box.width, c = box.center;
-  final paint = Paint()..color = color;
-  final bar = w * .146; // 가시 두께 .12em / 전체 .82em
-  canvas.drawRect(Rect.fromCenter(center: c, width: w, height: bar), paint);
-  canvas.drawRect(Rect.fromCenter(center: c, width: bar, height: w), paint);
-  final r = w * (.56 / .82) / 2;
-  canvas.drawCircle(c, r, paint);
-  canvas.drawCircle(c + Offset(-r * .32, -r * .36), r * .26,
-      Paint()..color = Colors.white.withValues(alpha: .75));
+  final r = w * .30;
+  final spike = Paint()
+    ..color = color
+    ..strokeWidth = w * .09
+    ..strokeCap = StrokeCap.round;
+  for (var k = 0; k < 8; k++) {
+    final a = k * pi / 4;
+    final len = k.isEven ? w * .46 : w * .40;
+    canvas.drawLine(c, c + Offset(cos(a), sin(a)) * len, spike);
+  }
+  canvas.drawCircle(c, r, Paint()..color = color);
+  final hi = color.computeLuminance() > .5 ? Colors.black : Colors.white;
+  canvas.drawCircle(c + Offset(-r * .38, -r * .38), r * .24,
+      Paint()..color = hi.withValues(alpha: .45));
 }
 
 /// 틀린 깃발 — 가는 X.

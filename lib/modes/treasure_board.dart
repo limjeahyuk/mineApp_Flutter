@@ -1,12 +1,11 @@
 import 'dart:math';
 
+import '../game/cell_view.dart' show FlagGlyph, MineGlyph, flagRed, mineInk;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
-import '../core/icons.dart';
 import '../core/theme.dart';
 import '../core/types.dart';
-import '../game/cell_view.dart' show FlagGlyph, MineGlyph;
 import 'treasure_model.dart';
 
 /// 보물찾기 보드 렌더링 — 솔로/멀티 공용. Swift TreasureBoardView 이식.
@@ -40,7 +39,7 @@ class _TreasureBoardState extends State<TreasureBoard>
   static const _gap = 1.0;
   static const _pad = 3.0;
   static const _gold = AppTheme.gold;
-  static const _opp = AppTheme.oppColor;
+  static const _opp = Color.fromRGBO(242, 115, 77, 1);
 
   final _h = ScrollController();
   final _v = ScrollController();
@@ -64,7 +63,7 @@ class _TreasureBoardState extends State<TreasureBoard>
       old.game.removeListener(_onGame);
       widget.game.addListener(_onGame);
     }
-    // 복기 진입 시 가운데 보물이 화면 중앙에 오도록 이동한다.
+    // 복기 진입 시 가운데 보물(보물)이 화면 중앙에 오도록 이동한다.
     if (widget.reviewing && !old.reviewing) {
       for (final d in const [0, 200, 450, 800]) {
         Future.delayed(Duration(milliseconds: d), _scrollToCenter);
@@ -120,7 +119,7 @@ class _TreasureBoardState extends State<TreasureBoard>
         child: child,
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
         child: Container(
           color: t.boardFrame,
           child: Scrollbar(
@@ -234,7 +233,7 @@ class _TreasureBoardState extends State<TreasureBoard>
           color: _fill(t, d),
           borderRadius: BorderRadius.circular(3),
           border: frontier
-              ? Border.all(color: t.accent, width: 1.5)
+              ? Border.all(color: _gold.withValues(alpha: 0.9), width: 1.6)
               : null,
         ),
         child: _label(t, d),
@@ -245,23 +244,23 @@ class _TreasureBoardState extends State<TreasureBoard>
   Color _fill(AppTheme t, TrCell d) {
     if (d.isRevealed) {
       if (d.isTreasure) return _gold.withValues(alpha: 0.32);
-      if (d.exploded) return t.cellExploded;
+      if (d.exploded) return Colors.red.withValues(alpha: 0.30);
       // 상대가 연 칸은 상대 색으로 → "상대가 어디까지 왔는지" 한눈에 보인다.
       return d.owner == FlagOwner.opponent
-          ? _opp.withValues(alpha: 0.22)
+          ? _opp.withValues(alpha: 0.30)
           : t.cellRevealed;
     }
-    return d.isTreasure ? _gold.withValues(alpha: 0.18) : t.cellClosed;
+    return d.isTreasure ? _gold.withValues(alpha: 0.18) : t.cellClosedTop;
   }
 
   Widget? _label(AppTheme t, TrCell d) {
     const s = _cell;
     if (d.isRevealed) {
       if (d.isTreasure) {
-        return const AppIcon(Ic.treasure, size: s * 0.62, color: _gold);
+        return Icon(Icons.diamond, size: s * 0.6, color: _gold);
       }
       if (d.exploded) {
-        return const MineGlyph(size: s * 0.56, color: Colors.white);
+        return MineGlyph(size: s * 0.6, color: mineInk(t.dark));
       }
       if (d.adjacent > 0) {
         final color = d.adjacent == 7
@@ -273,30 +272,30 @@ class _TreasureBoardState extends State<TreasureBoard>
             style: TextStyle(
                 fontSize: s * 0.5,
                 height: 1,
-                fontWeight: FontWeight.w800,
-                fontFeatures: const [FontFeature.tabularFigures()],
+                fontWeight: FontWeight.w700,
                 color: color));
       }
       return null;
     }
     if (d.isFlagged) {
       if (d.isGolden) {
-        return const FlagGlyph(size: s * 0.56, color: _gold);
+        return FlagGlyph(size: s * 0.6, color: _gold);
       }
-      return FlagGlyph(size: s * 0.56, color: t.flag);
+      return FlagGlyph(size: s * 0.6, color: flagRed);
     }
     if (game.won && d.isMine) {
-      return MineGlyph(size: s * 0.56, color: t.mine);
+      return MineGlyph(size: s * 0.6, color: mineInk(t.dark));
     }
     if (d.isTreasure) {
-      return const Opacity(
-          opacity: 0.5, child: AppIcon(Ic.treasure, size: s * 0.56, color: _gold));
+      return Opacity(
+          opacity: 0.5,
+          child: Icon(Icons.diamond, size: s * 0.5, color: _gold));
     }
     return null;
   }
 }
 
-/// 지뢰를 밟았을 때의 폭발 연출 — 충격파 링 + 불꽃 코어 + 불꽃 코어가 커지며 사라진다.
+/// 지뢰를 밟았을 때의 폭발 연출 — 충격파 링 + 불꽃 코어가 커지며 사라진다.
 class _TreasureBlast extends StatefulWidget {
   const _TreasureBlast({super.key, required this.cell});
   final double cell;
