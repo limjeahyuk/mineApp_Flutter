@@ -5,23 +5,32 @@ import 'package:flutter/services.dart';
 import 'theme.dart';
 
 /// SwiftUI 표현 방식을 흉내 내는 공용 UI 헬퍼.
-/// - `presentSheet`: `.sheet` (iOS 카드형 시트, 아래로 끌어 닫기)
+/// - `presentSheet`: `.sheet` (iOS 26 모양 시트, 아래로 끌어 닫기)
 /// - `presentFullScreen`: `.fullScreenCover`
 /// - `presentMediumSheet`: `.presentationDetents([.medium])` 반높이 시트
 /// - `PlainButton`: `.buttonStyle(.plain)` — 누르는 동안 살짝 흐려지는 버튼(물결 효과 없음)
 /// - `SheetScaffold`: 시트 안의 `NavigationStack` + inline 제목 + 우상단 "닫기"
 
-/// iOS 시스템 강조색(닫기 버튼 등 툴바 텍스트).
-const kSystemBlue = Color(0xFF0A84FF);
-const kSystemBlueLight = Color(0xFF007AFF);
+/// 시트 뒤를 어둡게 하는 정도(iOS 시스템 값).
+Color _dim(BuildContext c) => Colors.black
+    .withValues(alpha: Theme.of(c).brightness == Brightness.dark ? 0.5 : 0.2);
 
-Color systemBlue(BuildContext c) =>
-    Theme.of(c).brightness == Brightness.dark ? kSystemBlue : kSystemBlueLight;
-
+/// 상태바 바로 아래부터 화면 끝까지 차는 iOS 26 모양 시트.
 Future<T?> presentSheet<T>(BuildContext context, WidgetBuilder builder) {
-  return Navigator.of(context).push<T>(CupertinoSheetRoute<T>(
-    scrollableBuilder: (ctx, _) => builder(ctx),
-  ));
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    barrierColor: _dim(context),
+    constraints: const BoxConstraints(),
+    builder: (ctx) => ClipRSuperellipse(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(38)),
+      child: SizedBox(
+          width: double.infinity, height: double.infinity, child: builder(ctx)),
+    ),
+  );
 }
 
 Future<T?> presentFullScreen<T>(BuildContext context, WidgetBuilder builder) {
@@ -31,33 +40,60 @@ Future<T?> presentFullScreen<T>(BuildContext context, WidgetBuilder builder) {
   ));
 }
 
-/// 반높이(medium) 시트 + 드래그 인디케이터. `large`면 끌어서 전체 높이까지 키울 수 있다.
-Future<T?> presentMediumSheet<T>(BuildContext context, WidgetBuilder builder,
-    {bool large = false}) {
-  final t = AppTheme.of(context);
+/// 반높이(medium) 시트 + 드래그 인디케이터 — 화면 가장자리에서 8pt 떠 있는 카드(iOS 26).
+Future<T?> presentMediumSheet<T>(BuildContext context, WidgetBuilder builder) {
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: t.surface,
-    showDragHandle: true,
-    shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(12))),
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    barrierColor: _dim(context),
     builder: (ctx) {
-      final h = MediaQuery.of(ctx).size.height;
-      if (!large) {
+      final t = AppTheme.of(ctx);
+      final mq = MediaQuery.of(ctx);
+      final height = mq.size.height * 0.516;
+      return Padding(
         // 키보드가 올라오면 시트를 그만큼 위로 밀어 올린다.
-        return Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-          child: SizedBox(height: h * 0.5, child: builder(ctx)),
-        );
-      }
-      return DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.55,
-        minChildSize: 0.4,
-        maxChildSize: 1.0,
-        builder: (ctx, _) => builder(ctx),
+        padding: EdgeInsets.fromLTRB(8, 0, 8, 8 + mq.viewInsets.bottom),
+        child: ClipRSuperellipse(
+          borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(36), bottom: Radius.circular(50)),
+          child: Material(
+            color: t.surface,
+            child: SizedBox(
+              height: height,
+              child: Stack(
+                children: [
+                  // iOS 26은 떠 있는 시트의 내용을 화면 폭으로 배치한 뒤 시트 폭에 맞춰 축소한다.
+                  Positioned.fill(
+                    child: FittedBox(
+                      child: SizedBox(
+                        width: mq.size.width,
+                        height: height * mq.size.width / (mq.size.width - 16),
+                        child: builder(ctx),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 5,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: Container(
+                        width: 57,
+                        height: 5,
+                        decoration: SmoothBox(
+                            color: const Color(0xFF636366),
+                            borderRadius: BorderRadius.circular(3)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       );
     },
   );
@@ -91,9 +127,9 @@ class SheetScaffold extends StatelessWidget {
         children: [
           SizedBox(
             width: double.infinity,
-            height: 52,
+            height: 70,
             child: Stack(
-              alignment: Alignment.center,
+              alignment: const Alignment(0, 0.12),
               children: [
                 Text(title,
                     style: TextStyle(
@@ -103,15 +139,13 @@ class SheetScaffold extends StatelessWidget {
                 if (leading != null)
                   Positioned(left: 8, child: leading!),
                 Positioned(
-                  right: 8,
+                  right: 16,
+                  top: 16,
                   child: PlainButton(
                     onTap: onClose ?? () => Navigator.of(context).maybePop(),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 8),
+                    child: GlassCapsule(
                       child: Text(closeLabel,
-                          style: TextStyle(
-                              color: systemBlue(context), fontSize: 17)),
+                          style: TextStyle(color: t.text, fontSize: 17)),
                     ),
                   ),
                 ),
@@ -125,7 +159,35 @@ class SheetScaffold extends StatelessWidget {
   }
 }
 
-/// `.buttonStyle(.plain)` 버튼 — 누르는 동안 흐려진다. 비활성(onTap==null)이면 그대로 표시.
+/// iOS 26 툴바 버튼의 유리 캡슐(높이 44).
+class GlassCapsule extends StatelessWidget {
+  const GlassCapsule({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTheme.of(context);
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: SmoothBox(
+        color: t.dark ? const Color(0xFF383838) : const Color(0xFFFAFAFA),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+            color: t.dark ? const Color(0xFF474747) : const Color(0xFFDADADA),
+            width: 0.7),
+        boxShadow: [
+          BoxShadow(
+              color: Colors.black.withValues(alpha: t.dark ? 0.2 : 0.05),
+              blurRadius: 10)
+        ],
+      ),
+      child: Center(widthFactor: 1, child: child),
+    );
+  }
+}
+
+/// `.buttonStyle(.plain)` 버튼 — 누르는 동안 흐려진다. 비활성(onTap==null)이면 반투명.
 class PlainButton extends StatefulWidget {
   const PlainButton({
     super.key,
@@ -160,7 +222,7 @@ class _PlainButtonState extends State<PlainButton> {
       onLongPress: widget.disabled ? null : widget.onLongPress,
       child: AnimatedOpacity(
         duration: const Duration(milliseconds: 120),
-        opacity: _down ? 0.55 : 1,
+        opacity: !_enabled ? 0.5 : _down ? 0.55 : 1,
         child: widget.child,
       ),
     );
@@ -177,11 +239,11 @@ class CapsuleToast extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-      decoration: BoxDecoration(
+      decoration: SmoothBox(
         color: Colors.black.withValues(alpha: 0.82),
         borderRadius: BorderRadius.circular(100),
       ),
-      child: Text(message,
+      child: SfText(message,
           textAlign: TextAlign.center,
           style: TextStyle(
               color: Colors.white,
@@ -345,7 +407,7 @@ Future<bool> showConfirmSheet(
   return r ?? false;
 }
 
-/// SwiftUI `Picker(.segmented)` — iOS 세그먼트 컨트롤.
+/// SwiftUI `Picker(.segmented)` — iOS 26 캡슐 세그먼트 컨트롤(높이 32).
 class SegmentedPicker<T extends Object> extends StatelessWidget {
   const SegmentedPicker({
     super.key,
@@ -361,30 +423,99 @@ class SegmentedPicker<T extends Object> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
-    return SizedBox(
-      width: double.infinity,
-      child: CupertinoSlidingSegmentedControl<T>(
-        groupValue: value,
-        backgroundColor: t.dark
-            ? const Color(0xFF2C2C2E).withValues(alpha: 0.9)
-            : const Color(0xFF767680).withValues(alpha: 0.12),
-        thumbColor: t.dark ? const Color(0xFF636366) : Colors.white,
-        children: {
-          for (final e in items.entries)
-            e.key: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Text(e.value,
-                  style: TextStyle(
-                      color: t.text,
-                      fontSize: 13,
-                      fontWeight: e.key == value
-                          ? FontWeight.w600
-                          : FontWeight.w500)),
+    final index = items.keys.toList().indexOf(value);
+    return Container(
+      height: 32,
+      padding: const EdgeInsets.all(2),
+      decoration: SmoothBox(
+          color: t.dark
+              ? const Color(0xFF323235)
+              : const Color(0xFF767680).withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(16)),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          AnimatedAlign(
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment(
+                items.length < 2 ? 0 : index * 2 / (items.length - 1) - 1, 0),
+            child: FractionallySizedBox(
+              widthFactor: 1 / items.length,
+              heightFactor: 1,
+              child: DecoratedBox(
+                  decoration: SmoothBox(
+                      color: t.dark ? const Color(0xFF69696F) : Colors.white,
+                      borderRadius: BorderRadius.circular(14))),
             ),
-        },
-        onValueChanged: (v) {
-          if (v != null) onChanged(v);
-        },
+          ),
+          Row(children: [
+            for (final e in items.entries)
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: e.key == value,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: e.key == value ? null : () => onChanged(e.key),
+                    child: Center(
+                      child: SfText(e.value,
+                          style: TextStyle(
+                              color: t.text,
+                              fontSize: 13,
+                              fontWeight: e.key == value
+                                  ? FontWeight.w600
+                                  : FontWeight.w500)),
+                    ),
+                  ),
+                ),
+              ),
+          ]),
+        ],
+      ),
+    );
+  }
+}
+
+/// SwiftUI `Toggle` — iOS 26 모양의 넓은 스위치(63×28).
+class AppSwitch extends StatelessWidget {
+  const AppSwitch(
+      {super.key,
+      required this.value,
+      required this.color,
+      required this.onChanged});
+  final bool value;
+  final Color color;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTheme.of(context);
+    return Semantics(
+      toggled: value,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onChanged(!value),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          width: 63,
+          height: 28,
+          padding: const EdgeInsets.all(2),
+          alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+          decoration: SmoothBox(
+              color: value
+                  ? color
+                  : t.dark
+                      ? const Color(0xFF636366)
+                      : const Color(0xFFB7B7B9),
+              borderRadius: BorderRadius.circular(14)),
+          child: Container(
+            width: 37,
+            height: 24,
+            decoration: SmoothBox(
+                color: Colors.white, borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
       ),
     );
   }
@@ -407,12 +538,12 @@ class CapsuleProgress extends StatelessWidget {
         builder: (_, c) => Stack(
           children: [
             Container(
-                decoration: BoxDecoration(
+                decoration: SmoothBox(
                     color: t.fill,
                     borderRadius: BorderRadius.circular(height))),
             Container(
               width: c.maxWidth * fraction.clamp(0.0, 1.0),
-              decoration: BoxDecoration(
+              decoration: SmoothBox(
                   color: color, borderRadius: BorderRadius.circular(height)),
             ),
           ],

@@ -76,7 +76,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             width: 72,
             height: 72,
             decoration: BoxDecoration(color: t.fill, shape: BoxShape.circle),
-            child: Icon(Icons.person_outline, size: 36, color: t.text),
+            child: SfIcon(CupertinoIcons.person_fill, 32, t.text),
           ),
           const SizedBox(height: 10),
           PlainButton(
@@ -93,7 +93,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           fontWeight: FontWeight.bold)),
                 ),
                 const SizedBox(width: 6),
-                Icon(Icons.edit_outlined, size: 15, color: t.textSecondary),
+                SfIcon(CupertinoIcons.pencil, 14, t.textSecondary),
               ],
             ),
           ),
@@ -153,7 +153,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     Widget chip(Widget icon, String value, String label) => Expanded(
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
+            decoration: SmoothBox(
                 color: t.fill, borderRadius: BorderRadius.circular(12)),
             child: Row(
               children: [
@@ -166,7 +166,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         style: TextStyle(
                             color: t.text,
                             fontSize: 17,
-                            fontWeight: FontWeight.w700)),
+                            fontWeight: FontWeight.w800, fontFamily: roundedFont)),
                     const SizedBox(height: 2),
                     Text(label,
                         style: TextStyle(
@@ -187,7 +187,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         Row(children: [
           chip(const GoldenMineIcon(size: 24), formatNumber(_s.coins), '코인'),
           const SizedBox(width: 10),
-          chip(Icon(Icons.flag_outlined, size: 22, color: t.textSecondary),
+          chip(Text('🚩', style: TextStyle(fontSize: emojiSize(22))),
               '${_s.ownedFlags}', '자동깃발'),
         ]),
       ],
@@ -205,7 +205,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: BoxDecoration(
+            decoration: SmoothBox(
                 color: t.fill, borderRadius: BorderRadius.circular(12)),
             child: Row(
               children: [
@@ -270,7 +270,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _sectionLabel(t, '계정 연동'),
         const SizedBox(height: 10),
         if (!appleLinked && !googleLinked) ...[
-          Text('로그인하면 닉네임·기록·전적이 안전하게 보관되어, 기기를 바꿔도 그대로 복구할 수 있어요.',
+          SfText('로그인하면 닉네임·기록·전적이 안전하게 보관되어, 기기를 바꿔도 그대로 복구할 수 있어요.',
               style: TextStyle(color: t.textSecondary, fontSize: 12)),
           const SizedBox(height: 10),
         ],
@@ -280,14 +280,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
           else
             Opacity(
               opacity: _linking ? 0.6 : 1,
-              child: SignInWithAppleButton(
-                text: 'Apple로 로그인',
-                height: 48,
-                borderRadius: const BorderRadius.all(Radius.circular(12)),
-                style: t.dark
-                    ? SignInWithAppleButtonStyle.white
-                    : SignInWithAppleButtonStyle.black,
-                onPressed: _linking ? () {} : () => _runLogin(AppleAuth.signIn),
+              child: PlainButton(
+                onTap: _linking ? null : () => _runLogin(AppleAuth.signIn),
+                child: Container(
+                  height: 48,
+                  decoration: SmoothBox(
+                      color: t.dark ? Colors.white : Colors.black,
+                      borderRadius: BorderRadius.circular(12)),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      CustomPaint(
+                          size: const Size(12, 14.5),
+                          painter: AppleLogoPainter(
+                              color: t.dark ? Colors.black : Colors.white)),
+                      const SizedBox(width: 6),
+                      Text('Sign in with Apple',
+                          style: TextStyle(
+                              color: t.dark ? Colors.black : Colors.white,
+                              fontSize: 18,
+                              letterSpacing: -0.4,
+                              fontWeight: FontWeight.w500)),
+                    ],
+                  ),
+                ),
               ),
             ),
           const SizedBox(height: 10),
@@ -301,13 +317,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
               opacity: _linking ? 0.6 : 1,
               child: Container(
                 height: 48,
-                decoration: BoxDecoration(
+                decoration: SmoothBox(
                     color: const Color.fromRGBO(66, 133, 245, 1),
                     borderRadius: BorderRadius.circular(12)),
                 child: const Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.language_outlined, size: 20, color: Colors.white),
+                    SfIcon(CupertinoIcons.globe, 18, Colors.white),
                     SizedBox(width: 8),
                     Text('Google로 계속하기',
                         style: TextStyle(
@@ -321,7 +337,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         if (_linkMessage != null) ...[
           const SizedBox(height: 10),
-          Text(_linkMessage!,
+          SfText(_linkMessage!,
               style: TextStyle(
                   color: t.textSecondary,
                   fontSize: 12,
@@ -335,10 +351,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration:
-          BoxDecoration(color: t.fill, borderRadius: BorderRadius.circular(12)),
+          SmoothBox(color: t.fill, borderRadius: BorderRadius.circular(12)),
       child: Row(
         children: [
-          const Icon(Icons.verified_outlined, size: 24, color: Colors.green),
+          const SfIcon(CupertinoIcons.checkmark_seal_fill, 22, Colors.green),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -371,7 +387,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     switch (outcome) {
       case LinkLinked(:final uid, :final suggestedName):
         await CloudBackup.syncAfterLink(uid, suggestedName);
-        msg = '연동 완료 · 이제 기기를 바꿔도 기록이 복구돼요.';
+        msg = '연동 완료! 이제 기기를 바꿔도 기록이 복구돼요.';
       case LinkSwitched(:final uid, :final suggestedName):
         await CloudBackup.syncAfterLink(uid, suggestedName);
         msg = '기존 계정의 기록을 불러왔어요.';
@@ -393,7 +409,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Divider(color: t.border.withValues(alpha: 0.6), height: 12),
+        Divider(
+            color: t.dark ? const Color(0x99545458) : const Color(0x4A3C3C43),
+            thickness: 0.33,
+            height: 12.33),
         const SizedBox(height: 8),
         PlainButton(
           onTap: _deleting
@@ -404,7 +423,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 },
           child: Container(
             height: 48,
-            decoration: BoxDecoration(
+            decoration: SmoothBox(
                 color: Colors.red.withValues(alpha: 0.10),
                 borderRadius: BorderRadius.circular(12)),
             child: Row(
@@ -413,7 +432,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 if (_deleting)
                   const CupertinoActivityIndicator(color: Colors.red)
                 else
-                  const Icon(Icons.delete_outline, size: 18, color: Colors.red),
+                  const SfIcon(CupertinoIcons.trash, 15, Colors.red),
                 const SizedBox(width: 8),
                 Text(_deleting ? '삭제 중…' : '계정 삭제',
                     style: const TextStyle(
@@ -425,7 +444,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
         const SizedBox(height: 8),
-        Text('계정과 모든 기록·전적·코인·아이템이 영구 삭제되며 되돌릴 수 없어요.',
+        SfText('계정과 모든 기록·전적·코인·아이템이 영구 삭제되며 되돌릴 수 없어요.',
             style: TextStyle(color: t.textTertiary, fontSize: 11)),
       ],
     );

@@ -1,3 +1,5 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'local_store.dart';
@@ -216,5 +218,312 @@ Color minesweeperNumberColor(int n, bool dark) {
       return dark ? const Color(0xFFEBEBEB) : const Color(0xFF1A1A1A);
     default:
       return dark ? const Color(0xFF9E9E9E) : const Color(0xFF666666);
+  }
+}
+
+// MARK: SwiftUI 모양·글꼴 맞춤
+
+/// 원본의 `design: .rounded` / `.monospaced` 글꼴. iOS 시스템 글꼴이라 안드로이드에선
+/// [monoFallback](또는 기본 글꼴)으로 대체된다.
+const roundedFont = '.AppleSystemUIFontRounded';
+const monoFont = '.AppleSystemUIFontMonospaced';
+// 'Courier'는 넣지 말 것: 안드로이드가 Cutive Mono(가는 세리프)로 매핑한다.
+const monoFallback = ['Menlo', 'monospace'];
+
+/// SwiftUI `RoundedRectangle`/`Capsule` + `.stroke` — 모서리는 연속 곡률(superellipse)이고,
+/// 테두리는 경계선 위에 걸쳐 그려져 크기를 늘리지 않는다. `BoxDecoration`과 같은 인자를 받는다.
+class SmoothBox extends ShapeDecoration {
+  SmoothBox({
+    super.color,
+    super.gradient,
+    this.borderRadius = BorderRadius.zero,
+    BoxBorder? border,
+    List<BoxShadow>? boxShadow,
+  }) : super(
+          // SwiftUI 그림자 반경은 같은 값의 blurRadius보다 1.5배쯤 넓게 번진다(실측).
+          shadows: boxShadow
+              ?.map((b) => b.copyWith(blurRadius: b.blurRadius * 1.5))
+              .toList(),
+          shape: RoundedSuperellipseBorder(
+            borderRadius: borderRadius,
+            side: border == null
+                ? BorderSide.none
+                : border.top.copyWith(strokeAlign: BorderSide.strokeAlignCenter),
+          ),
+        );
+
+  final BorderRadiusGeometry borderRadius;
+
+  // 보간할 때 1.5배가 두 번 곱해지지 않게 되돌린 값.
+  List<BoxShadow>? get _rawShadows => shadows
+      ?.map((b) => b.copyWith(blurRadius: b.blurRadius / 1.5))
+      .toList();
+
+  BorderSide get _side => (shape as RoundedSuperellipseBorder).side;
+
+  @override
+  EdgeInsetsGeometry get padding => EdgeInsets.zero;
+
+  @override
+  ShapeDecoration? lerpFrom(Decoration? a, double t) {
+    if (a is! SmoothBox) return super.lerpFrom(a, t);
+    // 단색 ↔ 그라디언트는 섞을 수 없어 중간에서 바꾼다.
+    final useGradient = (t < 0.5 ? a : this).gradient != null;
+    return SmoothBox(
+      color: useGradient ? null : Color.lerp(a.color ?? color, color ?? a.color, t),
+      gradient: useGradient
+          ? Gradient.lerp(a.gradient ?? gradient, gradient ?? a.gradient, t)
+          : null,
+      borderRadius:
+          BorderRadiusGeometry.lerp(a.borderRadius, borderRadius, t)!,
+      border: Border.fromBorderSide(BorderSide.lerp(a._side, _side, t)),
+      boxShadow: BoxShadow.lerpList(a._rawShadows, _rawShadows, t),
+    );
+  }
+}
+
+/// SF Symbols 자리의 아이콘 — [pt]는 원본 `.font(.system(size:))` 값.
+/// CupertinoIcons 글리프가 SF Symbols보다 작게 그려져 있어 1.22배로 맞춘다(실측).
+/// CupertinoIcons에 없거나 굵기가 다른 트로피·씰·왕관([sfTrophy]·[sfSeal]·[sfCrown])·꺾쇠·X는 직접 그린다.
+class SfIcon extends StatelessWidget {
+  const SfIcon(this.icon, this.pt, this.color,
+      {super.key, this.bold = false, this.shadows});
+  final IconData icon;
+  final double pt;
+  final Color color;
+
+  /// 선으로 된 기호(화살표·X·체크 등)를 `.bold`처럼 굵게.
+  final bool bold;
+  final List<Shadow>? shadows;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = pt * 1.22;
+    if (icon == sfTrophy ||
+        icon == sfSeal ||
+        icon == sfCrown ||
+        icon == sfFlagCheckered) {
+      return CustomPaint(
+          size: Size.square(size), painter: _SfPainter(icon, pt, color));
+    }
+    if (icon == CupertinoIcons.chevron_left ||
+        icon == CupertinoIcons.chevron_right) {
+      return CustomPaint(
+          size: Size(pt * 0.79, pt * 1.05),
+          painter: _SfPainter(icon, pt, color));
+    }
+    if (icon == CupertinoIcons.xmark) {
+      return CustomPaint(
+          size: Size.square(pt * 1.05), painter: _SfPainter(icon, pt, color));
+    }
+    if (icon == CupertinoIcons.person_badge_plus) {
+      // SF Symbols는 + 배지가 오른쪽에 있다.
+      return Transform.flip(flipX: true, child: Icon(icon, size: size, color: color));
+    }
+    return Icon(icon,
+        // Material 글리프는 여백이 커서 SF Symbols보다 작아 보인다.
+        size: icon == sfHandTap ? size * 1.18 : size,
+        color: color,
+        fontWeight: bold || icon == CupertinoIcons.rosette ? FontWeight.w900 : null,
+        shadows: shadows);
+  }
+}
+
+const sfTrophy = Icons.emoji_events;
+const sfSeal = Icons.new_releases;
+const sfCrown = Icons.military_tech;
+/// SF `flag.checkered` — 직접 그림.
+const sfFlagCheckered = Icons.sports_score;
+/// SF `hand.tap.fill` 자리(모양이 가장 비슷한 Material 글리프를 키워 씀).
+const sfHandTap = Icons.touch_app;
+
+/// 좌표는 글꼴 크기 1 기준(가운데가 원점).
+class _SfPainter extends CustomPainter {
+  _SfPainter(this.icon, this.pt, this.color);
+  final IconData icon;
+  final double pt;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (icon == CupertinoIcons.xmark) {
+      final c = size.center(Offset.zero);
+      final d = 0.34 * pt;
+      final line = Paint()
+        ..color = color
+        ..strokeWidth = 0.155 * pt
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(c - Offset(d, d), c + Offset(d, d), line);
+      canvas.drawLine(c + Offset(d, -d), c + Offset(-d, d), line);
+      return;
+    }
+    if (icon == CupertinoIcons.chevron_left ||
+        icon == CupertinoIcons.chevron_right) {
+      final dx = icon == CupertinoIcons.chevron_right ? 0.19 * pt : -0.19 * pt;
+      final c = size.center(Offset.zero);
+      canvas.drawPath(
+          Path()
+            ..moveTo(c.dx - dx, c.dy - 0.375 * pt)
+            ..lineTo(c.dx + dx, c.dy)
+            ..lineTo(c.dx - dx, c.dy + 0.375 * pt),
+          Paint()
+            ..color = color
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.165 * pt
+            ..strokeCap = StrokeCap.round
+            ..strokeJoin = StrokeJoin.round);
+      return;
+    }
+    canvas.translate(size.width / 2, size.height / 2);
+    canvas.scale(pt);
+    final p = Paint()..color = color;
+    RRect box(double l, double t, double r, double b, double radius) =>
+        RRect.fromLTRBR(l, t, r, b, Radius.circular(radius));
+    if (icon == sfSeal) {
+      // 둥근 사각형 둘을 45° 겹친 8각 씰
+      final r = box(-.435, -.435, .435, .435, .1);
+      canvas.drawRRect(r, p);
+      canvas.rotate(.7853981634);
+      canvas.drawRRect(r, p);
+    } else if (icon == sfFlagCheckered) {
+      // 깃대 + 물결 깃발, 칸은 하나 걸러 채운 체크무늬
+      canvas.drawLine(
+          const Offset(-.36, -.44),
+          const Offset(-.36, .5),
+          Paint()
+            ..color = color
+            ..strokeWidth = .1
+            ..strokeCap = StrokeCap.round);
+      final flag = Path()
+        ..moveTo(-.36, -.42)
+        ..cubicTo(-.1, -.52, .1, -.3, .44, -.4)
+        ..lineTo(.44, .1)
+        ..cubicTo(.1, .2, -.1, -.02, -.36, .08)
+        ..close();
+      canvas.drawPath(
+          flag,
+          Paint()
+            ..color = color
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = .08
+            ..strokeJoin = StrokeJoin.round);
+      canvas.save();
+      canvas.clipPath(flag);
+      for (var r = 0; r < 4; r++) {
+        for (var c = 0; c < 4; c++) {
+          if ((r + c).isEven) {
+            canvas.drawRect(Rect.fromLTWH(-.36 + c * .2, -.54 + r * .19, .2, .19), p);
+          }
+        }
+      }
+      canvas.restore();
+    } else if (icon == sfCrown) {
+      canvas.drawPath(
+          Path()
+            ..moveTo(-.58, -.2)
+            ..lineTo(-.27, .04)
+            ..lineTo(0, -.36)
+            ..lineTo(.27, .04)
+            ..lineTo(.58, -.2)
+            ..lineTo(.46, .42)
+            ..lineTo(-.46, .42)
+            ..close(),
+          p);
+      for (final o in const [Offset(-.58, -.2), Offset(0, -.38), Offset(.58, -.2)]) {
+        canvas.drawCircle(o, .09, p);
+      }
+    } else {
+      // 컵 몸통
+      canvas.drawPath(
+          Path()
+            ..moveTo(-.24, -.56)
+            ..lineTo(.24, -.56)
+            ..quadraticBezierTo(.31, -.56, .31, -.48)
+            ..cubicTo(.31, -.14, .24, .02, .095, .13)
+            ..lineTo(-.095, .13)
+            ..cubicTo(-.24, .02, -.31, -.14, -.31, -.48)
+            ..quadraticBezierTo(-.31, -.56, -.24, -.56),
+          p);
+      // 손잡이
+      final handle = Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = .095
+        ..strokeJoin = StrokeJoin.round;
+      for (final x in const [1.0, -1.0]) {
+        canvas.drawPath(
+            Path()
+              ..moveTo(.28 * x, -.43)
+              ..lineTo(.40 * x, -.43)
+              ..quadraticBezierTo(.455 * x, -.43, .455 * x, -.37)
+              ..cubicTo(.455 * x, -.16, .34 * x, -.04, .16 * x, .02),
+            handle);
+      }
+      // 기둥·받침
+      canvas.drawRect(const Rect.fromLTRB(-.095, .1, .095, .34), p);
+      canvas.drawRRect(
+          RRect.fromLTRBAndCorners(-.29, .3, .29, .55,
+              topLeft: const Radius.circular(.1),
+              topRight: const Radius.circular(.1),
+              bottomLeft: const Radius.circular(.05),
+              bottomRight: const Radius.circular(.05)),
+          p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SfPainter o) =>
+      o.icon != icon || o.pt != pt || o.color != color;
+}
+
+/// iOS 시스템 글꼴 안의 이모지는 작은 크기에서 글자보다 크게 그려진다(원본 실측:
+/// 16pt까지 1.25배, 24pt부터 1배). Flutter는 항상 1배라 보정한다.
+double emojiSize(double pt) {
+  if (defaultTargetPlatform != TargetPlatform.iOS || pt >= 24) return pt;
+  return pt <= 16 ? pt * 1.25 : 20 + (pt - 16) / 2;
+}
+
+/// 원본(SwiftUI)처럼 보이는 문장 — 이모지만 [emojiSize]로 키우고, 한글은 글자 중간이 아니라
+/// 띄어쓰기에서만 줄을 바꾼다(글자 사이에 보이지 않는 줄바꿈 금지 문자를 넣음).
+class SfText extends StatelessWidget {
+  const SfText(this.text,
+      {super.key,
+      required this.style,
+      this.textAlign,
+      this.maxLines,
+      this.overflow});
+  final String text;
+  final TextStyle style;
+  final TextAlign? textAlign;
+  final int? maxLines;
+  final TextOverflow? overflow;
+
+  static final _emoji = RegExp(
+      r'[\u231A-\u23FF\u2600-\u27BF\u{1F000}-\u{1FAFF}\uFE0F\u200D]+',
+      unicode: true);
+  static final _inHangulWord = RegExp(r'(?<=\S)(?=[가-힣])|(?<=[가-힣])(?=\S)');
+
+  @override
+  Widget build(BuildContext context) {
+    final pt = style.fontSize!;
+    // 이모지를 키워도 줄 높이는 글자와 같게 둔다.
+    final big =
+        TextStyle(fontSize: emojiSize(pt), height: 1.193 * pt / emojiSize(pt));
+    final spans = <InlineSpan>[];
+    text.splitMapJoin(_emoji, onMatch: (m) {
+      spans.add(TextSpan(text: m[0], style: big));
+      return '';
+    }, onNonMatch: (s) {
+      if (s.isNotEmpty) {
+        spans.add(TextSpan(text: s.replaceAll(_inHangulWord, '\u2060')));
+      }
+      return '';
+    });
+    return Text.rich(TextSpan(children: spans),
+        style: style,
+        textAlign: textAlign,
+        maxLines: maxLines,
+        overflow: overflow,
+        semanticsLabel: text);
   }
 }

@@ -1,16 +1,17 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 
 import '../core/board.dart';
 import '../core/local_store.dart';
+import '../core/theme.dart';
 
 /// 칭호(타이틀) 시스템 — Swift Title.swift 이식. 데이터 카탈로그 + 목표 평가 + 해금.
 /// 보유/장착/통계는 LocalStore가, 카탈로그(이 파일)는 순수 데이터다.
 
 enum TitleRarity {
-  common('일반', Color(0xFF9EA6B3), Icons.workspace_premium_outlined),
-  rare('레어', Color(0xFF4D9EF2), Icons.verified_outlined),
-  epic('에픽', Color(0xFFAB75F5), Icons.diamond_outlined),
-  legendary('전설', Color(0xFFFAC74D), Icons.emoji_events_outlined);
+  common('일반', Color(0xFF9EA6B3), CupertinoIcons.rosette),
+  rare('레어', Color(0xFF4D9EF2), sfSeal),
+  epic('에픽', Color(0xFFAB75F5), CupertinoIcons.sparkles),
+  legendary('전설', Color(0xFFFAC74D), sfCrown);
 
   const TitleRarity(this.label, this.color, this.icon);
   final String label;
@@ -305,22 +306,29 @@ class TitleBadge extends StatelessWidget {
     final c = rarity.color;
     return Container(
       padding: EdgeInsets.symmetric(horizontal: size * 0.8, vertical: size * 0.3),
-      decoration: BoxDecoration(
-        color: c.withValues(alpha: 0.16),
+      decoration: SmoothBox(
+        gradient: LinearGradient(
+          colors: [c.withValues(alpha: 0.24), c.withValues(alpha: 0.10)],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+        ),
         borderRadius: BorderRadius.circular(100),
         border: Border.all(color: c.withValues(alpha: 0.45), width: 0.8),
+        boxShadow: rarity == TitleRarity.legendary
+            ? [BoxShadow(color: c.withValues(alpha: 0.08), blurRadius: 4, offset: const Offset(0, 1))]
+            : null,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(rarity.icon, size: size, color: c),
+          SfIcon(rarity.icon, size - 1, c),
           const SizedBox(width: 4),
           Flexible(
             child: Text(name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                    color: c, fontSize: size, fontWeight: FontWeight.w700)),
+                    color: c, fontSize: size, fontWeight: FontWeight.w800)),
           ),
         ],
       ),

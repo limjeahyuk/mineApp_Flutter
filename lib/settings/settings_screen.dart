@@ -49,9 +49,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _themeSection(AppTheme t) {
     final current = themeModeNotifier.value;
     const modes = [
-      (ThemeMode.system, '시스템', Icons.phone_iphone_outlined),
-      (ThemeMode.light, '라이트', Icons.wb_sunny_outlined),
-      (ThemeMode.dark, '다크', Icons.dark_mode_outlined),
+      (ThemeMode.system, '시스템', CupertinoIcons.device_phone_portrait),
+      (ThemeMode.light, '라이트', CupertinoIcons.sun_max_fill),
+      (ThemeMode.dark, '다크', CupertinoIcons.moon_fill),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -71,15 +71,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   },
                   child: Container(
                     constraints: const BoxConstraints(minHeight: 66),
-                    decoration: BoxDecoration(
+                    decoration: SmoothBox(
                         color: current == mode ? _accent : t.fill,
                         borderRadius: BorderRadius.circular(12)),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(icon,
-                            size: 20,
-                            color: current == mode
+                        SfIcon(icon, 18, current == mode
                                 ? Colors.white
                                 : t.textSecondary),
                         const SizedBox(height: 6),
@@ -99,7 +97,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
         ),
         const SizedBox(height: 8),
-        Text('시스템은 기기 설정을 따르고, 라이트·다크는 그 모드로 고정돼요',
+        SfText('시스템은 기기 설정을 따르고, 라이트·다크는 그 모드로 고정돼요',
             style: TextStyle(color: t.textTertiary, fontSize: 11)),
       ],
     );
@@ -129,7 +127,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration:
-          BoxDecoration(color: t.fill, borderRadius: BorderRadius.circular(12)),
+          SmoothBox(color: t.fill, borderRadius: BorderRadius.circular(12)),
       child: Row(
         children: [
           Expanded(
@@ -150,8 +148,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ),
-          CupertinoSwitch(
-              value: value, activeTrackColor: _accent, onChanged: onChanged),
+          AppSwitch(value: value, color: _accent, onChanged: onChanged),
         ],
       ),
     );
@@ -214,7 +211,7 @@ class _ColorThemeGalleryState extends State<_ColorThemeGallery> {
                 ]),
               ),
               const SizedBox(height: 10),
-              Text('테마를 구매하면 앱 전체 색이 바뀌어요. 보유한 테마는 언제든 바꿀 수 있어요.',
+              SfText('테마를 구매하면 앱 전체 색이 바뀌어요. 보유한 테마는 언제든 바꿀 수 있어요.',
                   style: TextStyle(color: t.textTertiary, fontSize: 11)),
             ],
           ),
@@ -239,7 +236,7 @@ class _ColorThemeGalleryState extends State<_ColorThemeGallery> {
         duration: const Duration(milliseconds: 200),
         width: 96,
         padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
+        decoration: SmoothBox(
           color: t.fill,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
@@ -258,7 +255,7 @@ class _ColorThemeGalleryState extends State<_ColorThemeGallery> {
             const SizedBox(height: 8),
             if (selected)
               Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.check_circle_outline, size: 12, color: theme.accent),
+                SfIcon(CupertinoIcons.checkmark_circle_fill, 10, theme.accent),
                 const SizedBox(width: 3),
                 Text('사용 중',
                     style: TextStyle(
@@ -293,7 +290,7 @@ class _ColorThemeGalleryState extends State<_ColorThemeGallery> {
     Widget sq() => Container(
           width: 16,
           height: 16,
-          decoration: BoxDecoration(
+          decoration: SmoothBox(
               color: theme.tintedSurface(t.dark ? 0.30 : 0.30, t.dark),
               borderRadius: BorderRadius.circular(4)),
         );
@@ -303,7 +300,7 @@ class _ColorThemeGalleryState extends State<_ColorThemeGallery> {
       child: Stack(
         children: [
           Container(
-            decoration: BoxDecoration(
+            decoration: SmoothBox(
                 color: theme.tintedSurface(0.13, t.dark),
                 borderRadius: BorderRadius.circular(12)),
           ),
@@ -327,13 +324,12 @@ class _ColorThemeGalleryState extends State<_ColorThemeGallery> {
           ),
           if (!owned) ...[
             Container(
-              decoration: BoxDecoration(
+              decoration: SmoothBox(
                   color: Colors.black.withValues(alpha: 0.30),
                   borderRadius: BorderRadius.circular(12)),
             ),
             Center(
-                child: Icon(Icons.lock_outline,
-                    size: 20, color: Colors.white.withValues(alpha: 0.95))),
+                child: SfIcon(CupertinoIcons.lock_fill, 18, Colors.white.withValues(alpha: 0.95))),
           ],
         ],
       ),
@@ -360,7 +356,7 @@ class _ColorThemeGalleryState extends State<_ColorThemeGallery> {
     if (_s.purchaseTheme(theme.id)) {
       Haptics.success();
       selectColorTheme(theme.id);
-      _toast.show('‘${theme.name}’ 테마를 적용했어요');
+      _toast.show('‘${theme.name}’ 테마를 적용했어요!');
     }
   }
 }

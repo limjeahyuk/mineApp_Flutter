@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:app_links/app_links.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
-import '../game/cell_view.dart' show MineGlyph;
 import '../core/board.dart';
 import '../core/haptics.dart';
 import '../core/local_store.dart';
@@ -132,6 +132,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             children: [
               _topBar(t),
+              const SizedBox(height: 8),
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, c) => SingleChildScrollView(
@@ -175,13 +176,13 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
       child: Row(
         children: [
-          _circleChip(t, Icons.notifications_outlined, badge: _hasUnreadNotice,
+          _circleChip(t, CupertinoIcons.bell_fill, badge: _hasUnreadNotice,
               onTap: () async {
             await presentSheet(context, (_) => const NoticeScreen());
             if (mounted) setState(() {});
           }),
           const SizedBox(width: 8),
-          _circleChip(t, Icons.card_giftcard_outlined, badge: _hasUnclaimedMail,
+          _circleChip(t, CupertinoIcons.gift_fill, badge: _hasUnclaimedMail,
               onTap: () async {
             await presentSheet(context, (_) => const MailScreen());
             if (mounted) setState(() {});
@@ -189,7 +190,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const Spacer(),
           _coinChip(t),
           const SizedBox(width: 8),
-          _circleChip(t, Icons.shopping_bag_outlined, onTap: () => _openShop(0)),
+          _circleChip(t, CupertinoIcons.bag_fill, onTap: () => _openShop(0)),
         ],
       ),
     );
@@ -201,7 +202,8 @@ class _HomeScreenState extends State<HomeScreen> {
         decoration: BoxDecoration(
           color: Colors.red,
           shape: BoxShape.circle,
-          border: Border.all(color: t.bg, width: stroke),
+          border: Border.all(
+              color: t.bg, width: stroke, strokeAlign: BorderSide.strokeAlignCenter),
         ),
       );
 
@@ -219,7 +221,7 @@ class _HomeScreenState extends State<HomeScreen> {
             width: 34,
             height: 34,
             decoration: BoxDecoration(color: t.fill, shape: BoxShape.circle),
-            child: Icon(icon, size: 17, color: t.text),
+            child: SfIcon(icon, 15, t.text),
           ),
           if (badge)
             Positioned(right: -1, top: -1, child: _badgeDot(t, 9, 1.5)),
@@ -237,7 +239,7 @@ class _HomeScreenState extends State<HomeScreen> {
       },
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
-        decoration: BoxDecoration(
+        decoration: SmoothBox(
           color: t.fill,
           borderRadius: BorderRadius.circular(100),
           border: Border.all(color: _gold.withValues(alpha: 0.4)),
@@ -249,9 +251,12 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(width: 7),
             Text(formatNumber(_s.coins),
                 style: TextStyle(
-                    color: t.text, fontSize: 15, fontWeight: FontWeight.bold)),
+                    color: t.text,
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    fontFamily: roundedFont)),
             const SizedBox(width: 7),
-            const Icon(Icons.add_circle_outline, size: 18, color: _gold),
+            const SfIcon(CupertinoIcons.plus_circle_fill, 16, _gold),
           ],
         ),
       ),
@@ -263,11 +268,11 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _titleBlock(AppTheme t) {
     return Column(
       children: [
-        MineGlyph(size: 64, color: t.text),
+        Text('💣', style: TextStyle(fontSize: emojiSize(52))),
         const SizedBox(height: 8),
         Text('지뢰 찾기',
             style: TextStyle(
-                color: t.text, fontSize: 30, fontWeight: FontWeight.w700)),
+                color: t.text, fontSize: 30, fontWeight: FontWeight.w800, fontFamily: roundedFont)),
         const SizedBox(height: 8),
         Text('플레이 모드를 선택하세요',
             style: TextStyle(
@@ -284,7 +289,7 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           Stack(children: [
             _modeCard(t,
-                icon: Icons.track_changes,
+                emoji: '🎯',
                 title: '솔로 플레이',
                 subtitle: '초급 · 중급 · 고급 난이도 도전',
                 color: AppTheme.soloAccent,
@@ -298,7 +303,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ]),
           const SizedBox(height: 12),
           _modeCard(t,
-              icon: Icons.sports_score_outlined,
+              emoji: '🏁',
               title: '멀티 플레이',
               subtitle: '지뢰찾기 · 보물찾기 온라인 대전',
               color: AppTheme.multiAccent,
@@ -308,7 +313,7 @@ class _HomeScreenState extends State<HomeScreen> {
       );
 
   Widget _modeCard(AppTheme t,
-      {required IconData icon,
+      {required String emoji,
       required String title,
       required String subtitle,
       required Color color,
@@ -320,7 +325,7 @@ class _HomeScreenState extends State<HomeScreen> {
       },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
-        decoration: BoxDecoration(
+        decoration: SmoothBox(
           color: t.fill,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: color.withValues(alpha: 0.4)),
@@ -331,11 +336,11 @@ class _HomeScreenState extends State<HomeScreen> {
               width: 60,
               height: 60,
               alignment: Alignment.center,
-              decoration: BoxDecoration(
+              decoration: SmoothBox(
                 color: color.withValues(alpha: 0.20),
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: Icon(icon, size: 28, color: color),
+              child: Text(emoji, style: TextStyle(fontSize: emojiSize(30))),
             ),
             const SizedBox(width: 16),
             Expanded(
@@ -356,7 +361,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
             ),
-            Icon(Icons.chevron_right, color: t.textTertiary, size: 20),
+            SfIcon(CupertinoIcons.chevron_right, 15, t.textTertiary, bold: true),
           ],
         ),
       ),
@@ -368,20 +373,20 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _iconRow(AppTheme t) {
     return Row(
       children: [
-        _iconButton(t, Icons.menu_book_outlined, '가이드',
+        _iconButton(t, CupertinoIcons.book_fill, '가이드',
             () => presentSheet(context, (_) => const GuideScreen())),
         const SizedBox(width: 12),
-        _iconButton(t, Icons.emoji_events_outlined, '랭킹',
+        _iconButton(t, sfTrophy, '랭킹',
             () => presentSheet(context, (_) => const RankingScreen())),
         const SizedBox(width: 12),
-        _iconButton(t, Icons.workspace_premium_outlined, '업적',
+        _iconButton(t, CupertinoIcons.rosette, '업적',
             () => presentSheet(context, (_) => const AchievementsScreen()),
             badge: Daily.claimableCount > 0),
         const SizedBox(width: 12),
-        _iconButton(t, Icons.person_outline, '내 정보',
+        _iconButton(t, CupertinoIcons.person_fill, '내 정보',
             () => presentSheet(context, (_) => const ProfileScreen())),
         const SizedBox(width: 12),
-        _iconButton(t, Icons.settings_outlined, '설정',
+        _iconButton(t, CupertinoIcons.gear_alt_fill, '설정',
             () => presentSheet(context, (_) => const SettingsScreen())),
       ],
     );
@@ -406,7 +411,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   height: 46,
                   decoration:
                       BoxDecoration(color: t.fill, shape: BoxShape.circle),
-                  child: Icon(icon, size: 20, color: t.textSecondary),
+                  child: SfIcon(icon, 18, t.textSecondary),
                 ),
                 if (badge)
                   Positioned(right: -1, top: -1, child: _badgeDot(t, 11, 2)),
@@ -432,6 +437,7 @@ class _HomeScreenState extends State<HomeScreen> {
       (ctx) {
         final t = AppTheme.of(ctx);
         return SingleChildScrollView(
+          padding: const EdgeInsets.only(top: 22),
           child: Column(
             children: [
               Text('솔로 플레이',
@@ -461,7 +467,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           child: Container(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 16, vertical: 15),
-                            decoration: BoxDecoration(
+                            decoration: SmoothBox(
                                 color: t.fill,
                                 borderRadius: BorderRadius.circular(12)),
                             child: Row(
@@ -477,9 +483,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                         color: t.textSecondary,
                                         fontSize: 13,
                                         fontWeight: FontWeight.w500)),
-                                const SizedBox(width: 4),
-                                Icon(Icons.chevron_right,
-                                    color: t.textTertiary, size: 18),
+                                const SizedBox(width: 12),
+                                SfIcon(CupertinoIcons.chevron_right, 13, t.textTertiary, bold: true),
                               ],
                             ),
                           ),

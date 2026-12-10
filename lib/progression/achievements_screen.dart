@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart' hide Title;
 
 import '../core/haptics.dart';
@@ -136,7 +137,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
       decoration: BoxDecoration(
           color: (on ? color : Colors.grey).withValues(alpha: 0.16),
           shape: BoxShape.circle),
-      child: Icon(icon, size: iconSize, color: fg),
+      child: SfIcon(icon, iconSize, fg),
     );
   }
 
@@ -144,7 +145,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
       {Color? fill, Color? stroke}) {
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
+      decoration: SmoothBox(
         color: fill ?? t.fill.withValues(alpha: 0.5),
         borderRadius: BorderRadius.circular(14),
         border: stroke == null ? null : Border.all(color: stroke, width: 1.2),
@@ -176,7 +177,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 const SizedBox(height: 5),
                 if (s.claimed)
                   Row(children: [
-                    Icon(Icons.verified_outlined, size: 13, color: t.textTertiary),
+                    SfIcon(CupertinoIcons.checkmark_seal_fill, 12, t.textTertiary),
                     const SizedBox(width: 4),
                     Text('보상을 받았어요',
                         style: TextStyle(
@@ -198,7 +199,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 32),
           _dailyTrailing(t, c, s.done, s.claimed),
         ],
       ),
@@ -207,15 +208,14 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
 
   Widget _dailyTrailing(AppTheme t, DailyChallenge c, bool done, bool claimed) {
     if (claimed) {
-      return Icon(Icons.check_circle_outline,
-          size: 22, color: _goldAccent.withValues(alpha: 0.55));
+      return SfIcon(CupertinoIcons.checkmark_circle_fill, 22, _goldAccent.withValues(alpha: 0.55));
     }
     if (done) {
       return PlainButton(
         onTap: () => _claimDaily(c),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-          decoration: BoxDecoration(
+          decoration: SmoothBox(
               color: _goldAccent, borderRadius: BorderRadius.circular(100)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             const GoldenMineIcon(size: 13),
@@ -256,7 +256,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
 
   Widget _rarityTag(TitleRarity r) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        decoration: BoxDecoration(
+        decoration: SmoothBox(
             color: r.color.withValues(alpha: 0.15),
             borderRadius: BorderRadius.circular(100)),
         child: Text(r.label,
@@ -278,8 +278,8 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               x.rarity.color,
               done,
               masked
-                  ? Icons.question_mark
-                  : (done ? Icons.check : Icons.workspace_premium_outlined),
+                  ? CupertinoIcons.question
+                  : (done ? CupertinoIcons.checkmark : CupertinoIcons.rosette),
               accent),
           const SizedBox(width: 12),
           Expanded(
@@ -303,7 +303,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                   const Spacer(),
                   if (done)
                     Row(children: [
-                      Icon(Icons.verified_outlined, size: 12, color: x.rarity.color),
+                      SfIcon(CupertinoIcons.checkmark_seal_fill, 11, x.rarity.color),
                       const SizedBox(width: 3),
                       Text('획득',
                           style: TextStyle(
@@ -313,7 +313,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                     ]),
                 ]),
                 const SizedBox(height: 4),
-                Text(masked ? '히든 업적 · 숨겨진 조건을 달성하면 공개돼요' : x.hint,
+                SfText(masked ? '히든 업적 · 숨겨진 조건을 달성하면 공개돼요' : x.hint,
                     maxLines: 2,
                     style: TextStyle(color: t.textSecondary, fontSize: 12)),
                 if (!done && !masked && goal != null) ...[
@@ -351,7 +351,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
             _titleRow(t, x),
           ],
           const SizedBox(height: 12),
-          Text('도전과제를 깨거나 코인으로 칭호를 얻고, 탭하면 착용돼요. 착용한 칭호는 대전·랭킹에서 이름 밑에 보여요.',
+          SfText('도전과제를 깨거나 코인으로 칭호를 얻고, 탭하면 착용돼요. 착용한 칭호는 대전·랭킹에서 이름 밑에 보여요.',
               style: TextStyle(color: t.textTertiary, fontSize: 11)),
         ],
       );
@@ -361,7 +361,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 16),
-      decoration: BoxDecoration(
+      decoration: SmoothBox(
           color: t.fill, borderRadius: BorderRadius.circular(16)),
       child: Column(
         children: [
@@ -427,8 +427,8 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 x.rarity.color,
                 owned,
                 masked
-                    ? Icons.question_mark
-                    : (owned ? Icons.workspace_premium_outlined : Icons.lock_outline),
+                    ? CupertinoIcons.question
+                    : (owned ? CupertinoIcons.rosette : CupertinoIcons.lock_fill),
                 owned ? x.rarity.color : t.textSecondary,
                 size: 40,
                 iconSize: 16),
@@ -453,7 +453,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                     ],
                   ]),
                   const SizedBox(height: 3),
-                  Text(masked ? '히든 칭호' : _sourceText(x),
+                  SfText(masked ? '히든 칭호' : _sourceText(x),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: t.textTertiary, fontSize: 11)),
@@ -471,7 +471,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   Widget _trailing(AppTheme t, Title x, bool owned, bool equipped) {
     if (equipped) {
       return Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.check_circle_outline, size: 13, color: t.text),
+        SfIcon(CupertinoIcons.checkmark_circle_fill, 12, t.text),
         const SizedBox(width: 3),
         Text('착용 중',
             style: TextStyle(
@@ -498,7 +498,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 fontWeight: FontWeight.bold)),
       ]);
     }
-    return Icon(Icons.lock_outline, size: 12, color: t.textTertiary);
+    return SfIcon(CupertinoIcons.lock_fill, 12, t.textTertiary);
   }
 
   // MARK: - 동작
@@ -537,7 +537,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     }
     if (_s.purchaseTitle(x.id)) {
       Haptics.success();
-      _toast.show('‘${x.name}’ 칭호를 착용했어요');
+      _toast.show('‘${x.name}’ 칭호를 착용했어요!');
     }
   }
 
@@ -545,7 +545,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     final reward = Daily.claim(c.kind);
     if (reward == null) return;
     Haptics.success();
-    _toast.show('일일 보상 +$reward 코인을 받았어요');
+    _toast.show('일일 보상 +$reward 코인을 받았어요!');
   }
 }
 
@@ -564,7 +564,7 @@ class TitleUnlockBanner extends StatelessWidget {
         color: Colors.transparent,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
+          decoration: SmoothBox(
             color: t.surface,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: c.withValues(alpha: 0.5)),
@@ -577,14 +577,14 @@ class TitleUnlockBanner extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(Icons.workspace_premium_outlined, size: 22, color: c),
+              SfIcon(CupertinoIcons.rosette, 20, c),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('새 칭호 획득',
+                    Text('새 칭호 획득!',
                         style: TextStyle(
                             color: t.textSecondary,
                             fontSize: 11,
@@ -601,7 +601,7 @@ class TitleUnlockBanner extends StatelessWidget {
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
+                decoration: SmoothBox(
                     color: c.withValues(alpha: 0.16),
                     borderRadius: BorderRadius.circular(100)),
                 child: Text(title.rarity.label,

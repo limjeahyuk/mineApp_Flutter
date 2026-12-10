@@ -1,7 +1,7 @@
 import 'dart:math';
 
-import '../game/cell_view.dart' show FlagGlyph, MineGlyph, flagRed, mineInk;
 import 'package:flutter/gestures.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
@@ -63,7 +63,7 @@ class _TreasureBoardState extends State<TreasureBoard>
       old.game.removeListener(_onGame);
       widget.game.addListener(_onGame);
     }
-    // 복기 진입 시 가운데 보물(보물)이 화면 중앙에 오도록 이동한다.
+    // 복기 진입 시 가운데 보물(💎)이 화면 중앙에 오도록 이동한다.
     if (widget.reviewing && !old.reviewing) {
       for (final d in const [0, 200, 450, 800]) {
         Future.delayed(Duration(milliseconds: d), _scrollToCenter);
@@ -229,7 +229,7 @@ class _TreasureBoardState extends State<TreasureBoard>
         width: _cell,
         height: _cell,
         alignment: Alignment.center,
-        decoration: BoxDecoration(
+        decoration: SmoothBox(
           color: _fill(t, d),
           borderRadius: BorderRadius.circular(3),
           border: frontier
@@ -257,10 +257,10 @@ class _TreasureBoardState extends State<TreasureBoard>
     const s = _cell;
     if (d.isRevealed) {
       if (d.isTreasure) {
-        return Icon(Icons.diamond, size: s * 0.6, color: _gold);
+        return Text('💎', style: TextStyle(fontSize: emojiSize(s * 0.6), height: 1));
       }
       if (d.exploded) {
-        return MineGlyph(size: s * 0.6, color: mineInk(t.dark));
+        return Text('💣', style: TextStyle(fontSize: emojiSize(s * 0.5), height: 1));
       }
       if (d.adjacent > 0) {
         final color = d.adjacent == 7
@@ -272,30 +272,32 @@ class _TreasureBoardState extends State<TreasureBoard>
             style: TextStyle(
                 fontSize: s * 0.5,
                 height: 1,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800, fontFamily: roundedFont,
                 color: color));
       }
       return null;
     }
     if (d.isFlagged) {
       if (d.isGolden) {
-        return FlagGlyph(size: s * 0.6, color: _gold);
+        return SfIcon(CupertinoIcons.flag_fill, s * 0.5, _gold, shadows: [
+          Shadow(color: _gold.withValues(alpha: 0.7), blurRadius: s * 0.12)
+        ]);
       }
-      return FlagGlyph(size: s * 0.6, color: flagRed);
+      return Text('🚩', style: TextStyle(fontSize: emojiSize(s * 0.5), height: 1));
     }
     if (game.won && d.isMine) {
-      return MineGlyph(size: s * 0.6, color: mineInk(t.dark));
+      return Text('💣', style: TextStyle(fontSize: emojiSize(s * 0.5), height: 1));
     }
     if (d.isTreasure) {
       return Opacity(
           opacity: 0.5,
-          child: Icon(Icons.diamond, size: s * 0.5, color: _gold));
+          child: Text('💎', style: TextStyle(fontSize: emojiSize(s * 0.5), height: 1)));
     }
     return null;
   }
 }
 
-/// 지뢰를 밟았을 때의 폭발 연출 — 충격파 링 + 불꽃 코어가 커지며 사라진다.
+/// 지뢰를 밟았을 때의 폭발 연출 — 충격파 링 + 불꽃 코어 + 💥가 커지며 사라진다.
 class _TreasureBlast extends StatefulWidget {
   const _TreasureBlast({super.key, required this.cell});
   final double cell;
@@ -363,6 +365,13 @@ class _TreasureBlastState extends State<_TreasureBlast>
                       ]),
                     ),
                   ),
+                ),
+              ),
+              Opacity(
+                opacity: 1 - g,
+                child: Transform.scale(
+                  scale: 0.4 + 1.1 * g,
+                  child: Text('💥', style: TextStyle(fontSize: emojiSize(cell * 1.1))),
                 ),
               ),
             ],

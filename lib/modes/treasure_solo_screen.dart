@@ -1,6 +1,6 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
-import '../game/cell_view.dart' show FlagGlyph, MineGlyph, flagRed;
 import '../core/haptics.dart';
 import '../core/local_store.dart';
 import '../core/theme.dart';
@@ -10,7 +10,7 @@ import '../game/item_dock.dart';
 import 'treasure_board.dart';
 import 'treasure_model.dart';
 
-/// 보물찾기(혼자 연습) — Swift TreasureView 이식. 좌상단 꼭짓점에서 가운데 보물까지 길을 뚫는다.
+/// 보물찾기(혼자 연습) — Swift TreasureView 이식. 좌상단 꼭짓점에서 가운데 💎까지 길을 뚫는다.
 class TreasureSoloScreen extends StatefulWidget {
   const TreasureSoloScreen({super.key});
 
@@ -76,10 +76,10 @@ class _TreasureSoloScreenState extends State<TreasureSoloScreen> {
                   children: [
                     _topBar(t),
                     const SizedBox(height: 10),
-                    Text(
+                    SfText(
                         flagMode
-                            ? '깃발 모드 · 탭=깃발 · 길게=열기 · 숫자 탭=주변 열기'
-                            : '탭=열기 · 길게=깃발 · 숫자 탭=주변 열기 · 가운데 보물까지',
+                            ? '🚩 깃발 모드 · 탭=깃발 · 길게=열기 · 숫자 탭=주변 열기'
+                            : '탭=열기 · 길게=깃발 · 숫자 탭=주변 열기 · 가운데 💎까지',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                             color: t.textTertiary,
@@ -135,14 +135,14 @@ class _TreasureSoloScreenState extends State<TreasureSoloScreen> {
             width: 36,
             height: 36,
             decoration: BoxDecoration(color: t.fill, shape: BoxShape.circle),
-            child: Icon(Icons.close, size: 17, color: t.textSecondary),
+            child: SfIcon(CupertinoIcons.xmark, 15, t.textSecondary, bold: true),
           ),
         ),
         const Spacer(),
         Column(children: [
-          Text('보물찾기',
+          SfText('💎 보물찾기',
               style: TextStyle(
-                  color: t.text, fontSize: 17, fontWeight: FontWeight.w700)),
+                  color: t.text, fontSize: 17, fontWeight: FontWeight.w800, fontFamily: roundedFont)),
           const SizedBox(height: 1),
           Text('혼자 연습',
               style: TextStyle(
@@ -161,8 +161,8 @@ class _TreasureSoloScreenState extends State<TreasureSoloScreen> {
                     color: t.textSecondary,
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
-                    fontFamily: 'Menlo',
-                    fontFamilyFallback: const ['Courier', 'monospace'])),
+                    fontFamily: monoFont,
+                    fontFamilyFallback: monoFallback)),
           ),
         ),
       ],
@@ -170,10 +170,10 @@ class _TreasureSoloScreenState extends State<TreasureSoloScreen> {
   }
 
   Widget _bottomBar(AppTheme t) {
-    Widget stat(Widget icon, String label, String value) => Row(
+    Widget stat(String icon, String label, String value) => Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            icon,
+            Text(icon, style: TextStyle(fontSize: emojiSize(14))),
             const SizedBox(width: 6),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -200,24 +200,23 @@ class _TreasureSoloScreenState extends State<TreasureSoloScreen> {
           child: Container(
             width: 46,
             height: 40,
-            decoration: BoxDecoration(
+            decoration: SmoothBox(
                 color: fill, borderRadius: BorderRadius.circular(11)),
             child: icon,
           ),
         );
     return Row(
       children: [
-        stat(MineGlyph(size: 16, color: t.textSecondary), '지뢰 밟음', '${game.minesHit}'),
+        stat('💥', '지뢰 밟음', '${game.minesHit}'),
         const SizedBox(width: 10),
-        stat(const FlagGlyph(size: 18, color: flagRed), '깃발', '${game.flagCount}'),
+        stat('🚩', '깃발', '${game.flagCount}'),
         const Spacer(),
         square(
-            Icon(Icons.flag_outlined,
-                size: 18, color: flagMode ? Colors.white : t.textSecondary),
+            SfIcon(CupertinoIcons.flag_fill, 16, flagMode ? Colors.white : t.textSecondary),
             flagMode ? AppTheme.dangerRed : t.fill,
             () => setState(() => flagMode = !flagMode)),
         const SizedBox(width: 10),
-        square(Icon(Icons.refresh, size: 18, color: t.textSecondary), t.fill,
+        square(SfIcon(CupertinoIcons.arrow_clockwise, 16, t.textSecondary, bold: true), t.fill,
             game.newGame),
       ],
     );
@@ -227,20 +226,21 @@ class _TreasureSoloScreenState extends State<TreasureSoloScreen> {
     return Container(
       color: Colors.black.withValues(alpha: 0.6),
       alignment: Alignment.center,
+      padding: MediaQuery.viewPaddingOf(context),
       child: Container(
         padding: const EdgeInsets.all(28),
-        decoration: BoxDecoration(
+        decoration: SmoothBox(
             color: t.surface, borderRadius: BorderRadius.circular(22)),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.diamond_outlined, size: 52, color: AppTheme.gold),
+            Text('🏆', style: TextStyle(fontSize: emojiSize(54))),
             const SizedBox(height: 14),
-            Text('보물 발견',
+            Text('보물 발견!',
                 style: TextStyle(
                     color: t.text,
                     fontSize: 22,
-                    fontWeight: FontWeight.w700)),
+                    fontWeight: FontWeight.w800, fontFamily: roundedFont)),
             const SizedBox(height: 14),
             Text('${timeLabel(game.elapsed)} · 지뢰 ${game.minesHit}번 밟음',
                 style: TextStyle(
@@ -257,7 +257,7 @@ class _TreasureSoloScreenState extends State<TreasureSoloScreen> {
                 },
                 child: Container(
                   height: 44,
-                  decoration: BoxDecoration(
+                  decoration: SmoothBox(
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                         color: _gold.withValues(alpha: 0.6), width: 1.5),
@@ -265,7 +265,7 @@ class _TreasureSoloScreenState extends State<TreasureSoloScreen> {
                   child: const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.map_outlined, size: 17, color: _gold),
+                      SfIcon(CupertinoIcons.map_fill, 15, _gold),
                       SizedBox(width: 6),
                       Text('보드 보기',
                           style: TextStyle(
@@ -290,7 +290,7 @@ class _TreasureSoloScreenState extends State<TreasureSoloScreen> {
                     width: 110,
                     height: 48,
                     alignment: Alignment.center,
-                    decoration: BoxDecoration(
+                    decoration: SmoothBox(
                         color: _gold, borderRadius: BorderRadius.circular(12)),
                     child: const Text('다시',
                         style: TextStyle(
@@ -306,7 +306,7 @@ class _TreasureSoloScreenState extends State<TreasureSoloScreen> {
                     width: 110,
                     height: 48,
                     alignment: Alignment.center,
-                    decoration: BoxDecoration(
+                    decoration: SmoothBox(
                         color: const Color.fromRGBO(56, 56, 56, 1),
                         borderRadius: BorderRadius.circular(12)),
                     child: const Text('닫기',
@@ -333,7 +333,7 @@ class _TreasureSoloScreenState extends State<TreasureSoloScreen> {
             child: Container(
               padding:
                   const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
-              decoration: BoxDecoration(
+              decoration: SmoothBox(
                 color: _gold,
                 borderRadius: BorderRadius.circular(100),
                 boxShadow: [
@@ -344,7 +344,7 @@ class _TreasureSoloScreenState extends State<TreasureSoloScreen> {
                 ],
               ),
               child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.workspace_premium_outlined, size: 17, color: Colors.black),
+                SfIcon(CupertinoIcons.rosette, 15, Colors.black),
                 SizedBox(width: 6),
                 Text('결과 보기',
                     style: TextStyle(

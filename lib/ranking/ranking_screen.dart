@@ -91,7 +91,10 @@ class _RankingScreenState extends State<RankingScreen> {
           const SizedBox(height: 16),
           _segment(t),
           const SizedBox(height: 16),
-          Expanded(child: _soloTab ? _soloContent(t) : _versusContent(t)),
+          Expanded(
+              child: SafeArea(
+                  top: false,
+                  child: _soloTab ? _soloContent(t) : _versusContent(t))),
         ],
       ),
     );
@@ -108,23 +111,23 @@ class _RankingScreenState extends State<RankingScreen> {
               width: 36,
               height: 36,
               decoration: BoxDecoration(color: t.fill, shape: BoxShape.circle),
-              child: Icon(Icons.close, size: 17, color: t.textSecondary),
+              child: SfIcon(CupertinoIcons.xmark, 15, t.textSecondary, bold: true),
             ),
           ),
           const Spacer(),
-          Text('랭킹',
+          SfText('🏆 랭킹',
               style: TextStyle(
-                  color: t.text, fontSize: 20, fontWeight: FontWeight.w700)),
+                  color: t.text, fontSize: 20, fontWeight: FontWeight.w800, fontFamily: roundedFont)),
           const Spacer(),
           // 내 닉네임 표시(읽기 전용) — 변경은 '내 정보'에서.
           Container(
             height: 36,
             constraints: const BoxConstraints(maxWidth: 130),
             padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
+            decoration: SmoothBox(
                 color: t.fill, borderRadius: BorderRadius.circular(100)),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.account_circle_outlined, size: 14, color: _gold),
+              const SfIcon(CupertinoIcons.person_crop_circle, 13, _gold),
               const SizedBox(width: 5),
               Flexible(
                 child: Text(_s.nickname,
@@ -155,7 +158,7 @@ class _RankingScreenState extends State<RankingScreen> {
             duration: const Duration(milliseconds: 200),
             height: 38,
             alignment: Alignment.center,
-            decoration: BoxDecoration(
+            decoration: SmoothBox(
                 color: selected ? _gold : Colors.transparent,
                 borderRadius: BorderRadius.circular(9)),
             child: Text(label,
@@ -172,7 +175,7 @@ class _RankingScreenState extends State<RankingScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Container(
         padding: const EdgeInsets.all(5),
-        decoration: BoxDecoration(
+        decoration: SmoothBox(
             color: t.fill, borderRadius: BorderRadius.circular(13)),
         child: Row(children: [
           btn(true, '솔로 랭킹'),
@@ -207,7 +210,7 @@ class _RankingScreenState extends State<RankingScreen> {
                       duration: const Duration(milliseconds: 200),
                       height: 38,
                       alignment: Alignment.center,
-                      decoration: BoxDecoration(
+                      decoration: SmoothBox(
                           color: _difficulty == d ? _accent(d) : t.fill,
                           borderRadius: BorderRadius.circular(10)),
                       child: Text(d.label,
@@ -253,7 +256,7 @@ class _RankingScreenState extends State<RankingScreen> {
     final best = _s.soloBest(d);
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
+      decoration: SmoothBox(
         color: t.fill,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: _accent(d).withValues(alpha: 0.35)),
@@ -274,7 +277,7 @@ class _RankingScreenState extends State<RankingScreen> {
                     style: TextStyle(
                         color: t.text,
                         fontSize: 30,
-                        fontWeight: FontWeight.w700))
+                        fontWeight: FontWeight.w800, fontFamily: roundedFont))
               else
                 Text('기록 없음',
                     style: TextStyle(
@@ -318,10 +321,8 @@ class _RankingScreenState extends State<RankingScreen> {
           const Spacer(),
           PlainButton(
             onTap: loading ? null : () => _loadOnline(d),
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: Icon(Icons.refresh, size: 17, color: t.textSecondary),
-            ),
+            child: SfIcon(CupertinoIcons.arrow_clockwise, 13, t.textSecondary,
+                bold: true),
           ),
         ]),
         const SizedBox(height: 10),
@@ -335,7 +336,7 @@ class _RankingScreenState extends State<RankingScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 24),
             child: Center(
-              child: Text('아직 등록된 기록이 없어요.\n클리어하면 자동으로 등록됩니다.',
+              child: SfText('아직 등록된 기록이 없어요.\n클리어하면 자동으로 등록됩니다.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: t.textTertiary, fontSize: 13)),
             ),
@@ -349,13 +350,18 @@ class _RankingScreenState extends State<RankingScreen> {
     );
   }
 
-  String _rankBadge(int rank) => '$rank';
+  String _rankBadge(int rank) => switch (rank) {
+        1 => '🥇',
+        2 => '🥈',
+        3 => '🥉',
+        _ => '#$rank',
+      };
 
   Widget _rankRow(AppTheme t, int rank, ScoreEntry e) {
     final mine = e.deviceId == _s.deviceId;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-      decoration: BoxDecoration(
+      decoration: SmoothBox(
         color: mine ? _gold.withValues(alpha: 0.12) : t.fill,
         borderRadius: BorderRadius.circular(12),
       ),
@@ -363,13 +369,12 @@ class _RankingScreenState extends State<RankingScreen> {
         children: [
           SizedBox(
             width: 34,
-            child: Text(_rankBadge(rank),
+            child: SfText(_rankBadge(rank),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                     color: rank <= 3 ? _gold : t.textSecondary,
                     fontSize: 15,
-                    fontWeight: rank <= 3 ? FontWeight.w700 : FontWeight.w500,
-                    fontFeatures: const [FontFeature.tabularFigures()])),
+                    fontWeight: FontWeight.w800, fontFamily: roundedFont)),
           ),
           const SizedBox(width: 12),
           // 이름(+나 배지)이 남는 폭을 전부 차지해 기록 시간을 행 오른쪽 끝에 붙인다.
@@ -399,7 +404,7 @@ class _RankingScreenState extends State<RankingScreen> {
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
+                  decoration: SmoothBox(
                       color: _gold, borderRadius: BorderRadius.circular(100)),
                   child: const Text('나',
                       style: TextStyle(
@@ -416,8 +421,8 @@ class _RankingScreenState extends State<RankingScreen> {
                   color: t.text,
                   fontSize: 15,
                   fontWeight: FontWeight.bold,
-                  fontFamily: 'Menlo',
-                  fontFamilyFallback: const ['Courier', 'monospace'])),
+                  fontFamily: monoFont,
+                  fontFamilyFallback: monoFallback)),
         ],
       ),
     );
@@ -436,7 +441,7 @@ class _RankingScreenState extends State<RankingScreen> {
           const SizedBox(height: 16),
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-            child: Text(
+            child: SfText(
                 '대전은 레이스·지뢰 대결의 승패가, 협동은 ‘너에게 닿기를’을 함께 클리어한 기록이 쌓여요.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
@@ -454,7 +459,7 @@ class _RankingScreenState extends State<RankingScreen> {
         child: Column(children: [
           Text(value,
               style: TextStyle(
-                  color: color, fontSize: 22, fontWeight: FontWeight.w700)),
+                  color: color, fontSize: 22, fontWeight: FontWeight.w800, fontFamily: roundedFont)),
           const SizedBox(height: 3),
           Text(label,
               style: TextStyle(
@@ -470,7 +475,7 @@ class _RankingScreenState extends State<RankingScreen> {
   Widget _raceStatsCard(AppTheme t) {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
+      decoration: SmoothBox(
         color: t.fill,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: _gold.withValues(alpha: 0.25)),
@@ -478,7 +483,7 @@ class _RankingScreenState extends State<RankingScreen> {
       child: Column(
         children: [
           Row(children: [
-            Text('대전 전적',
+            SfText('⚔️ 대전 전적',
                 style: TextStyle(
                     color: t.text, fontSize: 13, fontWeight: FontWeight.bold)),
             const Spacer(),
@@ -511,14 +516,14 @@ class _RankingScreenState extends State<RankingScreen> {
     final best = _s.touchBest;
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
+      decoration: SmoothBox(
         color: t.fill,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: _coopAccent.withValues(alpha: 0.30)),
       ),
       child: Row(
         children: [
-          const Icon(Icons.handshake_outlined, size: 26, color: _coopAccent),
+          Text('🤝', style: TextStyle(fontSize: emojiSize(26))),
           const SizedBox(width: 14),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -534,7 +539,7 @@ class _RankingScreenState extends State<RankingScreen> {
                     style: TextStyle(
                         color: t.text,
                         fontSize: 24,
-                        fontWeight: FontWeight.w700))
+                        fontWeight: FontWeight.w800, fontFamily: roundedFont))
               else
                 Text('아직 기록 없음',
                     style: TextStyle(
@@ -556,7 +561,7 @@ class _RankingScreenState extends State<RankingScreen> {
                   style: const TextStyle(
                       color: _coopAccent,
                       fontSize: 20,
-                      fontWeight: FontWeight.w700)),
+                      fontWeight: FontWeight.w800, fontFamily: roundedFont)),
             ]),
         ],
       ),

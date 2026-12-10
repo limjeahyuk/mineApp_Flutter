@@ -27,9 +27,9 @@ enum Difficulty {
   int get timerDigits => index >= Difficulty.expert.index ? 4 : 3;
   int get timerMax => timerDigits == 4 ? 9999 : 999;
 
-  /// 타이머 표시(앞자리 0 채움, 상한에서 멈춤).
+  /// 타이머 표시(세 자리로 0 채움, 상한에서 멈춤). 고급부터는 999초를 넘으면 네 자리로 늘어난다.
   String formatTimer(int seconds) =>
-      seconds.clamp(0, timerMax).toString().padLeft(timerDigits, '0');
+      seconds.clamp(0, timerMax).toString().padLeft(3, '0');
 
   /// Firestore 매치 문서의 `difficulty` 필드값 — Swift `Difficulty.rawValue`와 동일(한국어).
   String get label {

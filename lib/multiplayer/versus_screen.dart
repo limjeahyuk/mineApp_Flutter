@@ -1,6 +1,6 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
-import '../game/cell_view.dart' show MineGlyph;
 import '../core/board.dart';
 import '../core/haptics.dart';
 import '../core/local_store.dart';
@@ -184,12 +184,12 @@ class _VersusScreenState extends State<VersusScreen>
   // MARK: 시작 카운트다운
 
   Widget _startingView() => MatchStartingView(
-        headline: _isCoop ? '파트너를 만났어요' : '상대를 만났어요',
+        headline: _isCoop ? '파트너를 만났어요!' : '상대를 만났어요!',
         opponentName: vm.match?.opponentName ?? (_isCoop ? '파트너' : '상대'),
         opponentTitle: vm.match?.opponentTitle ?? '',
         countdown: vm.startCountdown,
         footer: _isCoop ? '잠시 후 함께 시작합니다' : '잠시 후 시작합니다',
-        icon: _isCoop ? Icons.people_outline : Icons.person_outline,
+        icon: _isCoop ? CupertinoIcons.person_2_fill : CupertinoIcons.person_fill,
         iconColor: _isCoop ? kRaceCoop : kRaceOpp,
         numberColor: _isCoop ? kRaceCoop : kRaceMe,
       );
@@ -231,19 +231,19 @@ class _VersusScreenState extends State<VersusScreen>
       children: [
         Row(
           children: [
-            CircleIconButton(icon: Icons.close, onTap: _close),
+            CircleIconButton(icon: CupertinoIcons.xmark, onTap: _close),
             const Spacer(),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
+              decoration: SmoothBox(
                   color: Colors.black, borderRadius: BorderRadius.circular(6)),
               child: Text(vm.game.difficulty.formatTimer(vm.game.elapsed),
                   style: const TextStyle(
                       color: AppTheme.ledRed,
                       fontSize: 22,
                       fontWeight: FontWeight.bold,
-                      fontFamily: 'Menlo',
-                      fontFamilyFallback: ['Courier', 'monospace'],
+                      fontFamily: monoFont,
+                      fontFamilyFallback: monoFallback,
                       fontFeatures: [FontFeature.tabularFigures()])),
             ),
             const Spacer(),
@@ -258,7 +258,7 @@ class _VersusScreenState extends State<VersusScreen>
               label: '함께', value: vm.myBarProgress, color: kRaceCoop),
           const SizedBox(height: 8),
           Row(children: [
-            const Icon(Icons.people_outline, size: 13, color: kRaceCoop),
+            const SfIcon(CupertinoIcons.person_2_fill, 11, kRaceCoop),
             const SizedBox(width: 6),
             Flexible(
               child: Text('${vm.match?.opponentName ?? '파트너'}와 함께 푸는 중',
@@ -290,7 +290,7 @@ class _VersusScreenState extends State<VersusScreen>
           // 스피드: 상대가 지뢰를 밟아도 판은 안 끝난다 — 끝까지 풀면 이긴다는 걸 알려 준다.
           if (!_isScoreMode && vm.opponent.phase == RacerPhase.lost) ...[
             const SizedBox(height: 6),
-            Text('상대가 지뢰를 밟았어요 · 끝까지 풀면 승리',
+            SfText('💥 상대가 지뢰를 밟았어요 · 끝까지 풀면 승리!',
                 style: TextStyle(
                     color: t.textSecondary,
                     fontSize: 12,
@@ -306,7 +306,7 @@ class _VersusScreenState extends State<VersusScreen>
   String _resultSubtitle(RaceResult r) {
     if (_isCoop) {
       if (vm.opponentLeft) return '파트너가 나가서 게임이 끝났어요';
-      return r == RaceResult.win ? '둘이서 보드를 모두 풀었어요' : '지뢰를 밟아 함께 실패했어요';
+      return r == RaceResult.win ? '둘이서 보드를 모두 풀었어요!' : '지뢰를 밟아 함께 실패했어요';
     }
     if (vm.opponentLeft) return '상대가 나가서 승리했어요';
     if (_isScoreMode) {
@@ -321,34 +321,32 @@ class _VersusScreenState extends State<VersusScreen>
     return vm.game.state == GameState.lost ? '지뢰를 밟았어요' : '상대가 먼저 끝냈어요';
   }
 
-  Widget _resultGlyph(RaceResult r) {
-    if (vm.opponentLeft && _isCoop) {
-      return const Icon(Icons.logout, size: 48, color: Colors.grey);
+  String _resultEmoji(RaceResult r) {
+    if (_isCoop) {
+      if (vm.opponentLeft) return '👋';
+      return r == RaceResult.win ? '🎉' : '💥';
     }
-    if (r == RaceResult.lose) {
-      return const MineGlyph(size: 56, color: AppTheme.dangerRed);
-    }
-    if (r == RaceResult.draw) {
-      return const Icon(Icons.handshake_outlined, size: 52, color: Colors.grey);
-    }
-    return Icon(_isCoop ? Icons.handshake_outlined : Icons.emoji_events_outlined,
-        size: 52, color: AppTheme.gold);
+    return switch (r) {
+      RaceResult.win => '🏆',
+      RaceResult.lose => '💥',
+      RaceResult.draw => '🤝',
+    };
   }
 
   String _resultTitle(RaceResult r) {
     if (_isCoop) {
       if (vm.opponentLeft) return '게임 종료';
-      return r == RaceResult.win ? '함께 클리어' : '함께 실패';
+      return r == RaceResult.win ? '함께 클리어!' : '함께 실패';
     }
     return switch (r) {
-      RaceResult.win => '승리',
+      RaceResult.win => '승리!',
       RaceResult.lose => '패배',
       RaceResult.draw => '무승부',
     };
   }
 
   Widget _resultOverlay(RaceResult r) => ResultOverlay(
-        glyph: _resultGlyph(r),
+        emoji: _resultEmoji(r),
         title: _resultTitle(r),
         subtitle: _resultSubtitle(r),
         children: [

@@ -1,7 +1,5 @@
 // 세 게임 모델이 공유하는 값 타입들. Swift의 흩어진 enum/struct를 한곳에 모았다.
 
-import 'package:flutter/material.dart' show IconData, Icons;
-
 /// 게임 진행 상태
 enum GameState { ready, playing, won, lost }
 
@@ -35,14 +33,14 @@ class SharedBoardState {
 
 /// 가챠 아이템 — 한 판 상한(perGameCap) + 상점 표시용 메타.
 enum GachaItem {
-  flag(3, '자동깃발', Icons.flag_outlined, '숫자칸 주변 지뢰에 자동으로 깃발을 꽂아요'),
-  megaphone(2, '확성기', Icons.campaign_outlined, '내 위치를 파트너에게 알려요 · ‘너에게 닿기를’ 전용'),
-  radar(3, '레이더', Icons.radar, '남은 숫자칸을 랜덤으로 3칸 열어요 · 솔로·대전 전용');
+  flag(3, '자동깃발', '🚩', '숫자칸 주변 지뢰에 자동으로 깃발을 꽂아요'),
+  megaphone(2, '확성기', '📣', '내 위치를 파트너에게 알려요 · ‘너에게 닿기를’ 전용'),
+  radar(3, '레이더', '📡', '남은 숫자칸을 랜덤으로 3칸 열어요 · 솔로·대전 전용');
 
-  const GachaItem(this.perGameCap, this.itemName, this.icon, this.blurb);
+  const GachaItem(this.perGameCap, this.itemName, this.emoji, this.blurb);
   final int perGameCap;
   final String itemName;
-  final IconData icon;
+  final String emoji;
   final String blurb;
 
   /// 균등 분포 뽑기 확률(%). 합이 100이 되도록 case 수로 나눈다.

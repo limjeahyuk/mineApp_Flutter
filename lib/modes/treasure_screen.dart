@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../core/local_store.dart';
@@ -120,15 +121,14 @@ class _TreasureScreenState extends State<TreasureScreen> {
         child: Container(
           margin: const EdgeInsets.only(top: 10),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          decoration: BoxDecoration(
+          decoration: SmoothBox(
               color: Colors.red.withValues(alpha: 0.85),
               borderRadius: BorderRadius.circular(14)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.warning_amber_rounded,
-                size: 18, color: Colors.white),
+            Text('💥', style: TextStyle(fontSize: emojiSize(18))),
             const SizedBox(width: 8),
             Text(
-                '지뢰 · 잠깐 멈춤 (${vm.game.minesHit}/${TreasureModel.maxMineHits})',
+                '지뢰! 잠깐 멈춤… (${vm.game.minesHit}/${TreasureModel.maxMineHits})',
                 style: const TextStyle(
                     color: Colors.white,
                     fontSize: 14,
@@ -152,7 +152,7 @@ class _TreasureScreenState extends State<TreasureScreen> {
             '보물찾기 대결에 들어와요! 방 코드: $code\n${InviteLink.webURL('treasure', code)}',
       );
     } else {
-      detail = const MatchDetailText('같은 보드에서 가운데 보물을 먼저 여는 사람이 승리');
+      detail = const MatchDetailText('같은 보드에서 먼저 가운데 💎를 여는 사람이 승');
     }
     final title = vm.rematching
         ? '상대를 기다리는 중…'
@@ -174,7 +174,7 @@ class _TreasureScreenState extends State<TreasureScreen> {
         children: [
           Row(
             children: [
-              CircleIconButton(icon: Icons.close, onTap: _close),
+              CircleIconButton(icon: CupertinoIcons.xmark, onTap: _close),
               const Spacer(),
               ValueListenableBuilder<int>(
                 valueListenable: g.tick,
@@ -183,8 +183,8 @@ class _TreasureScreenState extends State<TreasureScreen> {
                         color: t.textSecondary,
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
-                        fontFamily: 'Menlo',
-                        fontFamilyFallback: const ['Courier', 'monospace'])),
+                        fontFamily: monoFont,
+                        fontFamilyFallback: monoFallback)),
               ),
               const Spacer(),
               CircleFlagToggle(
@@ -231,7 +231,7 @@ class _TreasureScreenState extends State<TreasureScreen> {
   String _resultSubtitle(RaceResult r) {
     if (vm.opponentLeft) return '상대가 나가서 승리했어요';
     if (r == RaceResult.win) {
-      return vm.opponentFailedByMines ? '상대가 지뢰를 너무 많이 밟았어요' : '보물을 먼저 찾았어요';
+      return vm.opponentFailedByMines ? '상대가 지뢰를 너무 많이 밟았어요' : '보물을 먼저 찾았어요!';
     }
     return vm.game.failedByMines
         ? '지뢰를 ${TreasureModel.maxMineHits}번 밟아 패배했어요'
@@ -240,20 +240,15 @@ class _TreasureScreenState extends State<TreasureScreen> {
 
   Widget _resultOverlay(RaceResult r) {
     return ResultOverlay(
-      glyph: Icon(
-          r == RaceResult.win
-              ? Icons.emoji_events_outlined
-              : Icons.diamond_outlined,
-          size: 52,
-          color: AppTheme.gold),
-      title: r == RaceResult.win ? '승리' : '패배',
+      emoji: r == RaceResult.win ? '🏆' : '💎',
+      title: r == RaceResult.win ? '승리!' : '패배',
       subtitle: _resultSubtitle(r),
       children: [
         PlainButton(
           onTap: () => setState(() => reviewing = true),
           child: Container(
             height: 46,
-            decoration: BoxDecoration(
+            decoration: SmoothBox(
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
                   color: kRaceMe.withValues(alpha: 0.6), width: 1.5),
@@ -261,7 +256,7 @@ class _TreasureScreenState extends State<TreasureScreen> {
             child: const Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.map_outlined, size: 17, color: kRaceMe),
+                SfIcon(CupertinoIcons.map_fill, 16, kRaceMe),
                 SizedBox(width: 6),
                 Text('보드 보기',
                     style: TextStyle(
@@ -293,7 +288,7 @@ class _TreasureScreenState extends State<TreasureScreen> {
             child: Container(
               padding:
                   const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
-              decoration: BoxDecoration(
+              decoration: SmoothBox(
                 color: kRaceMe,
                 borderRadius: BorderRadius.circular(100),
                 boxShadow: [
@@ -304,7 +299,7 @@ class _TreasureScreenState extends State<TreasureScreen> {
                 ],
               ),
               child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.workspace_premium_outlined, size: 17, color: Colors.white),
+                SfIcon(CupertinoIcons.rosette, 15, Colors.white),
                 SizedBox(width: 6),
                 Text('결과 보기',
                     style: TextStyle(

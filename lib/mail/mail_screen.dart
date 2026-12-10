@@ -65,11 +65,13 @@ class _MailScreenState extends State<MailScreen> {
     );
   }
 
-  Widget _empty(AppTheme t) => Center(
+  // 원본은 홈 인디케이터 영역을 뺀 나머지의 가운데에 놓인다.
+  Widget _empty(AppTheme t) => SafeArea(
+      child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.card_giftcard_outlined, size: 44, color: t.textTertiary),
+            SfIcon(CupertinoIcons.gift, 40, t.textTertiary),
             const SizedBox(height: 12),
             Text('받을 선물이 없어요',
                 style: TextStyle(
@@ -78,13 +80,13 @@ class _MailScreenState extends State<MailScreen> {
                     fontWeight: FontWeight.w500)),
           ],
         ),
-      );
+      ));
 
   Widget _giftCard(AppTheme t, MailGift g) {
     final claimed = _s.isMailClaimed(g.id);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
+      decoration: SmoothBox(
         color: t.fill,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
@@ -94,10 +96,10 @@ class _MailScreenState extends State<MailScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            const Icon(Icons.card_giftcard_outlined, size: 16, color: _accent),
+            const SfIcon(CupertinoIcons.gift_fill, 14, _accent),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(g.title,
+              child: SfText(g.title,
                   style: TextStyle(
                       color: t.text, fontSize: 16, fontWeight: FontWeight.bold)),
             ),
@@ -110,17 +112,17 @@ class _MailScreenState extends State<MailScreen> {
                   fontWeight: FontWeight.w500)),
           if (g.body.isNotEmpty) ...[
             const SizedBox(height: 10),
-            Text(g.body,
+            SfText(g.body,
                 style: TextStyle(color: t.textSecondary, fontSize: 14)),
           ],
           const SizedBox(height: 14),
           Row(children: [
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              decoration: BoxDecoration(
+              decoration: SmoothBox(
                   color: _accent.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(100)),
-              child: Text(g.rewardSummary,
+              child: SfText(g.rewardSummary,
                   style: TextStyle(
                       color: t.text, fontSize: 14, fontWeight: FontWeight.bold)),
             ),
@@ -130,7 +132,7 @@ class _MailScreenState extends State<MailScreen> {
               child: Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: BoxDecoration(
+                decoration: SmoothBox(
                   color: claimed ? t.fill : _accent,
                   borderRadius: BorderRadius.circular(100),
                   border: Border.all(
@@ -139,9 +141,7 @@ class _MailScreenState extends State<MailScreen> {
                           : Colors.transparent),
                 ),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(claimed ? Icons.check : Icons.move_to_inbox_outlined,
-                      size: 14,
-                      color: claimed ? t.textTertiary : Colors.white),
+                  SfIcon(claimed ? CupertinoIcons.checkmark : CupertinoIcons.tray_arrow_down_fill, 12, claimed ? t.textTertiary : Colors.white),
                   const SizedBox(width: 5),
                   Text(claimed ? '받음' : '받기',
                       style: TextStyle(

@@ -44,6 +44,9 @@ class MineApp extends StatelessWidget {
       colorScheme: ColorScheme.fromSeed(
           seedColor: AppTheme.soloAccent, brightness: b, surface: t.surface),
       scaffoldBackgroundColor: t.bg,
+      // SwiftUI 글자와 같은 자간·줄 높이(SF 1.193배). M3 기본값(0.25 / 1.43배)을 끈다.
+      textTheme: TextTheme(
+          bodyMedium: TextStyle(color: t.text, letterSpacing: 0, height: 1.193)),
       splashFactory: NoSplash.splashFactory,
       highlightColor: Colors.transparent,
     );
@@ -60,11 +63,15 @@ class MineApp extends StatelessWidget {
         theme: _theme(Brightness.light),
         darkTheme: _theme(Brightness.dark),
         // 어디서든 새 칭호를 얻으면 상단에 잠깐 축하 배너를 띄운다(Swift RootView.unlockBanner).
-        builder: (context, child) => Stack(
-          children: [
-            ?child,
-            const _UnlockBannerHost(),
-          ],
+        // 원본은 글자 크기가 고정이라 시스템 글자를 작게 해도 줄지 않는다(키우는 건 허용).
+        builder: (context, child) => MediaQuery.withClampedTextScaling(
+          minScaleFactor: 1,
+          child: Stack(
+            children: [
+              ?child,
+              const _UnlockBannerHost(),
+            ],
+          ),
         ),
         home: const HomeScreen(),
       ),

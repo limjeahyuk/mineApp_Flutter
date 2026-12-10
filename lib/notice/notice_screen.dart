@@ -1,5 +1,4 @@
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
 
 import '../core/local_store.dart';
 import '../core/theme.dart';
@@ -66,7 +65,7 @@ class _NoticeScreenState extends State<NoticeScreen> {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration:
-            BoxDecoration(color: t.fill, borderRadius: BorderRadius.circular(14)),
+            SmoothBox(color: t.fill, borderRadius: BorderRadius.circular(14)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -77,13 +76,13 @@ class _NoticeScreenState extends State<NoticeScreen> {
                   Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                    decoration: BoxDecoration(
+                    decoration: SmoothBox(
                         color: _accent.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(20)),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: const [
-                        Icon(Icons.push_pin_outlined, size: 10, color: _accent),
+                        SfIcon(CupertinoIcons.pin_fill, 10, _accent),
                         SizedBox(width: 3),
                         Text('고정',
                             style: TextStyle(
@@ -96,7 +95,7 @@ class _NoticeScreenState extends State<NoticeScreen> {
                   const SizedBox(width: 8),
                 ],
                 Expanded(
-                  child: Text(n.title,
+                  child: SfText(n.title,
                       style: TextStyle(
                           color: t.text,
                           fontSize: 16,
@@ -112,19 +111,20 @@ class _NoticeScreenState extends State<NoticeScreen> {
                     fontWeight: FontWeight.w500)),
             if (n.body.isNotEmpty) ...[
               const SizedBox(height: 6),
-              Text(n.body,
+              SfText(n.body,
                   style: TextStyle(color: t.textSecondary, fontSize: 14)),
             ],
           ],
         ),
       );
 
-  Widget _emptyState(AppTheme t) => Center(
+  // 원본은 홈 인디케이터 영역을 뺀 나머지의 가운데에 놓인다.
+  Widget _emptyState(AppTheme t) => SafeArea(
+      child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.notifications_off_outlined,
-                size: 40, color: t.textTertiary),
+            SfIcon(CupertinoIcons.bell_slash, 40, t.textTertiary),
             const SizedBox(height: 12),
             Text('등록된 공지가 없어요',
                 style: TextStyle(
@@ -133,5 +133,5 @@ class _NoticeScreenState extends State<NoticeScreen> {
                     fontWeight: FontWeight.w500)),
           ],
         ),
-      );
+      ));
 }

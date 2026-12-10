@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../core/board.dart';
@@ -15,12 +16,12 @@ import 'versus_screen.dart';
 
 /// 어떤 게임으로 대전할지 — 상단 스위처.
 enum GameType {
-  mine(Icons.grid_on_outlined, '지뢰찾기', OnboardKind.mine, Color.fromRGBO(64, 140, 242, 1)),
-  treasure(Icons.diamond_outlined, '보물찾기', OnboardKind.treasure, Color.fromRGBO(242, 189, 61, 1)),
-  coop(Icons.handshake_outlined, '너에게 닿기를', OnboardKind.touch, Color.fromRGBO(102, 179, 140, 1));
+  mine('💣', '지뢰찾기', OnboardKind.mine, Color.fromRGBO(64, 140, 242, 1)),
+  treasure('💎', '보물찾기', OnboardKind.treasure, Color.fromRGBO(242, 189, 61, 1)),
+  coop('🤝', '너에게 닿기를', OnboardKind.touch, Color.fromRGBO(102, 179, 140, 1));
 
-  const GameType(this.icon, this.title, this.practice, this.accent);
-  final IconData icon;
+  const GameType(this.emoji, this.title, this.practice, this.accent);
+  final String emoji;
   final String title;
   final OnboardKind practice; // 첫 진입 연습 보드 / ? 버튼
   final Color accent;
@@ -70,6 +71,12 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
     _codeCtrl.dispose();
     super.dispose();
   }
+
+  LinearGradient _grad(Color c) => LinearGradient(
+        colors: [c, c.withValues(alpha: 0.80)],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      );
 
   /// 메뉴를 게임으로 바꿔 넣는다(닫으면 홈으로).
   void _open(Widget screen) => pushGame(context, () => screen, replace: true);
@@ -140,8 +147,7 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
                   height: 36,
                   decoration:
                       BoxDecoration(color: t.fill, shape: BoxShape.circle),
-                  child: Icon(Icons.chevron_left,
-                      size: 22, color: t.textSecondary),
+                  child: SfIcon(CupertinoIcons.chevron_left, 16, t.textSecondary, bold: true),
                 ),
               ),
               const Spacer(),
@@ -154,7 +160,7 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
                   },
                   child: Container(
                     padding: const EdgeInsets.fromLTRB(12, 7, 9, 7),
-                    decoration: BoxDecoration(
+                    decoration: SmoothBox(
                       color: t.fill,
                       borderRadius: BorderRadius.circular(100),
                       border: Border.all(color: _gold.withValues(alpha: 0.4)),
@@ -168,7 +174,7 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
                               fontSize: 14,
                               fontWeight: FontWeight.bold)),
                       const SizedBox(width: 6),
-                      const Icon(Icons.add_circle_outline, size: 17, color: _gold),
+                      const SfIcon(CupertinoIcons.plus_circle_fill, 15, _gold),
                     ]),
                   ),
                 ),
@@ -186,7 +192,7 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
     return Container(
       padding: const EdgeInsets.all(5),
       decoration:
-          BoxDecoration(color: t.fill, borderRadius: BorderRadius.circular(16)),
+          SmoothBox(color: t.fill, borderRadius: BorderRadius.circular(16)),
       child: Row(
         children: [
           for (final g in GameType.values) ...[
@@ -218,15 +224,22 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         height: 62,
-        decoration: BoxDecoration(
-          color: selected ? g.accent : null,
+        decoration: SmoothBox(
+          gradient: selected ? _grad(g.accent) : null,
           borderRadius: BorderRadius.circular(12),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                      color: g.accent.withValues(alpha: 0.35),
+                      blurRadius: 8,
+                      offset: const Offset(0, 4))
+                ]
+              : null,
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(g.icon,
-                size: 22, color: selected ? Colors.white : t.textSecondary),
+            Text(g.emoji, style: TextStyle(fontSize: emojiSize(22))),
             const SizedBox(height: 5),
             FittedBox(
               fit: BoxFit.scaleDown,
@@ -254,7 +267,7 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
         _sectionLabel(t, '대전 방식', GameType.mine.accent),
         const SizedBox(height: 10),
         _actionRow(t,
-            icon: Icons.bolt_outlined,
+            icon: CupertinoIcons.bolt_fill,
             title: '랜덤 매칭',
             subtitle: '실시간으로 상대를 찾아 대전',
             color: _raceColor,
@@ -268,7 +281,7 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
             onTap: () => _open(VersusScreen(mode: RaceMode.bot(difficulty, rule)))),
         const SizedBox(height: 10),
         _actionRow(t,
-            icon: Icons.person_add_alt_1_outlined,
+            icon: CupertinoIcons.person_badge_plus,
             title: '방 만들기',
             subtitle: '이 설정으로 코드를 발급해 초대',
             color: _friendAccent,
@@ -284,7 +297,7 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
   Widget _setupCard(AppTheme t) {
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
+      decoration: SmoothBox(
         color: t.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: t.border.withValues(alpha: 0.5)),
@@ -373,8 +386,9 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
         duration: const Duration(milliseconds: 200),
         constraints: const BoxConstraints(minHeight: 44),
         alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected ? fill : t.fill,
+        decoration: SmoothBox(
+          color: selected ? null : t.fill,
+          gradient: selected ? _grad(fill) : null,
           borderRadius: BorderRadius.circular(11),
         ),
         child: FittedBox(
@@ -396,12 +410,12 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _blurb(t, Icons.diamond_outlined, '지뢰밭을 헤치고 같은 보드의 가운데 보물까지 먼저 도달하면 승리해요.'),
+        _blurb(t, '💎', '지뢰밭을 헤치고 같은 보드의 가운데 보물까지 먼저 도달하면 승리해요.'),
         const SizedBox(height: 18),
         _sectionLabel(t, '대전 방식', GameType.treasure.accent),
         const SizedBox(height: 10),
         _actionRow(t,
-            icon: Icons.bolt_outlined,
+            icon: CupertinoIcons.bolt_fill,
             title: '온라인 랜덤 매칭',
             subtitle: '같은 보드에서 먼저 보물 찾기',
             color: _botColor,
@@ -409,7 +423,7 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
                 mode: RaceMode.quick(Difficulty.intermediate, RaceRule.speed)))),
         const SizedBox(height: 10),
         _actionRow(t,
-            icon: Icons.person_add_alt_1_outlined,
+            icon: CupertinoIcons.person_badge_plus,
             title: '친구와 방 만들기',
             subtitle: '코드를 발급해 초대',
             color: _friendAccent,
@@ -423,7 +437,7 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
         _sectionLabel(t, '혼자', t.textTertiary),
         const SizedBox(height: 10),
         _actionRow(t,
-            icon: Icons.person_outline,
+            icon: CupertinoIcons.person_fill,
             title: '혼자 연습',
             subtitle: '가운데 보물까지 길 뚫기',
             color: GameType.treasure.accent,
@@ -439,13 +453,13 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _blurb(t, Icons.handshake_outlined,
-            '80×80 보드 양 끝에서 시작해, 안개를 헤치고 길을 뚫어 서로 만나면 둘 다 성공이에요. 걸린 시간이 협동 랭킹에 올라가요.'),
+        _blurb(t, '🤝',
+            '80×80 보드 양 끝에서 시작해, 안개를 헤치고 길을 뚫어 서로 만나면 둘 다 성공! 걸린 시간이 협동 랭킹에 올라가요.'),
         const SizedBox(height: 18),
         _sectionLabel(t, '함께하기', GameType.coop.accent),
         const SizedBox(height: 10),
         _actionRow(t,
-            icon: Icons.bolt_outlined,
+            icon: CupertinoIcons.bolt_fill,
             title: '온라인 랜덤 매칭',
             subtitle: '길을 뚫어 서로 만나기',
             color: _botColor,
@@ -453,7 +467,7 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
                 mode: RaceMode.quick(Difficulty.intermediate, RaceRule.coop)))),
         const SizedBox(height: 10),
         _actionRow(t,
-            icon: Icons.person_add_alt_1_outlined,
+            icon: CupertinoIcons.person_badge_plus,
             title: '친구와 방 만들기',
             subtitle: '코드를 발급해 초대',
             color: _friendAccent,
@@ -469,17 +483,17 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
 
   // MARK: 공용 컴포넌트
 
-  Widget _blurb(AppTheme t, IconData icon, String text) {
+  Widget _blurb(AppTheme t, String emoji, String text) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration:
-          BoxDecoration(color: t.fill, borderRadius: BorderRadius.circular(14)),
+          SmoothBox(color: t.fill, borderRadius: BorderRadius.circular(14)),
       child: Row(
         children: [
-          Icon(icon, size: 22, color: t.textSecondary),
-          const SizedBox(width: 12),
+          Text(emoji, style: TextStyle(fontSize: emojiSize(22))),
+          const SizedBox(width: 11),
           Expanded(
-            child: Text(text,
+            child: SfText(text,
                 style: TextStyle(
                     color: t.textSecondary,
                     fontSize: 12,
@@ -497,7 +511,7 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
           height: 7,
           decoration: BoxDecoration(color: accent, shape: BoxShape.circle)),
       const SizedBox(width: 7),
-      Text(text,
+      SfText(text,
           style: TextStyle(
               color: t.textSecondary,
               fontSize: 13,
@@ -519,12 +533,21 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
       },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: BoxDecoration(
-          color: filled ? color : t.fill,
+        decoration: SmoothBox(
+          gradient: filled ? _grad(color) : null,
+          color: filled ? null : t.fill,
           borderRadius: BorderRadius.circular(16),
           border: filled
               ? null
               : Border.all(color: color.withValues(alpha: 0.35)),
+          boxShadow: filled
+              ? [
+                  BoxShadow(
+                      color: color.withValues(alpha: 0.28),
+                      blurRadius: 8,
+                      offset: const Offset(0, 4))
+                ]
+              : null,
         ),
         child: Row(
           children: [
@@ -537,7 +560,7 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
                     : color.withValues(alpha: 0.16),
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, size: 20, color: filled ? Colors.white : color),
+              child: SfIcon(icon, 18, filled ? Colors.white : color),
             ),
             const SizedBox(width: 13),
             Expanded(
@@ -560,11 +583,9 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
                 ],
               ),
             ),
-            Icon(Icons.chevron_right,
-                size: 18,
-                color: filled
+            SfIcon(CupertinoIcons.chevron_right, 13, filled
                     ? Colors.white.withValues(alpha: 0.9)
-                    : t.textTertiary),
+                    : t.textTertiary, bold: true),
           ],
         ),
       ),
@@ -581,7 +602,7 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
             height: 50,
             padding: const EdgeInsets.symmetric(horizontal: 14),
             alignment: Alignment.center,
-            decoration: BoxDecoration(
+            decoration: SmoothBox(
                 color: t.fill, borderRadius: BorderRadius.circular(14)),
             child: TextField(
               controller: _codeCtrl,
@@ -595,17 +616,19 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 3,
-                  fontFamily: 'Menlo',
-                  fontFamilyFallback: const ['Courier', 'monospace']),
+                  fontFamily: monoFont,
+                  fontFamilyFallback: monoFallback),
               decoration: InputDecoration(
                 isCollapsed: true,
                 border: InputBorder.none,
+                hintMaxLines: 1,
                 hintText: '코드로 참가 (예: ABC234)',
                 hintStyle: TextStyle(
                     color: t.textTertiary,
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
-                    letterSpacing: 0),
+                    letterSpacing: 3,
+                    overflow: TextOverflow.ellipsis),
               ),
             ),
           ),
@@ -622,8 +645,9 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
             width: 74,
             height: 50,
             alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: enabled ? _friendAccent : t.fillElevated,
+            decoration: SmoothBox(
+              color: enabled ? null : t.fillElevated,
+              gradient: enabled ? _grad(_friendAccent) : null,
               borderRadius: BorderRadius.circular(14),
             ),
             child: const Text('참가',

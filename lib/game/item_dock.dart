@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../core/haptics.dart';
@@ -50,7 +51,6 @@ class _ItemDockState extends State<ItemDock> {
   double _drag = 0;
 
   static const _handleH = 84.0;
-  static const _regionH = 240.0; // 서랍이 펼쳐질 수 있는 최대 높이
   static const _itemAccent = AppTheme.itemPurple;
   static const _megaphoneAccent = AppTheme.gold;
   static const _radarAccent = AppTheme.radarSky;
@@ -86,16 +86,10 @@ class _ItemDockState extends State<ItemDock> {
     final t = AppTheme.of(context);
     final limit = MediaQuery.of(context).size.height / 2 - 110;
     final y = (_drawerOffsetY + _drag).clamp(-limit, limit);
-    // 손잡이 중심을 고정하고 서랍은 그 중심에 맞춰 펼친다(서랍 높이에 따라 손잡이가 밀리지 않게).
-    // 영역 밖 빈 곳은 Align이 히트를 통과시키므로 보드 터치를 막지 않는다.
     return Positioned(
       right: 0,
-      bottom: widget.drawerBottomPadding - y + _handleH / 2 - _regionH / 2,
-      height: _regionH,
-      child: Align(
-        alignment: Alignment.centerRight,
-        child: _edgeDrawer(t, limit),
-      ),
+      bottom: widget.drawerBottomPadding - y,
+      child: _edgeDrawer(t, limit),
     );
   }
 
@@ -117,7 +111,7 @@ class _ItemDockState extends State<ItemDock> {
         duration: const Duration(milliseconds: 150),
         padding: EdgeInsets.symmetric(
             horizontal: dense ? 12 : 16, vertical: dense ? 8 : 11),
-        decoration: BoxDecoration(
+        decoration: SmoothBox(
           color: active ? accent : t.fill,
           borderRadius: BorderRadius.circular(100),
           border: Border.all(
@@ -126,11 +120,14 @@ class _ItemDockState extends State<ItemDock> {
                 : accent.withValues(alpha: disabled ? 0 : 0.55),
             width: active ? 2 : 1.5,
           ),
+          boxShadow: active
+              ? [BoxShadow(color: accent.withValues(alpha: 0.6), blurRadius: 8)]
+              : null,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: dense ? 16 : 18, color: fg),
+            SfIcon(icon, dense ? 16 : 18, fg, bold: true),
             SizedBox(width: dense ? 6 : 8),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -142,7 +139,7 @@ class _ItemDockState extends State<ItemDock> {
                         fontSize: dense ? 11 : 13,
                         fontWeight: FontWeight.bold)),
                 const SizedBox(height: 1),
-                Text(subtitle,
+                SfText(subtitle,
                     style: TextStyle(
                         color: fg.withValues(alpha: 0.85),
                         fontSize: dense ? 9 : 11,
@@ -160,7 +157,7 @@ class _ItemDockState extends State<ItemDock> {
     return _chip(
       t,
       dense: dense,
-      icon: Icons.flag_outlined,
+      icon: CupertinoIcons.flag_fill,
       title: '자동깃발',
       subtitle: probing
           ? '숫자칸 선택'
@@ -177,7 +174,7 @@ class _ItemDockState extends State<ItemDock> {
     return _chip(
       t,
       dense: dense,
-      icon: Icons.campaign_outlined,
+      icon: Icons.campaign,
       title: '확성기',
       subtitle: count > 0 ? '남은 $count개' : '상점에서 충전',
       accent: _megaphoneAccent,
@@ -197,7 +194,7 @@ class _ItemDockState extends State<ItemDock> {
     return _chip(
       t,
       dense: dense,
-      icon: Icons.wifi_tethering,
+      icon: CupertinoIcons.dot_radiowaves_left_right,
       title: '레이더',
       subtitle: count > 0 ? '남은 $count개' : '상점에서 충전',
       accent: _radarAccent,
@@ -215,8 +212,8 @@ class _ItemDockState extends State<ItemDock> {
   Widget _edgeDrawer(AppTheme t, double limit) {
     final probing = widget.probing;
     final handleIcon = probing
-        ? Icons.close
-        : (_drawerOpen ? Icons.chevron_right : Icons.chevron_left);
+        ? CupertinoIcons.xmark
+        : (_drawerOpen ? CupertinoIcons.chevron_right : CupertinoIcons.chevron_left);
     final handleColor = probing
         ? _itemAccent
         : (widget.solo || _anyItemReady
@@ -248,7 +245,7 @@ class _ItemDockState extends State<ItemDock> {
                     key: const ValueKey('drawer'),
                     margin: const EdgeInsets.only(right: 2),
                     padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
+                    decoration: SmoothBox(
                       color: t.surface,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(color: t.border),
@@ -293,7 +290,7 @@ class _ItemDockState extends State<ItemDock> {
               duration: const Duration(milliseconds: 150),
               width: 18,
               height: _handleH,
-              decoration: BoxDecoration(
+              decoration: SmoothBox(
                 color: handleColor,
                 borderRadius: const BorderRadius.only(
                     topLeft: Radius.circular(12),
@@ -308,14 +305,14 @@ class _ItemDockState extends State<ItemDock> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(handleIcon, size: 14, color: Colors.white),
+                  SfIcon(handleIcon, widget.solo ? 12 : 13, Colors.white, bold: true),
                   if (widget.solo && !probing && widget.tickets > 0) ...[
                     const SizedBox(height: 3),
                     Text('${widget.tickets}',
                         style: const TextStyle(
                             color: Colors.white,
                             fontSize: 10,
-                            fontWeight: FontWeight.w700)),
+                            fontWeight: FontWeight.w800, fontFamily: roundedFont)),
                   ],
                 ],
               ),

@@ -1,6 +1,6 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
-import '../game/cell_view.dart' show MineGlyph;
 import '../core/local_store.dart';
 import '../core/theme.dart';
 import '../core/types.dart';
@@ -125,13 +125,13 @@ class _CoopScreenState extends State<CoopScreen> {
         child: Container(
           margin: const EdgeInsets.only(top: 10),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          decoration: BoxDecoration(
+          decoration: SmoothBox(
               color: Colors.red.withValues(alpha: 0.85),
               borderRadius: BorderRadius.circular(14)),
           child: const Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.warning_amber_rounded, size: 18, color: Colors.white),
+            SfText('💥', style: TextStyle(fontSize: 18)),
             SizedBox(width: 8),
-            Text('지뢰 · 잠깐 멈춤 (파트너 깃발 1개 떨어짐)',
+            SfText('지뢰! 잠깐 멈춤… (파트너 깃발 1개 떨어짐)',
                 style: TextStyle(
                     color: Colors.white,
                     fontSize: 13,
@@ -178,7 +178,7 @@ class _CoopScreenState extends State<CoopScreen> {
         children: [
           Row(
             children: [
-              CircleIconButton(icon: Icons.close, onTap: _close),
+              CircleIconButton(icon: CupertinoIcons.xmark, onTap: _close),
               const Spacer(),
               ValueListenableBuilder<int>(
                 valueListenable: g.tick,
@@ -187,8 +187,8 @@ class _CoopScreenState extends State<CoopScreen> {
                         color: t.text,
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
-                        fontFamily: 'Menlo',
-                        fontFamilyFallback: const ['Courier', 'monospace'])),
+                        fontFamily: monoFont,
+                        fontFamilyFallback: monoFallback)),
               ),
               const Spacer(),
               CircleFlagToggle(
@@ -199,7 +199,7 @@ class _CoopScreenState extends State<CoopScreen> {
           const SizedBox(height: 8),
           Row(
             children: [
-              Icon(Icons.handshake_outlined, size: 14, color: t.textSecondary),
+              Text('🤝', style: TextStyle(fontSize: emojiSize(13))),
               const SizedBox(width: 6),
               Flexible(
                 child: Text('${vm.opponentName}와 길을 뚫어 만나기',
@@ -216,15 +216,11 @@ class _CoopScreenState extends State<CoopScreen> {
               ],
               const Spacer(),
               if (g.minesHit > 0)
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  const MineGlyph(size: 13, color: kRaceOpp),
-                  const SizedBox(width: 4),
-                  Text('${g.minesHit}',
-                      style: const TextStyle(
-                          color: kRaceOpp,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold)),
-                ]),
+                SfText('💣 ${g.minesHit}',
+                    style: const TextStyle(
+                        color: kRaceOpp,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold)),
             ],
           ),
           const SizedBox(height: 10),
@@ -252,12 +248,11 @@ class _CoopScreenState extends State<CoopScreen> {
     final win = r == RaceResult.win;
     final best = LocalStore.shared.touchBest;
     return ResultOverlay(
-      glyph: Icon(win ? Icons.handshake_outlined : Icons.cloud_outlined,
-          size: 52, color: win ? AppTheme.gold : Colors.grey),
-      title: win ? '서로에게 닿았어요' : '아쉽게 끝났어요',
+      emoji: win ? '🤝' : '🌫️',
+      title: win ? '서로에게 닿았어요!' : '아쉽게 끝났어요',
       subtitle: vm.opponentLeft
           ? '상대가 나가서 함께 도달하지 못했어요'
-          : (win ? '둘이 길을 이어 만났어요' : '다시 도전해 보세요'),
+          : (win ? '둘이 길을 이어 만났어요 🎉' : '다시 도전해 보세요'),
       children: [
         if (win) ...[
           Text('걸린 시간 ${timeLabel(vm.game.elapsed)}',
@@ -273,7 +268,7 @@ class _CoopScreenState extends State<CoopScreen> {
             onTap: () => setState(() => reviewing = true),
             child: Container(
               height: 46,
-              decoration: BoxDecoration(
+              decoration: SmoothBox(
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                     color: _accent.withValues(alpha: 0.6), width: 1.5),
@@ -281,7 +276,7 @@ class _CoopScreenState extends State<CoopScreen> {
               child: const Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.map_outlined, size: 17, color: _accent),
+                  SfIcon(CupertinoIcons.map_fill, 16, _accent),
                   SizedBox(width: 6),
                   Text('보드 보기',
                       style: TextStyle(
@@ -315,7 +310,7 @@ class _CoopScreenState extends State<CoopScreen> {
             child: Container(
               padding:
                   const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
-              decoration: BoxDecoration(
+              decoration: SmoothBox(
                 color: _accent,
                 borderRadius: BorderRadius.circular(100),
                 boxShadow: [
@@ -326,7 +321,7 @@ class _CoopScreenState extends State<CoopScreen> {
                 ],
               ),
               child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.workspace_premium_outlined, size: 17, color: Colors.white),
+                SfIcon(CupertinoIcons.rosette, 15, Colors.white),
                 SizedBox(width: 6),
                 Text('결과 보기',
                     style: TextStyle(

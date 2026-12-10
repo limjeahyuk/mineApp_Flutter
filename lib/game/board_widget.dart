@@ -15,6 +15,8 @@ class BoardWidget extends StatefulWidget {
     required this.flagMode,
     this.probing = false,
     this.onProbe,
+    this.zoomed = false,
+    this.onZoomChanged,
   });
 
   final GameModel game;
@@ -22,15 +24,57 @@ class BoardWidget extends StatefulWidget {
   final bool probing;
   final void Function(int r, int c)? onProbe;
 
+  /// 확대 버튼 상태. 핀치로 배율이 바뀌면 [onZoomChanged]로 알려 버튼과 맞춘다.
+  final bool zoomed;
+  final ValueChanged<bool>? onZoomChanged;
+
   @override
   State<BoardWidget> createState() => _BoardWidgetState();
 }
 
-class _BoardWidgetState extends State<BoardWidget> {
+class _BoardWidgetState extends State<BoardWidget>
+    with SingleTickerProviderStateMixin {
   static const _maxCell = 64.0;
   static const _spacing = 1.5;
   static const _padding = 5.0;
   static const _maxZoom = 4.0;
+  static const _buttonZoom = 2.5; // 버튼으로 확대했을 때 배율
+
+  final _view = TransformationController();
+  late final AnimationController _anim = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 250))
+    ..addListener(() => _view.value = _tween.evaluate(
+        CurvedAnimation(parent: _anim, curve: Curves.easeInOut)));
+  Matrix4Tween _tween = Matrix4Tween();
+  Size _viewport = Size.zero;
+
+  bool get _isZoomed => _view.value.getMaxScaleOnAxis() > 1.02;
+
+  @override
+  void didUpdateWidget(BoardWidget old) {
+    super.didUpdateWidget(old);
+    // 버튼으로 바뀐 경우만 배율을 적용한다(핀치로 바뀐 값은 이미 화면과 같다).
+    if (old.zoomed == widget.zoomed || widget.zoomed == _isZoomed) return;
+    final s = widget.zoomed ? _buttonZoom : 1.0;
+    _tween = Matrix4Tween(
+      begin: _view.value.clone(),
+      end: Matrix4.diagonal3Values(s, s, 1)
+        ..setTranslationRaw(_viewport.width * (1 - s) / 2,
+            _viewport.height * (1 - s) / 2, 0),
+    );
+    _anim.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _anim.dispose();
+    _view.dispose();
+    super.dispose();
+  }
+
+  void _syncZoom() {
+    if (_isZoomed != widget.zoomed) widget.onZoomChanged?.call(_isZoomed);
+  }
 
   double _fitSide(Size size) {
     final cols = widget.game.cols, rows = widget.game.rows;
@@ -48,10 +92,14 @@ class _BoardWidgetState extends State<BoardWidget> {
     final gameEnded =
         game.state == GameState.won || game.state == GameState.lost;
     return LayoutBuilder(builder: (context, constraints) {
-      final viewport = constraints.biggest;
+      final viewport = _viewport = constraints.biggest;
       final cell = _fitSide(viewport);
       return ClipRect(
         child: InteractiveViewer(
+          transformationController: _view,
+          onInteractionStart: (_) => _anim.stop(),
+          onInteractionUpdate: (_) => _syncZoom(),
+          onInteractionEnd: (_) => _syncZoom(),
           minScale: 1,
           maxScale: _maxZoom,
           child: SizedBox(
@@ -60,7 +108,7 @@ class _BoardWidgetState extends State<BoardWidget> {
             child: Center(
               child: Container(
                 padding: const EdgeInsets.all(_padding),
-                decoration: BoxDecoration(
+                decoration: SmoothBox(
                   color: t.boardFrame,
                   borderRadius: BorderRadius.circular(8),
                 ),

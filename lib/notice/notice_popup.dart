@@ -30,7 +30,7 @@ class _NoticePopup extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 360),
         child: Container(
-          decoration: BoxDecoration(
+          decoration: SmoothBox(
             color: t.surface,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: t.border.withValues(alpha: 0.4)),
@@ -49,7 +49,7 @@ class _NoticePopup extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
                 child: Row(
                   children: [
-                    const Icon(Icons.campaign_outlined, size: 18, color: _accent),
+                    const SfIcon(Icons.campaign, 16, _accent),
                     const SizedBox(width: 8),
                     Text('공지',
                         style: TextStyle(
@@ -74,14 +74,14 @@ class _NoticePopup extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(notice.title,
+                        SfText(notice.title,
                             style: TextStyle(
                                 color: t.text,
                                 fontSize: 19,
-                                fontWeight: FontWeight.w700)),
+                                fontWeight: FontWeight.w800)),
                         if (notice.body.isNotEmpty) ...[
                           const SizedBox(height: 10),
-                          Text(notice.body,
+                          SfText(notice.body,
                               style: TextStyle(
                                   color: t.textSecondary, fontSize: 15)),
                         ],

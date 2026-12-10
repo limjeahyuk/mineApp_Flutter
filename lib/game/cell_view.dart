@@ -1,7 +1,5 @@
-import 'dart:math';
-
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 
 import '../core/game_model.dart';
 import '../core/haptics.dart';
@@ -122,22 +120,23 @@ class CellView extends StatelessWidget {
     if (cell.isFlagged && !cell.isRevealed) {
       // 게임이 끝났는데 지뢰가 아닌 곳에 깃발이면 오답 표시
       if (gameEnded && !cell.isMine) {
-        return CustomPaint(
-            size: Size.square(unit * 0.6),
-            painter: WrongMarkPainter(AppTheme.dangerRed));
+        return Text('❌', style: TextStyle(fontSize: emojiSize(unit * 0.5), height: 1));
       }
-      final color = cell.flagOwner != null
-          ? _flagColor(cell.flagOwner!)
-          : cell.isGolden
-              ? _goldFlag
-              : flagRed;
-      return FlagGlyph(size: unit * 0.62, color: color);
+      if (cell.flagOwner != null) {
+        return SfIcon(CupertinoIcons.flag_fill, unit * 0.5, _flagColor(cell.flagOwner!));
+      }
+      if (cell.isGolden) {
+        return SfIcon(CupertinoIcons.flag_fill, unit * 0.5, _goldFlag, shadows: [
+          Shadow(
+              color: _goldFlag.withValues(alpha: 0.7), blurRadius: unit * 0.12)
+        ]);
+      }
+      return Text('🚩', style: TextStyle(fontSize: emojiSize(unit * 0.5), height: 1));
     }
     if (cell.isRevealed) {
       if (cell.isMine) {
-        return MineGlyph(
-            size: unit * 0.62,
-            color: cell.isGolden ? AppTheme.gold : mineInk(dark));
+        return Text(cell.isGolden ? '💰' : '💣',
+            style: TextStyle(fontSize: emojiSize(unit * 0.52), height: 1));
       }
       if (cell.adjacent > 0) {
         return Text(
@@ -145,7 +144,7 @@ class CellView extends StatelessWidget {
           style: TextStyle(
             fontSize: unit * 0.58,
             height: 1,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w800, fontFamily: roundedFont,
             color: minesweeperNumberColor(cell.adjacent, dark),
           ),
         );
@@ -157,106 +156,4 @@ class CellView extends StatelessWidget {
   /// 깃발 소유자 색 (나=파랑, 상대=주황)
   Color _flagColor(FlagOwner owner) =>
       owner == FlagOwner.me ? AppTheme.meColor : AppTheme.oppColor;
-}
-
-/// 보드 깃발 빨강.
-const flagRed = Color.fromRGBO(226, 59, 48, 1);
-
-/// 지뢰 몸통 색 — 다크에선 밝게, 라이트에선 거의 검정.
-Color mineInk(bool dark) =>
-    dark ? const Color(0xFFE4E4E6) : const Color(0xFF1E1E20);
-
-/// 깃발 — 막대 + 삼각 깃발 한 덩어리. 폭 .62 × 높이 .74 (size 기준).
-class FlagGlyph extends StatelessWidget {
-  const FlagGlyph({super.key, required this.size, required this.color});
-  final double size;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => CustomPaint(
-      size: Size(size * .62, size * .74), painter: _FlagPainter(color));
-}
-
-class _FlagPainter extends CustomPainter {
-  _FlagPainter(this.color);
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size s) => drawFlag(canvas, Offset.zero & s, color);
-
-  @override
-  bool shouldRepaint(_FlagPainter o) => o.color != color;
-}
-
-/// 지뢰 — 십자 가시 + 둥근 몸통 + 좌상단 하이라이트.
-class MineGlyph extends StatelessWidget {
-  const MineGlyph({super.key, required this.size, required this.color});
-  final double size;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) =>
-      CustomPaint(size: Size.square(size * .82), painter: _MinePainter(color));
-}
-
-class _MinePainter extends CustomPainter {
-  _MinePainter(this.color);
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size s) => drawMine(canvas, Offset.zero & s, color);
-
-  @override
-  bool shouldRepaint(_MinePainter o) => o.color != color;
-}
-
-/// 캔버스용 깃발 — r 안에 채운다. 폭:높이 = .62:.74.
-void drawFlag(Canvas canvas, Rect r, Color color) {
-  final p = Path()
-    ..moveTo(r.left + r.width * .08, r.top)
-    ..lineTo(r.right, r.top + r.height * .30)
-    ..lineTo(r.left + r.width * .22, r.top + r.height * .60)
-    ..lineTo(r.left + r.width * .22, r.bottom)
-    ..lineTo(r.left + r.width * .08, r.bottom)
-    ..close();
-  canvas.drawPath(p, Paint()..color = color);
-}
-
-/// 캔버스용 지뢰 — 정사각 box 안에. 둥근 몸통 + 가시 8개(상하좌우 길게, 대각 짧게).
-void drawMine(Canvas canvas, Rect box, Color color) {
-  final w = box.width, c = box.center;
-  final r = w * .30;
-  final spike = Paint()
-    ..color = color
-    ..strokeWidth = w * .09
-    ..strokeCap = StrokeCap.round;
-  for (var k = 0; k < 8; k++) {
-    final a = k * pi / 4;
-    final len = k.isEven ? w * .46 : w * .40;
-    canvas.drawLine(c, c + Offset(cos(a), sin(a)) * len, spike);
-  }
-  canvas.drawCircle(c, r, Paint()..color = color);
-  final hi = color.computeLuminance() > .5 ? Colors.black : Colors.white;
-  canvas.drawCircle(c + Offset(-r * .38, -r * .38), r * .24,
-      Paint()..color = hi.withValues(alpha: .45));
-}
-
-/// 틀린 깃발 — 가는 X.
-class WrongMarkPainter extends CustomPainter {
-  WrongMarkPainter(this.color);
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size s) {
-    final p = Paint()
-      ..color = color
-      ..strokeWidth = s.width * .12
-      ..strokeCap = StrokeCap.round;
-    final a = s.width * .22, b = s.width * .78;
-    canvas.drawLine(Offset(a, a), Offset(b, b), p);
-    canvas.drawLine(Offset(b, a), Offset(a, b), p);
-  }
-
-  @override
-  bool shouldRepaint(WrongMarkPainter o) => o.color != color;
 }

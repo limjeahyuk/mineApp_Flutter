@@ -36,7 +36,7 @@ class InviteLink {
   }
 }
 
-/// 원형 아이콘 버튼(닫기 등) — 38×38, fill 바탕.
+/// 원형 아이콘 버튼(✕ 등) — 38×38, fill 바탕.
 class CircleIconButton extends StatelessWidget {
   const CircleIconButton(
       {super.key, required this.icon, required this.onTap, this.size = 38});
@@ -53,7 +53,7 @@ class CircleIconButton extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(color: t.fill, shape: BoxShape.circle),
-        child: Icon(icon, size: 18, color: t.textSecondary),
+        child: SfIcon(icon, 16, t.textSecondary, bold: true),
       ),
     );
   }
@@ -79,8 +79,7 @@ class CircleFlagToggle extends StatelessWidget {
         height: 38,
         decoration: BoxDecoration(
             color: on ? AppTheme.dangerRed : t.fill, shape: BoxShape.circle),
-        child: Icon(Icons.flag_outlined,
-            size: 20, color: on ? Colors.white : t.textSecondary),
+        child: SfIcon(CupertinoIcons.flag_fill, 18, on ? Colors.white : t.textSecondary),
       ),
     );
   }
@@ -187,7 +186,7 @@ class MatchSearchingView extends StatelessWidget {
             scale: 1.6,
             child: CupertinoActivityIndicator(color: t.textSecondary)),
         const SizedBox(height: 20),
-        Text(title,
+        SfText(title,
             style: TextStyle(
                 color: t.text, fontSize: 18, fontWeight: FontWeight.w600)),
         const SizedBox(height: 20),
@@ -196,7 +195,7 @@ class MatchSearchingView extends StatelessWidget {
         PlainButton(
           onTap: onCancel,
           child: Padding(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.fromLTRB(8, 16, 8, 0),
             child: Text('취소',
                 style: TextStyle(
                     color: t.textSecondary,
@@ -220,7 +219,7 @@ class MatchDetailText extends StatelessWidget {
     final t = AppTheme.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24),
-      child: Text(text,
+      child: SfText(text,
           textAlign: TextAlign.center,
           style: TextStyle(color: t.textSecondary, fontSize: 13)),
     );
@@ -252,10 +251,10 @@ class RoomCodeBlock extends StatelessWidget {
         PlainButton(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            padding: const EdgeInsets.symmetric(vertical: 2),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(icon, size: 16, color: t.text),
-              const SizedBox(width: 5),
+              SfIcon(icon, 14, t.text, bold: true),
+              const SizedBox(width: 8),
               Text(label,
                   style: TextStyle(
                       color: t.text,
@@ -274,26 +273,26 @@ class RoomCodeBlock extends StatelessWidget {
         const SizedBox(height: 10),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-          decoration: BoxDecoration(
+          decoration: SmoothBox(
               color: t.fill, borderRadius: BorderRadius.circular(14)),
           child: Text(code,
               style: TextStyle(
                   color: t.text,
                   fontSize: 34,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w800,
                   letterSpacing: 6,
-                  fontFamily: 'Menlo',
-                  fontFamilyFallback: const ['Courier', 'monospace'])),
+                  fontFamily: monoFont,
+                  fontFamilyFallback: monoFallback)),
         ),
         const SizedBox(height: 12),
         Row(mainAxisSize: MainAxisSize.min, children: [
-          action(Icons.copy_outlined, '복사', () {
+          action(CupertinoIcons.doc_on_doc, '복사', () {
             Clipboard.setData(ClipboardData(text: code));
             Haptics.tap();
           }),
           const SizedBox(width: 10),
           Builder(
-            builder: (ctx) => action(Icons.ios_share, '공유', () {
+            builder: (ctx) => action(CupertinoIcons.square_arrow_up, '공유', () {
               final box = ctx.findRenderObject() as RenderBox?;
               SharePlus.instance.share(ShareParams(
                 text: shareText(code),
@@ -305,7 +304,7 @@ class RoomCodeBlock extends StatelessWidget {
           ),
         ]),
         const SizedBox(height: 12),
-        Text(footer,
+        SfText(footer,
             style: TextStyle(color: t.textSecondary, fontSize: 12)),
       ],
     );
@@ -324,11 +323,11 @@ class MatchFailedView extends StatelessWidget {
     return Column(
       children: [
         const Spacer(),
-        const Icon(Icons.warning_amber_rounded, size: 44, color: kRaceOpp),
+        const SfIcon(CupertinoIcons.exclamationmark_triangle_fill, 40, kRaceOpp),
         const SizedBox(height: 16),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Text(error.message,
+          child: SfText(error.message,
               textAlign: TextAlign.center,
               style: TextStyle(
                   color: t.text, fontSize: 17, fontWeight: FontWeight.w600)),
@@ -341,7 +340,7 @@ class MatchFailedView extends StatelessWidget {
             child: Container(
               height: 50,
               alignment: Alignment.center,
-              decoration: BoxDecoration(
+              decoration: SmoothBox(
                   color: kRaceMe, borderRadius: BorderRadius.circular(12)),
               child: const Text('돌아가기',
                   style: TextStyle(
@@ -385,7 +384,7 @@ class MatchStartingView extends StatelessWidget {
     return Column(
       children: [
         const Spacer(),
-        Text(headline,
+        SfText(headline,
             style: TextStyle(
                 color: t.text, fontSize: 22, fontWeight: FontWeight.bold)),
         const SizedBox(height: 22),
@@ -393,7 +392,7 @@ class MatchStartingView extends StatelessWidget {
           width: 64,
           height: 64,
           decoration: BoxDecoration(color: t.fill, shape: BoxShape.circle),
-          child: Icon(icon, size: 30, color: iconColor),
+          child: SfIcon(icon, 30, iconColor),
         ),
         const SizedBox(height: 8),
         Text(opponentName,
@@ -413,28 +412,28 @@ class MatchStartingView extends StatelessWidget {
               style: TextStyle(
                   color: numberColor,
                   fontSize: 64,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w800, fontFamily: roundedFont,
                   fontFeatures: const [FontFeature.tabularFigures()])),
         ),
         const SizedBox(height: 22),
-        Text(footer, style: TextStyle(color: t.textSecondary, fontSize: 14)),
+        SfText(footer, style: TextStyle(color: t.textSecondary, fontSize: 14)),
         const Spacer(),
       ],
     );
   }
 }
 
-/// 결과 오버레이 카드(아이콘·제목·부제·버튼들).
+/// 결과 오버레이 카드(이모지·제목·부제·버튼들).
 class ResultOverlay extends StatelessWidget {
   const ResultOverlay({
     super.key,
-    required this.glyph,
+    required this.emoji,
     required this.title,
     required this.subtitle,
     required this.children,
   });
 
-  final Widget glyph;
+  final String emoji;
   final String title;
   final String subtitle;
   final List<Widget> children;
@@ -445,12 +444,12 @@ class ResultOverlay extends StatelessWidget {
     return Container(
       color: Colors.black.withValues(alpha: 0.6),
       alignment: Alignment.center,
-      padding: const EdgeInsets.all(36),
+      padding: MediaQuery.viewPaddingOf(context) + const EdgeInsets.all(36),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 300),
         child: Container(
           padding: const EdgeInsets.all(26),
-          decoration: BoxDecoration(
+          decoration: SmoothBox(
             color: t.fill,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: t.fillElevated),
@@ -458,15 +457,15 @@ class ResultOverlay extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              glyph,
+              Text(emoji, style: TextStyle(fontSize: emojiSize(54))),
               const SizedBox(height: 12),
-              Text(title,
+              SfText(title,
                   style: TextStyle(
                       color: t.text,
                       fontSize: 24,
                       fontWeight: FontWeight.bold)),
               const SizedBox(height: 12),
-              Text(subtitle,
+              SfText(subtitle,
                   textAlign: TextAlign.center,
                   style: TextStyle(color: t.textSecondary, fontSize: 14)),
               const SizedBox(height: 18),
@@ -498,7 +497,7 @@ class FilledWideButton extends StatelessWidget {
         child: Container(
           height: height,
           alignment: Alignment.center,
-          decoration: BoxDecoration(
+          decoration: SmoothBox(
               color: color, borderRadius: BorderRadius.circular(12)),
           child: Text(label,
               style: const TextStyle(
@@ -560,15 +559,14 @@ class AfkWarningBanner extends StatelessWidget {
           },
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
+            decoration: SmoothBox(
               color: const Color.fromRGBO(140, 64, 26, 1),
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: Colors.yellow.withValues(alpha: 0.6)),
             ),
             child: Row(
               children: [
-                const Icon(Icons.warning_amber_rounded,
-                    size: 20, color: Colors.yellow),
+                const SfIcon(CupertinoIcons.exclamationmark_triangle_fill, 18, Colors.yellow),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(

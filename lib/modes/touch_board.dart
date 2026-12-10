@@ -1,7 +1,7 @@
 import 'dart:math';
 
-import '../game/cell_view.dart' show drawFlag, drawMine, flagRed, mineInk;
 import 'package:flutter/gestures.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
@@ -282,17 +282,14 @@ class _TouchBoardState extends State<TouchBoard>
             Container(
               margin: const EdgeInsets.only(bottom: 6),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
+              decoration: SmoothBox(
                   color: _gold.withValues(alpha: 0.92),
                   borderRadius: BorderRadius.circular(100)),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: p.mine
                     ? const [
-                        Icon(Icons.campaign_outlined,
-                            size: 16, color: Colors.white),
-                        SizedBox(width: 8),
-                        Text('사이렌을 울려 파트너에게 알렸어요',
+                        SfText('📣 사이렌을 울렸어요! 파트너에게 알렸어요',
                             style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 13,
@@ -302,11 +299,10 @@ class _TouchBoardState extends State<TouchBoard>
                         Transform.rotate(
                           angle: atan2((p.c - game.myStart.$2).toDouble(),
                               -(p.r - game.myStart.$1).toDouble()),
-                          child: const Icon(Icons.navigation_outlined,
-                              size: 16, color: Colors.white),
+                          child: const SfIcon(CupertinoIcons.location_north_fill, 15, Colors.white),
                         ),
                         const SizedBox(width: 8),
-                        const Text('파트너가 이쪽에서 울렸어요',
+                        const SfText('📣 파트너가 이쪽에서 울렸어요',
                             style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 13,
@@ -348,8 +344,8 @@ class _TouchPainter extends CustomPainter {
     });
   }
 
-  Rect _flagRect(Offset c) => Rect.fromCenter(
-      center: c, width: cell * 0.6 * .62, height: cell * 0.6 * .74);
+  TextPainter _emoji(String e, double size) =>
+      _tp('e$e$size', TextSpan(text: e, style: TextStyle(fontSize: size, height: 1)));
 
   TextPainter _icon(IconData icon, double size, Color color,
           [List<Shadow>? shadows]) =>
@@ -373,7 +369,7 @@ class _TouchPainter extends CustomPainter {
           style: TextStyle(
               fontSize: cell * 0.5,
               height: 1,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w800, fontFamily: roundedFont,
               color: color)));
 
   void _center(Canvas canvas, TextPainter tp, Offset c) =>
@@ -420,9 +416,9 @@ class _TouchPainter extends CustomPainter {
         final center = rect.center;
         if (d.isRevealed) {
           if (d.exploded) {
-            drawMine(canvas, Rect.fromCenter(center: center, width: cell * 0.5, height: cell * 0.5), mineInk(t.dark));
+            _center(canvas, _emoji('💣', cell * 0.5), center);
           } else if (d.isMegaphone) {
-            _center(canvas, _icon(Icons.campaign_outlined, cell * 0.6, _gold), center);
+            _center(canvas, _emoji('📣', cell * 0.55), center);
           } else if (d.adjacent > 0) {
             final color = d.adjacent == 7
                 ? t.text
@@ -433,12 +429,17 @@ class _TouchPainter extends CustomPainter {
           }
         } else if (d.isFlagged) {
           if (d.isGolden) {
-            drawFlag(canvas, _flagRect(center), _gold);
+            _center(
+                canvas,
+                _icon(CupertinoIcons.flag_fill, cell * 0.6, _gold, [
+                  Shadow(color: _gold.withValues(alpha: 0.7), blurRadius: 3.6)
+                ]),
+                center);
           } else {
-            drawFlag(canvas, _flagRect(center), flagRed);
+            _center(canvas, _emoji('🚩', cell * 0.5), center);
           }
         } else if (d.oppFlagged) {
-          drawFlag(canvas, _flagRect(center), _opp);
+          _center(canvas, _icon(CupertinoIcons.flag_fill, cell * 0.56, _opp), center);
         }
       }
     }
@@ -449,7 +450,7 @@ class _TouchPainter extends CustomPainter {
       old.version != version || old.reveal != reveal || old.theme.dark != theme.dark;
 }
 
-/// 복기 화면에서 "두 사람이 처음 만난 칸"을 가리키는 펄스 링 + 악수 아이콘.
+/// 복기 화면에서 "두 사람이 처음 만난 칸"을 가리키는 펄스 링 + 🤝.
 class _MeetMarker extends StatefulWidget {
   const _MeetMarker({required this.cell});
   final double cell;
@@ -495,7 +496,7 @@ class _MeetMarkerState extends State<_MeetMarker>
                 ),
               ),
             ),
-            Icon(Icons.handshake_outlined, size: widget.cell * 0.7, color: _accent),
+            Text('🤝', style: TextStyle(fontSize: emojiSize(widget.cell * 0.85))),
           ]);
         },
       ),
@@ -569,6 +570,13 @@ class _TouchBlastState extends State<TouchBlast>
                     ]),
                   ),
                 ),
+              ),
+            ),
+            Opacity(
+              opacity: 1 - g,
+              child: Transform.scale(
+                scale: 0.4 + 1.1 * g,
+                child: Text('💥', style: TextStyle(fontSize: emojiSize(cell * 1.1))),
               ),
             ),
           ]);

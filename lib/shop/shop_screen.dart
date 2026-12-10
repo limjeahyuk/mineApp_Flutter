@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
-import '../game/cell_view.dart' show MineGlyph;
 import '../core/haptics.dart';
 import '../core/local_store.dart';
 import '../core/theme.dart';
@@ -11,8 +11,8 @@ import '../core/ui.dart';
 import 'rewarded_ads.dart';
 import 'shop_logic.dart';
 
-/// 코인 상점 — Swift ShopView 이식. 잔액 + [뽑기 | 충전] 두 탭.
-/// 뽑기: 결과 카드(단일 / ×3 슬롯 3릴) + 뽑기 버튼 + 획득 확률 + 보유 아이템.
+/// 코인 상점 — Swift ShopView 이식. 잔액 + [🎰 뽑기 | 🪙 충전] 두 탭.
+/// 뽑기: 결과 카드(단일 🎰 / ×3 슬롯 3릴) + 뽑기 버튼 + 획득 확률 + 보유 아이템.
 /// 충전: 광고 보고 무료 코인(하루 한도). 광고는 시뮬레이션(실제 AdMob 미연동).
 class ShopScreen extends StatefulWidget {
   const ShopScreen({super.key, this.initialTab = 0});
@@ -77,7 +77,7 @@ class _ShopScreenState extends State<ShopScreen>
                   const SizedBox(height: 18),
                   SegmentedPicker<int>(
                     value: _tab,
-                    items: const {0: '뽑기', 1: '충전'},
+                    items: const {0: '🎰 뽑기', 1: '🪙 충전'},
                     onChanged: (v) => setState(() => _tab = v),
                   ),
                   const SizedBox(height: 18),
@@ -116,10 +116,16 @@ class _ShopScreenState extends State<ShopScreen>
   Widget _balanceCard(AppTheme t) {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 22),
-      decoration: BoxDecoration(
+      decoration: SmoothBox(
         color: t.fill,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _gold.withValues(alpha: 0.35), width: 1),
+        border: Border.all(color: _gold.withValues(alpha: 0.35), width: 1.5),
+        boxShadow: [
+          BoxShadow(
+              color: _gold.withValues(alpha: 0.18),
+              blurRadius: 18,
+              offset: const Offset(0, 6))
+        ],
       ),
       child: Column(
         children: [
@@ -138,7 +144,7 @@ class _ShopScreenState extends State<ShopScreen>
                   style: TextStyle(
                       color: t.text,
                       fontSize: 40,
-                      fontWeight: FontWeight.w700)),
+                      fontWeight: FontWeight.w800, fontFamily: roundedFont)),
             ],
           ),
         ],
@@ -164,6 +170,7 @@ class _ShopScreenState extends State<ShopScreen>
   Widget _freeCoinsSection(AppTheme t) {
     final remaining = _s.remainingRewardedAds;
     final soldOut = remaining <= 0;
+    const green1 = Color.fromRGBO(51, 168, 133, 1);
     const green2 = Color.fromRGBO(41, 133, 107, 1);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -176,9 +183,26 @@ class _ShopScreenState extends State<ShopScreen>
             opacity: soldOut ? 0.7 : 1,
             child: Container(
               padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: soldOut ? Colors.grey.withValues(alpha: 0.5) : green2,
+              decoration: SmoothBox(
+                gradient: LinearGradient(
+                  colors: soldOut
+                      ? [
+                          Colors.grey.withValues(alpha: 0.55),
+                          Colors.grey.withValues(alpha: 0.4)
+                        ]
+                      : const [green1, green2],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
                 borderRadius: BorderRadius.circular(16),
+                boxShadow: soldOut
+                    ? null
+                    : [
+                        BoxShadow(
+                            color: green2.withValues(alpha: 0.35),
+                            blurRadius: 10,
+                            offset: const Offset(0, 5))
+                      ],
               ),
               child: Row(
                 children: [
@@ -188,8 +212,7 @@ class _ShopScreenState extends State<ShopScreen>
                     decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.22),
                         shape: BoxShape.circle),
-                    child: const Icon(Icons.smart_display_outlined,
-                        size: 22, color: Colors.white),
+                    child: const SfIcon(CupertinoIcons.play_rectangle_fill, 20, Colors.white),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -204,7 +227,7 @@ class _ShopScreenState extends State<ShopScreen>
                         const SizedBox(height: 3),
                         Text(
                             soldOut
-                                ? '오늘은 모두 받았어요 · 내일 다시 받을 수 있어요'
+                                ? '오늘은 모두 받았어요 · 내일 다시!'
                                 : '30초 광고 시청 시 +${LocalStore.adRewardCoins} 코인',
                             style: TextStyle(
                                 color: Colors.white.withValues(alpha: 0.9),
@@ -219,7 +242,7 @@ class _ShopScreenState extends State<ShopScreen>
                           style: const TextStyle(
                               color: Colors.white,
                               fontSize: 16,
-                              fontWeight: FontWeight.w700)),
+                              fontWeight: FontWeight.w800, fontFamily: roundedFont)),
                       const SizedBox(height: 2),
                       Text('오늘 남음',
                           style: TextStyle(
@@ -249,7 +272,7 @@ class _ShopScreenState extends State<ShopScreen>
     Haptics.tap();
     void reward() {
       final r = _s.claimRewardedAd();
-      if (r != null) _toast.show('+$r 코인 받았어요');
+      if (r != null) _toast.show('🪙 +$r 코인 받았어요!');
     }
 
     if (RewardedAdManager.shared.present(reward)) return;
@@ -277,12 +300,25 @@ class _ShopScreenState extends State<ShopScreen>
     );
   }
 
-  BoxDecoration _cardDeco({bool glow = false}) => BoxDecoration(
-        color: _gold.withValues(alpha: glow ? 0.22 : 0.12),
-        borderRadius: BorderRadius.circular(20),
+  SmoothBox _cardDeco({bool glow = false}) => SmoothBox(
+        gradient: LinearGradient(
+          colors: [
+            _gold.withValues(alpha: glow ? 0.45 : 0.22),
+            _gold.withValues(alpha: 0.06)
+          ],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+        ),
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(
-            color: _gold.withValues(alpha: glow ? 0.9 : 0.4),
-            width: glow ? 2 : 1),
+            color: _gold.withValues(alpha: glow ? 0.95 : 0.45),
+            width: glow ? 2.5 : 1.5),
+        boxShadow: [
+          BoxShadow(
+              color: _gold.withValues(alpha: glow ? 0.2 : 0.04),
+              blurRadius: glow ? 26 : 18,
+              offset: const Offset(0, 6))
+        ],
       );
 
   Widget _singleResultCard(AppTheme t) {
@@ -295,12 +331,13 @@ class _ShopScreenState extends State<ShopScreen>
           decoration: _cardDeco(),
           child: TweenAnimationBuilder<double>(
             key: ValueKey(_popKey),
-            tween: Tween(begin: _popKey == 0 ? 1.0 : 0.9, end: 1.0),
+            // 원본: 뽑기 전 🎰는 0.7배로 작게 놓여 있다가 뽑으면 튀어나온다.
+            tween: Tween(begin: 0.7, end: _popKey == 0 ? 0.7 : 1.0),
             duration: const Duration(milliseconds: 500),
-            curve: Curves.easeOutCubic,
+            curve: Curves.elasticOut,
             builder: (_, s, child) => Transform.scale(scale: s, child: child),
-            child: Icon(item?.icon ?? Icons.casino_outlined,
-                size: 76, color: _gold),
+            child: Text(item?.emoji ?? '🎰',
+                style: TextStyle(fontSize: emojiSize(88), height: 1.1)),
           ),
         ),
         const SizedBox(height: 12),
@@ -308,7 +345,7 @@ class _ShopScreenState extends State<ShopScreen>
             style: TextStyle(
                 color: t.text, fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 12),
-        Text(item?.blurb ?? '코인을 써서 아이템을 뽑아보세요',
+        SfText(item?.blurb ?? '코인을 써서 아이템을 뽑아보세요',
             textAlign: TextAlign.center,
             style: TextStyle(
                 color: t.textSecondary,
@@ -349,21 +386,27 @@ class _ShopScreenState extends State<ShopScreen>
                   child: TweenAnimationBuilder<double>(
                     tween: Tween(begin: 0, end: 1),
                     duration: const Duration(milliseconds: 450),
-                    curve: Curves.easeOutCubic,
+                    curve: Curves.elasticOut,
                     builder: (_, v, child) =>
                         Transform.scale(scale: v, child: child),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 16, vertical: 7),
-                      decoration: BoxDecoration(
+                      decoration: SmoothBox(
                         color: _gold,
                         borderRadius: BorderRadius.circular(100),
+                        boxShadow: [
+                          BoxShadow(
+                              color: _gold.withValues(alpha: 0.6),
+                              blurRadius: 12,
+                              offset: const Offset(0, 3))
+                        ],
                       ),
-                      child: const Text('잭팟',
+                      child: const SfText('✨ 잭팟 ✨',
                           style: TextStyle(
                               color: Colors.black,
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700)),
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800, fontFamily: roundedFont)),
                     ),
                   ),
                 ),
@@ -371,11 +414,11 @@ class _ShopScreenState extends State<ShopScreen>
           ),
         ),
         const SizedBox(height: 12),
-        Text(_tripleHeadline,
+        SfText(_tripleHeadline,
             style: TextStyle(
                 color: t.text, fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 12),
-        Text(_tripleBlurb,
+        SfText(_tripleBlurb,
             textAlign: TextAlign.center,
             style: TextStyle(
                 color: _jackpotGlow ? _gold : t.textSecondary,
@@ -390,21 +433,21 @@ class _ShopScreenState extends State<ShopScreen>
     return AnimatedScale(
       scale: landed ? 1.0 : 0.9,
       duration: const Duration(milliseconds: 250),
-      curve: Curves.easeOutCubic,
+      curve: Curves.elasticOut,
       child: Opacity(
         opacity: landed ? 1 : 0.8,
         child: Container(
           width: 78,
           height: 108,
           alignment: Alignment.center,
-          decoration: BoxDecoration(
+          decoration: SmoothBox(
             color: Colors.black.withValues(alpha: 0.10),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
                 color: landed ? _gold : t.border.withValues(alpha: 0.4),
                 width: landed ? 2.5 : 1),
           ),
-          child: Icon(_reelItems[i].icon, size: 44, color: t.text),
+          child: Text(_reelItems[i].emoji, style: const TextStyle(fontSize: 50)),
         ),
       ),
     );
@@ -414,15 +457,15 @@ class _ShopScreenState extends State<ShopScreen>
     if (_spinning) return '두근두근…';
     final r = _tripleResult;
     if (r == null) return '×3 뽑기';
-    return r.jackpot ? '잭팟' : '획득 완료';
+    return r.jackpot ? '잭팟! 🎉' : '획득 완료!';
   }
 
   String get _tripleBlurb {
-    if (_spinning) return '슬롯 3개가 모두 같으면 잭팟';
+    if (_spinning) return '슬롯 3개가 모두 같으면 잭팟!';
     final r = _tripleResult;
     if (r == null) return '';
-    if (r.jackpot) return '모든 아이템을 3개씩 받았어요';
-    return '${r.reels.map((e) => e.itemName).join(' · ')} 획득';
+    if (r.jackpot) return '모든 아이템을 3개씩 받았어요!';
+    return '${r.reels.map((e) => '${e.emoji} ${e.itemName}').join(' · ')} 획득!';
   }
 
   // MARK: 뽑기 버튼
@@ -469,20 +512,33 @@ class _ShopScreenState extends State<ShopScreen>
         children: [
           Container(
             height: 60,
-            decoration: BoxDecoration(
-              color: !enabled
-                  ? t.fill
-                  : primary
-                      ? const Color.fromRGBO(237, 153, 41, 1)
-                      : _gold,
-              borderRadius: BorderRadius.circular(14),
+            decoration: SmoothBox(
+              color: enabled ? null : t.fill,
+              gradient: enabled
+                  ? LinearGradient(
+                      colors: primary
+                          ? const [_gold, Color.fromRGBO(237, 153, 41, 1)]
+                          : [_gold, _gold.withValues(alpha: 0.82)],
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                    )
+                  : null,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: enabled
+                  ? [
+                      BoxShadow(
+                          color: _gold.withValues(alpha: 0.4),
+                          blurRadius: 10,
+                          offset: const Offset(0, 5))
+                    ]
+                  : null,
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(title,
                     style: TextStyle(
-                        color: fg, fontSize: 17, fontWeight: FontWeight.w700)),
+                        color: fg, fontSize: 17, fontWeight: FontWeight.w800, fontFamily: roundedFont)),
                 const SizedBox(height: 3),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -504,15 +560,21 @@ class _ShopScreenState extends State<ShopScreen>
               top: -7,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
+                decoration: SmoothBox(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(100),
+                  boxShadow: [
+                    BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.15),
+                        blurRadius: 2,
+                        offset: const Offset(0, 1))
+                  ],
                 ),
                 child: const Text('잭팟 찬스',
                     style: TextStyle(
                         color: Colors.black,
                         fontSize: 9,
-                        fontWeight: FontWeight.w700)),
+                        fontWeight: FontWeight.w800, fontFamily: roundedFont)),
               ),
             ),
         ],
@@ -535,10 +597,10 @@ class _ShopScreenState extends State<ShopScreen>
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
+            decoration: SmoothBox(
                 color: t.fill, borderRadius: BorderRadius.circular(10)),
             child: Row(children: [
-              Icon(item.icon, size: 18, color: t.textSecondary),
+              SfText(item.emoji, style: const TextStyle(fontSize: 18)),
               const SizedBox(width: 10),
               Text(item.itemName,
                   style: TextStyle(
@@ -550,15 +612,15 @@ class _ShopScreenState extends State<ShopScreen>
                   style: TextStyle(
                       color: t.text,
                       fontSize: 13,
-                      fontWeight: FontWeight.w700)),
+                      fontWeight: FontWeight.w800, fontFamily: roundedFont)),
             ]),
           ),
         ],
         const SizedBox(height: 8),
-        Text('아이템은 위 확률에 따라 무작위로 지급돼요.',
+        SfText('아이템은 위 확률에 따라 무작위로 지급돼요.',
             style: TextStyle(color: t.textTertiary, fontSize: 11)),
         const SizedBox(height: 8),
-        const Text('×3 뽑기는 위 확률로 3번 뽑아요. 슬롯 3개가 모두 같으면 잭팟 — 모든 아이템을 3개씩 드려요.',
+        const SfText('×3 뽑기는 위 확률로 3번 뽑아요. 슬롯 3개가 모두 같으면 잭팟! 모든 아이템을 3개씩 드려요.',
             style: TextStyle(
                 color: _gold, fontSize: 11, fontWeight: FontWeight.w600)),
       ],
@@ -582,10 +644,10 @@ class _ShopScreenState extends State<ShopScreen>
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
+            decoration: SmoothBox(
                 color: t.fill, borderRadius: BorderRadius.circular(12)),
             child: Row(children: [
-              Icon(item.icon, size: 24, color: t.textSecondary),
+              Text(item.emoji, style: TextStyle(fontSize: emojiSize(26))),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -597,7 +659,7 @@ class _ShopScreenState extends State<ShopScreen>
                             fontSize: 15,
                             fontWeight: FontWeight.bold)),
                     const SizedBox(height: 2),
-                    Text(item.blurb,
+                    SfText(item.blurb,
                         style: TextStyle(
                             color: t.textSecondary,
                             fontSize: 11,
@@ -609,7 +671,7 @@ class _ShopScreenState extends State<ShopScreen>
                   style: TextStyle(
                       color: t.text,
                       fontSize: 18,
-                      fontWeight: FontWeight.w700)),
+                      fontWeight: FontWeight.w800, fontFamily: roundedFont)),
             ]),
           ),
         ],
@@ -621,12 +683,12 @@ class _ShopScreenState extends State<ShopScreen>
     return Column(
       children: [
         if (_s.coins < LocalStore.drawCost) ...[
-          const Text('코인이 부족해요 · 충전 탭에서 채울 수 있어요',
+          const SfText('코인이 부족해요 · 충전 탭에서 채울 수 있어요',
               style: TextStyle(
                   color: _gold, fontSize: 12, fontWeight: FontWeight.bold)),
           const SizedBox(height: 4),
         ],
-        Text(
+        SfText(
             '코인은 솔로 클리어(초급 1·중급 5·고급 10·최고급 20)와\n황금지뢰 발견(+${LocalStore.goldenMineReward})으로도 모을 수 있어요',
             textAlign: TextAlign.center,
             style: TextStyle(
@@ -652,7 +714,7 @@ class _ShopScreenState extends State<ShopScreen>
       _lastDrawn = item;
       _popKey++;
     });
-    _toast.show('${item.itemName} 획득');
+    _toast.show('${item.emoji} ${item.itemName} 획득!');
   }
 
   void _performTripleDraw() {
@@ -710,8 +772,8 @@ class _ShopScreenState extends State<ShopScreen>
       if (result.jackpot) _jackpotGlow = true;
     });
     _toast.show(result.jackpot
-        ? '잭팟 · 모든 아이템 3개씩 획득'
-        : '${result.reels.map((e) => e.itemName).join(' · ')} 획득');
+        ? '🎉 잭팟! 모든 아이템 3개씩 획득!'
+        : '${result.reels.map((e) => e.emoji).join(' ')} 획득!');
   }
 
   void _coinShortFeedback() {
@@ -770,14 +832,14 @@ class _RewardedAdViewState extends State<_RewardedAdView> {
                   Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
+                    decoration: SmoothBox(
                         color: Colors.yellow,
                         borderRadius: BorderRadius.circular(5)),
                     child: const Text('AD',
                         style: TextStyle(
                             color: Colors.black,
                             fontSize: 12,
-                            fontWeight: FontWeight.w700)),
+                            fontWeight: FontWeight.w800, fontFamily: roundedFont)),
                   ),
                   const Spacer(),
                   if (!_finished)
@@ -788,13 +850,13 @@ class _RewardedAdViewState extends State<_RewardedAdView> {
                             fontWeight: FontWeight.w600)),
                 ]),
                 const Spacer(),
-                const MineGlyph(size: 80, color: Colors.white),
+                Text('💣', style: TextStyle(fontSize: emojiSize(72))),
                 const SizedBox(height: 14),
                 const Text('지뢰 마스터',
                     style: TextStyle(
                         color: Colors.white,
                         fontSize: 24,
-                        fontWeight: FontWeight.w700)),
+                        fontWeight: FontWeight.w800, fontFamily: roundedFont)),
                 const SizedBox(height: 14),
                 Text('광고 미리보기',
                     style: TextStyle(
@@ -813,13 +875,12 @@ class _RewardedAdViewState extends State<_RewardedAdView> {
                 const SizedBox(height: 12),
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   if (_finished) ...[
-                    const Icon(Icons.check_circle_outline,
-                        size: 14, color: AppTheme.gold),
+                    const SfIcon(CupertinoIcons.checkmark_circle_fill, 13, AppTheme.gold),
                     const SizedBox(width: 6),
                   ],
-                  Text(
+                  SfText(
                       _finished
-                          ? '+${LocalStore.adRewardCoins} 코인을 지급했어요'
+                          ? '+${LocalStore.adRewardCoins} 코인을 지급했어요!'
                           : '광고를 끝까지 보면 코인을 받아요',
                       style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.7),
