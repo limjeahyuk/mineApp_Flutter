@@ -59,6 +59,9 @@
 ## 상점(코인·가챠) — 이식됨
 - `shop/shop_screen.dart`(뽑기/충전 2탭, initialTab 0=뽑기 1=충전 — 홈 코인칩=충전, 가방=뽑기), `shop/shop_logic.dart`(draw/drawTriple, 균등 1/3, 잭팟=×3 전부 일치 시 전 아이템 3개씩). ×3은 슬롯 3릴 순차 정지 연출.
 - 코인/광고: `LocalStore.coins`(시작 100), `drawCost 30`·`tripleDrawCost 90`, `claimRewardedAd`(+30, 하루 `dailyAdLimit 5`). 광고는 `shop/rewarded_ads.dart`(Swift RewardedAdManager 이식: 실제 AdMob 보상형, 첫 프레임 후 ATT 요청→SDK 시작, 미리 로드·지수 백오프·55분 만료). 미준비면 Swift처럼 4초 시뮬 화면(`_RewardedAdView`)으로 폴백. iOS 앱 ID/ATT 문구/SKAdNetwork는 Info.plist, Android 앱 ID는 AndroidManifest. 광고 단위는 양 플랫폼 모두 디버그=Google 테스트, 릴리스=실제 ID.
+- **인앱 결제(iOS만)**: `shop/purchases.dart`(`in_app_purchase`) — 코인 묶음(소모성 `com.imjaehyeog.MineApp.coins300/1000/3000`) + 광고 제거(비소모성 `...removeads` → `LocalStore.adsRemoved`) + 구매 복원. 충전 탭 하단에 표시, 안드로이드에선 숨김. 영수증 서버 검증 없음. 상품은 ASC에 같은 ID로 등록해야 목록에 뜬다.
+- **전면 광고**: `InterstitialAdManager`(rewarded_ads.dart) — 솔로 판 종료 후 한 번 더/새 판/홈으로에서 `maybeShow`(3판에 1번·3분 간격, 광고 제거 구매자 제외). 릴리스 광고 단위 ID(`_iosLive`)가 비어 있으면 안 뜬다.
+- **하단 배너**: `BannerAdSlot`(rewarded_ads.dart, 320x50) — 홈 하단, iOS만, 광고 제거 구매자 제외. SDK 초기화(`RewardedAdManager.ready`) 후 로드해야 뜬다. 릴리스 ID 비어 있으면 안 뜸.
 - 홈·대전메뉴 코인 칩은 `LocalStore.coins` 실값 표시. 홈 상점 아이콘/코인 칩 → ShopScreen.
 
 ## 랭킹 — 이식됨

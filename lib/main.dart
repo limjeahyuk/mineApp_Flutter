@@ -11,6 +11,7 @@ import 'core/ui.dart';
 import 'firebase_options.dart';
 import 'home/home_screen.dart';
 import 'progression/achievements_screen.dart';
+import 'shop/purchases.dart';
 import 'shop/rewarded_ads.dart';
 
 Future<void> main() async {
@@ -30,7 +31,10 @@ Future<void> main() async {
   // 맞춤형 광고 추적 동의(ATT)는 앱이 활성화된 뒤에만 뜨므로 첫 프레임 후 요청하고,
   // 그 결과를 반영해 광고 SDK를 시작한다(Swift RootView.task).
   WidgetsBinding.instance.addPostFrameCallback(
-      (_) => unawaited(RewardedAdManager.shared.start()));
+      (_) {
+        unawaited(RewardedAdManager.shared.start());
+        unawaited(Purchases.shared.start());
+      });
 }
 
 class MineApp extends StatelessWidget {

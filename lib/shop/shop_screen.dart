@@ -8,6 +8,7 @@ import '../core/local_store.dart';
 import '../core/theme.dart';
 import '../core/types.dart';
 import '../core/ui.dart';
+import 'purchases.dart';
 import 'rewarded_ads.dart';
 import 'shop_logic.dart';
 
@@ -49,10 +50,14 @@ class _ShopScreenState extends State<ShopScreen>
   void initState() {
     super.initState();
     RewardedAdManager.shared.load(); // 버튼 누를 때쯤 차 있도록 미리 준비(Swift onAppear)
+    final iap = Purchases.shared;
+    iap.onMessage = _toast.show;
+    if (iap.products.isEmpty) iap.loadProducts();
   }
 
   @override
   void dispose() {
+    Purchases.shared.onMessage = null;
     _spinTimer?.cancel();
     _nope.dispose();
     _toast.dispose();
@@ -94,6 +99,10 @@ class _ShopScreenState extends State<ShopScreen>
                   ] else ...[
                     _freeCoinsSection(t),
                     const SizedBox(height: 18),
+                    if (Purchases.supported) ...[
+                      _paidSection(t),
+                      const SizedBox(height: 18),
+                    ],
                     Text('코인은 계정 연동 시 클라우드에 안전하게 보관돼요.',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: t.textTertiary, fontSize: 11)),
@@ -164,6 +173,125 @@ class _ShopScreenState extends State<ShopScreen>
                 fontSize: 13,
                 fontWeight: FontWeight.bold)),
       ]);
+
+  // MARK: 유료 — 코인 묶음 · 광고 제거 (인앱 결제)
+
+  Widget _paidSection(AppTheme t) => ListenableBuilder(
+        listenable: Purchases.shared,
+        builder: (_, _) {
+          final iap = Purchases.shared;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sectionLabel(t, '코인 충전', _gold),
+              const SizedBox(height: 10),
+              for (final e in Purchases.coinPacks.entries) ...[
+                _productRow(t,
+                    id: e.key,
+                    leading: const GoldenMineIcon(size: 28),
+                    title: '${formatNumber(e.value)} 코인'),
+                const SizedBox(height: 10),
+              ],
+              _productRow(t,
+                  id: Purchases.removeAdsId,
+                  leading: SfIcon(CupertinoIcons.nosign, 22, t.textSecondary),
+                  title: '광고 제거',
+                  subtitle: '판이 끝날 때 나오는 광고를 영구히 없애요',
+                  owned: _s.adsRemoved),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(iap.loading
+                      ? '상품 불러오는 중…'
+                      : iap.products.isEmpty
+                          ? '지금은 상품을 불러올 수 없어요'
+                          : '결제는 Apple ID로 처리돼요',
+                      style: TextStyle(color: t.textTertiary, fontSize: 11)),
+                  PlainButton(
+                    onTap: iap.restore,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text('구매 복원',
+                          style: TextStyle(
+                              color: t.textSecondary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              decoration: TextDecoration.underline)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
+      );
+
+  Widget _productRow(AppTheme t,
+      {required String id,
+      required Widget leading,
+      required String title,
+      String? subtitle,
+      bool owned = false}) {
+    final iap = Purchases.shared;
+    final product = iap.products[id];
+    final busy = iap.busyId == id;
+    final enabled = product != null && !owned && iap.busyId == null;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+      decoration:
+          SmoothBox(color: t.fill, borderRadius: BorderRadius.circular(16)),
+      child: Row(
+        children: [
+          SizedBox(width: 34, child: Center(child: leading)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: TextStyle(
+                        color: t.text,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold)),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 2),
+                  Text(subtitle,
+                      style: TextStyle(color: t.textSecondary, fontSize: 12)),
+                ],
+              ],
+            ),
+          ),
+          PlainButton(
+            onTap: enabled
+                ? () {
+                    Haptics.tap();
+                    iap.buy(id);
+                  }
+                : null,
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 78),
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              alignment: Alignment.center,
+              decoration: SmoothBox(
+                  color: owned
+                      ? t.fillElevated
+                      : _gold.withValues(alpha: enabled || busy ? 1 : 0.45),
+                  borderRadius: BorderRadius.circular(18)),
+              child: busy
+                  ? const CupertinoActivityIndicator(color: Colors.black)
+                  : Text(owned ? '구매함' : product?.price ?? '—',
+                      style: TextStyle(
+                          color: owned ? t.textSecondary : Colors.black,
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   // MARK: 무료 코인 — 광고 보상
 

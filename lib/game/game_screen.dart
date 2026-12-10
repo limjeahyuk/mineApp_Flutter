@@ -8,6 +8,7 @@ import '../core/game_model.dart';
 import '../core/haptics.dart';
 import '../core/local_store.dart';
 import '../core/theme.dart';
+import '../shop/rewarded_ads.dart';
 import '../core/types.dart';
 import '../core/ui.dart';
 import '../ranking/ranking_service.dart';
@@ -797,7 +798,10 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           _bigButton(t,
               label: '새 판으로 다시',
               fill: AppTheme.dangerRed,
-              onTap: _startNewBoard),
+              onTap: () {
+                _startNewBoard();
+                InterstitialAdManager.shared.maybeShow();
+              }),
           const SizedBox(height: 14),
           _textLink(t, '보드 보기', () => setState(() => showLossPopup = false)),
         ],
@@ -888,6 +892,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                       fill: AppTheme.accentGreen, onTap: () {
                     setState(() => showWinPopup = false);
                     _startNewBoard();
+                    InterstitialAdManager.shared.maybeShow();
                   }),
                   const SizedBox(height: 12),
                   _bigButton(t,
@@ -895,6 +900,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                       icon: CupertinoIcons.house_fill,
                       fill: t.fillElevated,
                       fg: t.text, onTap: () {
+                    InterstitialAdManager.shared.maybeShow();
                     showWinPopup = false;
                     _s.clearSoloResume();
                     setAppOrientation();

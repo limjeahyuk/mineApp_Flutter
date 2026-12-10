@@ -63,6 +63,7 @@ class LocalStore extends ChangeNotifier {
   static const _kOwnedMegaphones = 'shop.ownedMegaphones';
   static const _kStarterMegaphones = 'shop.starterMegaphonesGranted';
   static const _kCoins = 'shop.coins';
+  static const _kAdsRemoved = 'shop.adsRemoved'; // 인앱 결제 '광고 제거'(비소모성) — StoreKit 복원으로 다시 채워짐
   static const _kStartGranted = 'shop.startGranted';
   static const _kAdRewardDay = 'shop.adRewardDay';
   static const _kAdsWatchedToday = 'shop.adsWatchedToday';
@@ -285,6 +286,14 @@ class LocalStore extends ChangeNotifier {
   void addCoins(int amount) {
     if (amount <= 0) return;
     _prefs.setInt(_kCoins, coins + amount);
+    _changed();
+  }
+
+  /// '광고 제거' 구매 여부 — 전면 광고만 끈다(보상형 광고는 사용자가 고르는 것이라 그대로).
+  bool get adsRemoved => _prefs.getBool(_kAdsRemoved) ?? false;
+  set adsRemoved(bool v) {
+    if (v == adsRemoved) return;
+    _prefs.setBool(_kAdsRemoved, v);
     _changed();
   }
 

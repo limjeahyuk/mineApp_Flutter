@@ -3,7 +3,10 @@ import 'dart:io';
 
 import 'package:app_tracking_transparency/app_tracking_transparency.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
+
+import '../core/local_store.dart';
 
 /// 보상형 광고(AdMob) — Swift RewardedAdManager 이식.
 /// 시작 시 SDK 초기화 + 미리 로드, 실패하면 지수 백오프로 재시도, 로드 55분 지나면 만료 취급.
@@ -28,6 +31,9 @@ class RewardedAdManager {
   Duration _retry = const Duration(seconds: 5);
   bool _started = false;
 
+  /// SDK 초기화(ATT 이후) 완료 — 배너는 이걸 기다렸다 로드한다.
+  final ready = Completer<void>();
+
   bool get _expired =>
       _loadedAt != null &&
       DateTime.now().difference(_loadedAt!) > const Duration(minutes: 55);
@@ -45,7 +51,9 @@ class RewardedAdManager {
         await AppTrackingTransparency.requestTrackingAuthorization();
       }
       await MobileAds.instance.initialize();
+      if (!ready.isCompleted) ready.complete();
       load();
+      InterstitialAdManager.shared.load();
     } catch (_) {}
   }
 
@@ -103,5 +111,130 @@ class RewardedAdManager {
     );
     ad.show(onUserEarnedReward: (_, _) => onReward());
     return true;
+  }
+}
+
+/// 전면 광고 — 판이 끝나고 다음으로 넘어갈 때(한 번 더·새 판·홈으로) [maybeShow].
+/// 3판에 한 번, 직전 광고와 3분 이상 간격일 때만. '광고 제거' 구매자는 안 본다.
+class InterstitialAdManager {
+  InterstitialAdManager._();
+  static final shared = InterstitialAdManager._();
+
+  static const _iosTest = 'ca-app-pub-3940256099942544/4411468910';
+  // TODO(출시 전): AdMob에서 iOS 전면 광고 단위를 만들고 ID를 넣는다. 비어 있으면 릴리스에선 안 뜬다.
+  static const _iosLive = '';
+  static const _everyGames = 3;
+  static const _minGap = Duration(minutes: 3);
+
+  String get _unitId => kDebugMode ? _iosTest : _iosLive;
+
+  InterstitialAd? _ad;
+  bool _loading = false;
+  int _finished = 0;
+  DateTime? _lastShown;
+
+  bool get _enabled =>
+      Platform.isIOS && _unitId.isNotEmpty && !LocalStore.shared.adsRemoved;
+
+  void load() {
+    if (!_enabled || _ad != null || _loading) return;
+    _loading = true;
+    InterstitialAd.load(
+      adUnitId: _unitId,
+      request: const AdRequest(),
+      adLoadCallback: InterstitialAdLoadCallback(
+        onAdLoaded: (ad) {
+          _ad = ad;
+          _loading = false;
+        },
+        onAdFailedToLoad: (_) {
+          _loading = false;
+          Timer(const Duration(minutes: 1), load);
+        },
+      ),
+    );
+  }
+
+  /// 끝난 판 하나를 세고, 조건이 맞으면 광고를 띄운다.
+  void maybeShow() {
+    if (!_enabled) return;
+    _finished++;
+    final ad = _ad;
+    final gapOk =
+        _lastShown == null || DateTime.now().difference(_lastShown!) >= _minGap;
+    if (ad == null || _finished < _everyGames || !gapOk) {
+      load();
+      return;
+    }
+    _ad = null;
+    _finished = 0;
+    _lastShown = DateTime.now();
+    ad.fullScreenContentCallback = FullScreenContentCallback(
+      onAdDismissedFullScreenContent: (a) {
+        a.dispose();
+        load();
+      },
+      onAdFailedToShowFullScreenContent: (a, _) {
+        a.dispose();
+        load();
+      },
+    );
+    ad.show();
+  }
+}
+
+/// 하단 320x50 배너 — iOS만, '광고 제거' 구매자에겐 안 보인다. 로드 전·실패 시엔 자리를 차지하지 않는다.
+class BannerAdSlot extends StatefulWidget {
+  const BannerAdSlot({super.key});
+
+  static const _iosTest = 'ca-app-pub-3940256099942544/2934735716';
+  // TODO(출시 전): AdMob iOS 배너 광고 단위 ID. 비어 있으면 릴리스에선 안 뜬다.
+  static const _iosLive = '';
+  static String get _unitId => kDebugMode ? _iosTest : _iosLive;
+
+  static bool get enabled =>
+      Platform.isIOS && _unitId.isNotEmpty && !LocalStore.shared.adsRemoved;
+
+  @override
+  State<BannerAdSlot> createState() => _BannerAdSlotState();
+}
+
+class _BannerAdSlotState extends State<BannerAdSlot> {
+  BannerAd? _ad;
+  bool _loaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!BannerAdSlot.enabled) return;
+    RewardedAdManager.shared.ready.future.then((_) {
+      if (!mounted) return;
+      _ad = BannerAd(
+        adUnitId: BannerAdSlot._unitId,
+        size: AdSize.banner, // 320x50
+        request: const AdRequest(),
+        listener: BannerAdListener(
+          onAdLoaded: (_) {
+            if (mounted) setState(() => _loaded = true);
+          },
+          onAdFailedToLoad: (ad, _) => ad.dispose(),
+        ),
+      )..load();
+    });
+  }
+
+  @override
+  void dispose() {
+    _ad?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ad = _ad;
+    if (ad == null || !_loaded || !BannerAdSlot.enabled) {
+      return const SizedBox.shrink();
+    }
+    return SizedBox(width: 320, height: 50, child: AdWidget(ad: ad));
   }
 }

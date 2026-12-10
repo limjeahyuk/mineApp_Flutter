@@ -8,6 +8,7 @@ import '../core/board.dart';
 import '../core/haptics.dart';
 import '../core/local_store.dart';
 import '../core/theme.dart';
+import '../shop/rewarded_ads.dart';
 import '../core/ui.dart';
 import '../game/game_screen.dart';
 import '../guide/guide_screen.dart';
@@ -162,6 +163,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
+              const BannerAdSlot(),
             ],
           ),
         ),
