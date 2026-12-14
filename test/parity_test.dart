@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mine_app/core/game_model.dart';
 import 'package:mine_app/core/local_store.dart';
 import 'package:mine_app/core/types.dart';
+import 'package:mine_app/multiplayer/multiplayer.dart';
 
 /// Swift 원본(RankingStore/GameModel)과 동작을 맞춘 규칙들의 회귀 테스트.
 void main() {
@@ -31,6 +32,18 @@ void main() {
     s.awardGoldenMine();
     expect(s.coins, 175);
     expect(s.goldenMinesFound, 1);
+  });
+
+  test('멀티 보상: 승20·무10·패0·협동30, 봇은 절반', () async {
+    SharedPreferences.setMockInitialValues({});
+    final s = await LocalStore.init();
+    expect(s.awardMultiReward(RaceResult.win), 20);
+    expect(s.awardMultiReward(RaceResult.draw), 10);
+    expect(s.awardMultiReward(RaceResult.lose), 0);
+    expect(s.awardMultiReward(RaceResult.win, coop: true), 30);
+    expect(s.awardMultiReward(RaceResult.win, bot: true), 10);
+    expect(s.awardMultiReward(RaceResult.draw, bot: true), 5);
+    expect(s.coins, 175);
   });
 
   test('협동 기록: 성공 횟수 누적 + 최고 기록(짧을수록)', () async {

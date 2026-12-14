@@ -253,6 +253,7 @@ class _CoopScreenState extends State<CoopScreen> {
       subtitle: vm.opponentLeft
           ? '상대가 나가서 함께 도달하지 못했어요'
           : (win ? '둘이 길을 이어 만났어요 🎉' : '다시 도전해 보세요'),
+      coins: vm.earnedCoins,
       children: [
         if (win) ...[
           Text('걸린 시간 ${timeLabel(vm.game.elapsed)}',

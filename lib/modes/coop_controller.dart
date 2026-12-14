@@ -63,6 +63,9 @@ class CoopController extends ChangeNotifier {
   CoopFlow flow = CoopFlow.searching;
   OpponentStatus opponent = OpponentStatus();
   RaceResult? result;
+
+  /// 이번 판에 받은 보상 코인(결과 카드 표시용).
+  int earnedCoins = 0;
   String? roomCode;
   MatchError? failure;
   bool rematching = false;
@@ -207,6 +210,7 @@ class CoopController extends ChangeNotifier {
   void _finish(RaceResult r) {
     result = r;
     flow = CoopFlow.finished;
+    earnedCoins = LocalStore.maybeShared?.awardMultiReward(r, coop: true) ?? 0;
     switch (r) {
       case RaceResult.win:
         // 만남 = 공동 성공. "만나기까지 걸린 시간"을 협동 랭킹에 올린다(1회).

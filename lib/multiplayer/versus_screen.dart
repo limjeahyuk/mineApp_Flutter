@@ -349,6 +349,7 @@ class _VersusScreenState extends State<VersusScreen>
         emoji: _resultEmoji(r),
         title: _resultTitle(r),
         subtitle: _resultSubtitle(r),
+        coins: vm.earnedCoins,
         children: [
           FilledWideButton(
             label: _isCoop ? '다시 하기' : '다시 매칭',

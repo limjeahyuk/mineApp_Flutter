@@ -243,6 +243,7 @@ class _TreasureScreenState extends State<TreasureScreen> {
       emoji: r == RaceResult.win ? '🏆' : '💎',
       title: r == RaceResult.win ? '승리!' : '패배',
       subtitle: _resultSubtitle(r),
+      coins: vm.earnedCoins,
       children: [
         PlainButton(
           onTap: () => setState(() => reviewing = true),

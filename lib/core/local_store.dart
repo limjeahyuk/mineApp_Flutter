@@ -106,6 +106,11 @@ class LocalStore extends ChangeNotifier {
   static const goldenMineReward = 10;
   static const themeCost = 1000;
 
+  /// 멀티 보상 코인 — 대전·보물찾기 승리/무승부, 협동 성공. 봇 상대는 절반.
+  static const multiWinReward = 20;
+  static const multiDrawReward = 10;
+  static const coopClearReward = 30;
+
   List<ScoreEntry> _records = [];
 
   void _load() {
@@ -467,6 +472,18 @@ class LocalStore extends ChangeNotifier {
     }
     refreshAchievements();
     _changed();
+  }
+
+  /// 멀티 한 판 보상 지급 — 지급한 코인 수를 돌려준다(패배는 0).
+  int awardMultiReward(RaceResult r, {bool coop = false, bool bot = false}) {
+    final base = switch (r) {
+      RaceResult.win => coop ? coopClearReward : multiWinReward,
+      RaceResult.draw => multiDrawReward,
+      RaceResult.lose => 0,
+    };
+    final reward = bot ? base ~/ 2 : base;
+    if (reward > 0) addCoins(reward);
+    return reward;
   }
 
   void recordRaceWin() => recordRace(RaceResult.win);

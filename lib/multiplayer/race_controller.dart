@@ -49,6 +49,9 @@ class RaceController extends ChangeNotifier {
   int startCountdown = 3;
   OpponentStatus opponent = OpponentStatus();
   RaceResult? result;
+
+  /// 이번 판에 받은 보상 코인(결과 카드 표시용).
+  int earnedCoins = 0;
   bool opponentLeft = false;
   MatchInfo? match;
   String? roomCode;
@@ -359,6 +362,9 @@ class RaceController extends ChangeNotifier {
     result = r;
     flow = RaceFlow.finished;
     LocalStore.maybeShared?.recordRace(r); // 대전 전적(승/패/무) 누적
+    earnedCoins = LocalStore.maybeShared?.awardMultiReward(r,
+            bot: _mode.kind == RaceModeKind.bot) ??
+        0;
     switch (r) {
       case RaceResult.win:
         Haptics.success();

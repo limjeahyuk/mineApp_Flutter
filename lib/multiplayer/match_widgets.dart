@@ -431,8 +431,10 @@ class ResultOverlay extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.children,
+    this.coins = 0,
   });
 
+  final int coins;
   final String emoji;
   final String title;
   final String subtitle;
@@ -468,6 +470,14 @@ class ResultOverlay extends StatelessWidget {
               SfText(subtitle,
                   textAlign: TextAlign.center,
                   style: TextStyle(color: t.textSecondary, fontSize: 14)),
+              if (coins > 0) ...[
+                const SizedBox(height: 10),
+                Text('🪙 +$coins 코인',
+                    style: TextStyle(
+                        color: t.text,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600)),
+              ],
               const SizedBox(height: 18),
               ...children,
             ],
