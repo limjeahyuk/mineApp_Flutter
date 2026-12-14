@@ -299,10 +299,10 @@ class LocalStore extends ChangeNotifier {
 
   /// 솔로 클리어 보상(난이도별 코인).
   static int clearReward(Difficulty d) => switch (d) {
-        Difficulty.beginner => 1,
-        Difficulty.intermediate => 5,
-        Difficulty.expert => 10,
-        Difficulty.ultimate => 20,
+        Difficulty.beginner => 5,
+        Difficulty.intermediate => 15,
+        Difficulty.expert => 30,
+        Difficulty.ultimate => 60,
       };
 
   /// 솔로 클리어 보상 지급 — 지급한 코인 수를 돌려준다.

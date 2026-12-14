@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../core/board.dart';
 import '../core/haptics.dart';
 import '../core/local_store.dart';
 import '../core/theme.dart';
@@ -817,7 +818,7 @@ class _ShopScreenState extends State<ShopScreen>
           const SizedBox(height: 4),
         ],
         SfText(
-            '코인은 솔로 클리어(초급 1·중급 5·고급 10·최고급 20)와\n황금지뢰 발견(+${LocalStore.goldenMineReward})으로도 모을 수 있어요',
+            '코인은 솔로 클리어(초급 ${LocalStore.clearReward(Difficulty.beginner)}·중급 ${LocalStore.clearReward(Difficulty.intermediate)}·고급 ${LocalStore.clearReward(Difficulty.expert)}·최고급 ${LocalStore.clearReward(Difficulty.ultimate)})와\n황금지뢰 발견(+${LocalStore.goldenMineReward})으로도 모을 수 있어요',
             textAlign: TextAlign.center,
             style: TextStyle(
                 color: t.textTertiary,

@@ -22,14 +22,14 @@ void main() {
     expect(s.nicknameSetByUser, isFalse);
   });
 
-  test('솔로 클리어 코인 보상(초1·중5·고10·최고20)과 황금지뢰 +10', () async {
+  test('솔로 클리어 코인 보상(초5·중15·고30·최고60)과 황금지뢰 +10', () async {
     SharedPreferences.setMockInitialValues({});
     final s = await LocalStore.init();
-    expect(s.awardClearReward(Difficulty.beginner), 1);
-    expect(s.awardClearReward(Difficulty.ultimate), 20);
-    expect(s.coins, 121);
+    expect(s.awardClearReward(Difficulty.beginner), 5);
+    expect(s.awardClearReward(Difficulty.ultimate), 60);
+    expect(s.coins, 165);
     s.awardGoldenMine();
-    expect(s.coins, 131);
+    expect(s.coins, 175);
     expect(s.goldenMinesFound, 1);
   });
 
