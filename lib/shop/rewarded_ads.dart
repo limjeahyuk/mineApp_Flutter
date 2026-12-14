@@ -121,12 +121,15 @@ class InterstitialAdManager {
   static final shared = InterstitialAdManager._();
 
   static const _iosTest = 'ca-app-pub-3940256099942544/4411468910';
-  // TODO(출시 전): AdMob에서 iOS 전면 광고 단위를 만들고 ID를 넣는다. 비어 있으면 릴리스에선 안 뜬다.
-  static const _iosLive = '';
+  static const _androidTest = 'ca-app-pub-3940256099942544/1033173712';
+  static const _iosLive = 'ca-app-pub-9773018240020529/5569253263';
+  static const _androidLive = 'ca-app-pub-9773018240020529/5261985718';
   static const _everyGames = 3;
   static const _minGap = Duration(minutes: 3);
 
-  String get _unitId => kDebugMode ? _iosTest : _iosLive;
+  String get _unitId => Platform.isAndroid
+      ? (kDebugMode ? _androidTest : _androidLive)
+      : (kDebugMode ? _iosTest : _iosLive);
 
   InterstitialAd? _ad;
   bool _loading = false;
@@ -134,7 +137,7 @@ class InterstitialAdManager {
   DateTime? _lastShown;
 
   bool get _enabled =>
-      Platform.isIOS && _unitId.isNotEmpty && !LocalStore.shared.adsRemoved;
+      _unitId.isNotEmpty && !LocalStore.shared.adsRemoved;
 
   void load() {
     if (!_enabled || _ad != null || _loading) return;
@@ -183,17 +186,19 @@ class InterstitialAdManager {
   }
 }
 
-/// 하단 320x50 배너 — iOS만, '광고 제거' 구매자에겐 안 보인다. 로드 전·실패 시엔 자리를 차지하지 않는다.
+/// 하단 320x50 배너 — '광고 제거' 구매자에겐 안 보인다. 로드 전·실패 시엔 자리를 차지하지 않는다.
 class BannerAdSlot extends StatefulWidget {
   const BannerAdSlot({super.key});
 
   static const _iosTest = 'ca-app-pub-3940256099942544/2934735716';
-  // TODO(출시 전): AdMob iOS 배너 광고 단위 ID. 비어 있으면 릴리스에선 안 뜬다.
-  static const _iosLive = '';
-  static String get _unitId => kDebugMode ? _iosTest : _iosLive;
+  static const _androidTest = 'ca-app-pub-3940256099942544/6300978111';
+  static const _iosLive = 'ca-app-pub-9773018240020529/9456527380';
+  static const _androidLive = 'ca-app-pub-9773018240020529/6690763248';
+  static String get _unitId => Platform.isAndroid
+      ? (kDebugMode ? _androidTest : _androidLive)
+      : (kDebugMode ? _iosTest : _iosLive);
 
-  static bool get enabled =>
-      Platform.isIOS && _unitId.isNotEmpty && !LocalStore.shared.adsRemoved;
+  static bool get enabled => _unitId.isNotEmpty && !LocalStore.shared.adsRemoved;
 
   @override
   State<BannerAdSlot> createState() => _BannerAdSlotState();
