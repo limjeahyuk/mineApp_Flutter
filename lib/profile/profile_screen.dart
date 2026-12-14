@@ -131,13 +131,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         actions: [
           CupertinoDialogAction(
-            onPressed: () => Navigator.of(ctx).pop(ctrl.text),
-            child: const Text('저장'),
-          ),
-          CupertinoDialogAction(
             isDefaultAction: true,
             onPressed: () => Navigator.of(ctx).pop(),
             child: const Text('취소'),
+          ),
+          CupertinoDialogAction(
+            onPressed: () => Navigator.of(ctx).pop(ctrl.text),
+            child: const Text('저장'),
           ),
         ],
       ),

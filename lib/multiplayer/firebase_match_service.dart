@@ -583,28 +583,34 @@ class FirebaseMatchService extends MatchService {
     _boardSub = node.onValue.listen((event) {
       final onBoard = onRemoteBoard;
       if (onBoard == null) return;
-      final snap = event.snapshot;
+      final root = event.snapshot.value;
       final board = SharedBoardState();
-      // children 순회로 인덱스 획득(RTDB의 배열 변환에 영향받지 않게).
-      for (final child in snap.child('reveal').children) {
-        final idx = int.tryParse(child.key ?? '');
-        if (idx != null) board.revealed.add(idx);
-      }
-      for (final child in snap.child('exploded').children) {
-        final idx = int.tryParse(child.key ?? '');
-        if (idx != null) board.exploded.add(idx);
-      }
-      for (final child in snap.child('flags').children) {
-        final idx = int.tryParse(child.key ?? '');
-        if (idx == null) continue;
-        if (child.value == myId) {
-          board.myFlags.add(idx);
-        } else {
-          board.oppFlags.add(idx);
-        }
+      if (root is Map) {
+        _rtdbEntries(root['reveal'], (idx, _) => board.revealed.add(idx));
+        _rtdbEntries(root['exploded'], (idx, _) => board.exploded.add(idx));
+        _rtdbEntries(root['flags'], (idx, v) {
+          (v == myId ? board.myFlags : board.oppFlags).add(idx);
+        });
       }
       onBoard(board);
     });
+  }
+
+  /// RTDB는 키가 작은 정수면 노드를 배열(List, 빈 자리는 null)로 돌려준다.
+  /// FlutterFire의 `DataSnapshot.children`은 이 배열 변환에서 RangeError로 터지므로
+  /// (보드 동기화가 통째로 멈춤) 원시 값을 직접 Map/List 둘 다 처리한다.
+  static void _rtdbEntries(Object? node, void Function(int idx, Object v) f) {
+    if (node is Map) {
+      node.forEach((k, v) {
+        final idx = int.tryParse('$k');
+        if (idx != null && v != null) f(idx, v);
+      });
+    } else if (node is List) {
+      for (var i = 0; i < node.length; i++) {
+        final v = node[i];
+        if (v != null) f(i, v);
+      }
+    }
   }
 
   void _observeEventsRtdb() {

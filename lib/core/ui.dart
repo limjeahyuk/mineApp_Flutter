@@ -329,7 +329,11 @@ Future<T?> showAppAlert<T>(
       title: Text(title),
       content: message == null ? null : Text(message),
       actions: [
-        for (final a in actions)
+        // iOS(SwiftUI role: .cancel)처럼 취소 버튼은 항상 왼쪽.
+        for (final a in [
+          ...actions.where((a) => a.isCancel),
+          ...actions.where((a) => !a.isCancel),
+        ])
           CupertinoDialogAction(
             isDestructiveAction: a.destructive,
             isDefaultAction: a.isCancel,

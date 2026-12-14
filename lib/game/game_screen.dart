@@ -1211,6 +1211,8 @@ class _BoardCodeSheetState extends State<_BoardCodeSheet> {
                   child: TextField(
                     controller: _input,
                     autocorrect: false,
+                    // 영문·숫자 코드 — 한글 자판이 먼저 뜨지 않게(대전 메뉴 코드 칸과 같음).
+                    keyboardType: TextInputType.visiblePassword,
                     textCapitalization: TextCapitalization.characters,
                     onSubmitted: (_) => _load(),
                     style: TextStyle(
