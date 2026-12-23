@@ -291,20 +291,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _modeCards(AppTheme t) => Column(
         children: [
-          Stack(children: [
-            _modeCard(t,
-                emoji: '🎯',
-                title: '솔로 플레이',
-                subtitle: '초급 · 중급 · 고급 난이도 도전',
-                color: AppTheme.soloAccent,
-                onTap: _pickSolo),
-            Positioned(
-              top: 0,
-              right: 0,
-              child: PracticeHelpButton(
-                  onTap: () => openPractice(context, OnboardKind.solo)),
-            ),
-          ]),
+          _modeCard(t,
+              emoji: '🎯',
+              title: '솔로 플레이',
+              subtitle: '초급 · 중급 · 고급 난이도 도전',
+              color: AppTheme.soloAccent,
+              onTap: _pickSolo),
           const SizedBox(height: 12),
           _modeCard(t,
               emoji: '🏁',
