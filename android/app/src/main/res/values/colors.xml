@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS LaunchScreen·AppTheme.bg(다크)와 같은 색 -->
+    <color name="splash_background">#161616</color>
+</resources>
