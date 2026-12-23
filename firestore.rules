@@ -30,9 +30,11 @@ service cloud.firestore {
       allow read, write: if signedIn() && request.auth.uid == uid;
     }
 
-    // 선물함 — 로그인 사용자 읽기 + 수령 표시 쓰기.
+    // 선물함 — 로그인 사용자 읽기 전용(수령 표시는 기기에 저장). 작성은 콘솔만.
+    // 쓰기를 열면 누구나 전체 사용자에게 코인 선물을 만들 수 있다.
     match /mailGifts/{id} {
-      allow read, write: if signedIn();
+      allow read: if signedIn();
+      allow write: if false;
     }
 
     // 공지 — 로그인 사용자 읽기 전용. 작성은 콘솔(관리자 SDK, 규칙 우회)만.
