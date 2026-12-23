@@ -17,7 +17,7 @@ class Purchases extends ChangeNotifier {
 
   static const coinPacks = {
     'com.imjaehyeog.MineApp.coins300': 300,
-    'com.imjaehyeog.MineApp.coins1000': 1000,
+    'com.imjaehyeog.MineApp.coins1500': 1500,
     'com.imjaehyeog.MineApp.coins3000': 3000,
   };
   /// Play Console은 상품 ID에 대문자를 못 쓴다.
