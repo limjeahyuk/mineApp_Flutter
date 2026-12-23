@@ -10,6 +10,7 @@ import '../core/ui.dart';
 import '../game/board_widget.dart';
 import '../game/item_dock.dart';
 import '../progression/title.dart' show TitleBadge;
+import '../shop/rewarded_ads.dart' show InterstitialAdManager;
 import 'bot_match_service.dart';
 import 'firebase_match_service.dart';
 import 'match_widgets.dart';
@@ -68,6 +69,7 @@ class _VersusScreenState extends State<VersusScreen>
   void _onVm() {
     if (vm.flow != _lastFlow) {
       _lastFlow = vm.flow;
+      if (vm.flow == RaceFlow.finished) InterstitialAdManager.shared.gameFinished();
       if (vm.flow != RaceFlow.racing) probing = false;
     }
     final d = vm.match?.difficulty;
@@ -81,6 +83,7 @@ class _VersusScreenState extends State<VersusScreen>
   void _close() {
     if (_closed) return;
     _closed = true;
+    InterstitialAdManager.shared.maybeShow(context);
     Navigator.of(context).pop();
   }
 

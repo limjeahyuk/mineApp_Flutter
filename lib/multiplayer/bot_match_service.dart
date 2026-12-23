@@ -125,9 +125,7 @@ class BotMatchService extends MatchService {
   void _startSpeedBot(MatchInfo info) {
     _moveTimer?.cancel();
     _botModel?.dispose();
-    final m = GameModel()
-      ..difficulty = info.difficulty
-      ..recordsWins = false;
+    final m = GameModel()..difficulty = info.difficulty;
     m.startSeededGame(info.seed, safeR: info.safeR, safeC: info.safeC);
     _botModel = m;
     _knownMines.clear();

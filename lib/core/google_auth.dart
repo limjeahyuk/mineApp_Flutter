@@ -25,7 +25,7 @@ class GoogleAuth {
     }
   }
 
-  static Future<void> _ensureInit() async {
+  static Future<void> ensureInit() async {
     if (_initialized) return;
     await GoogleSignIn.instance.initialize(
       // iOS는 GoogleService-Info의 iOS 클라이언트, Android는 SHA-1 클라이언트(자동) + 웹(server) 클라이언트.
@@ -37,7 +37,7 @@ class GoogleAuth {
 
   static Future<LinkOutcome> signIn() async {
     try {
-      await _ensureInit();
+      await ensureInit();
       final account =
           await GoogleSignIn.instance.authenticate(scopeHint: const ['email']);
       final idToken = account.authentication.idToken;

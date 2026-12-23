@@ -376,6 +376,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  static const _syncLater = '연동은 됐지만 기록을 아직 불러오지 못했어요. 연결되면 자동으로 다시 시도해요.';
+
   /// 연동 결과(Apple·Google 공통) — 데이터 동기화(머지) + 안내 메시지.
   Future<void> _runLogin(Future<LinkOutcome> Function() login) async {
     setState(() {
@@ -386,11 +388,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
     String? msg;
     switch (outcome) {
       case LinkLinked(:final uid, :final suggestedName):
-        await CloudBackup.syncAfterLink(uid, suggestedName);
-        msg = '연동 완료! 이제 기기를 바꿔도 기록이 복구돼요.';
+        msg = await CloudBackup.syncAfterLink(uid, suggestedName)
+            ? '연동 완료! 이제 기기를 바꿔도 기록이 복구돼요.'
+            : _syncLater;
       case LinkSwitched(:final uid, :final suggestedName):
-        await CloudBackup.syncAfterLink(uid, suggestedName);
-        msg = '기존 계정의 기록을 불러왔어요.';
+        msg = await CloudBackup.syncAfterLink(uid, suggestedName)
+            ? '기존 계정의 기록을 불러왔어요.'
+            : _syncLater;
       case LinkCancelled():
         break;
       case LinkFailed(:final error):

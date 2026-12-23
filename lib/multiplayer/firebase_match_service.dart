@@ -10,6 +10,13 @@ import '../core/board.dart';
 import '../core/local_store.dart';
 import 'multiplayer.dart';
 
+/// 점유한 남의 대기방.
+typedef _Claim = ({
+  MatchInfo info,
+  DocumentReference<Map<String, dynamic>> ref,
+  String hostId,
+});
+
 /// Firestore(named DB `mineappdatabase`) 매치메이킹 + RTDB 공유보드 동기화.
 /// Swift `FirebaseMatchService`를 그대로 이식 — **같은 컬렉션/노드 스키마**라 iOS와 크로스플레이된다.
 /// (Swift의 Firestore 보드 폴백 #else 경로는 RTDB가 항상 있는 Dart에선 죽은 코드라 생략)
@@ -61,6 +68,15 @@ class FirebaseMatchService extends MatchService {
   Completer<MatchInfo>? _rematchCont;
   int _lastAdvancedRound = 0;
 
+  // 검색 취소 감지 — leave()마다 올라간다. 취소 뒤에 끝난 비동기 작업이 남의 방을 점유하거나
+  // 빈 방을 만들어 상대를 혼자 기다리게 하지 않도록, 각 단계에서 값이 그대로인지 확인한다.
+  int _session = 0;
+  Completer<MatchInfo>? _waitCont;
+
+  void _checkAlive(int session) {
+    if (session != _session) throw MatchError.cancelled;
+  }
+
   // RTDB 공유 보드 노드: boards/<id>/r<round>, 이벤트: .../events
   DatabaseReference? _boardRef;
   StreamSubscription? _boardSub;
@@ -87,11 +103,12 @@ class FirebaseMatchService extends MatchService {
 
   @override
   Future<MatchInfo> find(Difficulty difficulty, RaceRule rule) async {
+    final session = _session;
     await _ensureSignedIn();
     final claimed =
-        await _scanAndClaim(difficulty, rule, hostRoom: null);
-    if (claimed != null) return claimed.$1;
-    return _hostAndWait(
+        await _scanAndClaim(difficulty, rule, session, hostRoom: null);
+    if (claimed != null) return _joinAsGuest(claimed);
+    return _hostAndWait(session,
         difficulty: difficulty,
         roomCode: null,
         rule: rule,
@@ -100,9 +117,10 @@ class FirebaseMatchService extends MatchService {
   }
 
   /// 대기열에서 같은 난이도·규칙 방을 찾아 점유. hostRoom이 있으면 그보다 '큰' id만(타이브레이커).
-  Future<(MatchInfo, DocumentReference<Map<String, dynamic>>)?> _scanAndClaim(
-      Difficulty difficulty, RaceRule rule,
+  Future<_Claim?> _scanAndClaim(
+      Difficulty difficulty, RaceRule rule, int session,
       {DocumentReference<Map<String, dynamic>>? hostRoom}) async {
+    _checkAlive(session);
     final waiting = await _matches
         .where('status', isEqualTo: 'waiting')
         .where('difficulty', isEqualTo: difficulty.label)
@@ -111,8 +129,12 @@ class FirebaseMatchService extends MatchService {
     for (final doc in waiting.docs) {
       if (hostRoom != null && doc.id.compareTo(hostRoom.id) <= 0) continue;
       if (_isStale(doc)) continue;
-      final info = await _claim(doc, desiredRule: rule);
-      if (info != null) return (info, _matches.doc(doc.id));
+      try {
+        final claimed = await _claim(doc, session, desiredRule: rule);
+        if (claimed != null) return claimed;
+      } on FirebaseException {
+        continue; // 그새 지워진 방 등 — 다음 방을 본다
+      }
     }
     return null;
   }
@@ -128,10 +150,12 @@ class FirebaseMatchService extends MatchService {
 
   @override
   Future<MatchInfo> createRoom(Difficulty difficulty, RaceRule rule) async {
+    final session = _session;
     await _ensureSignedIn();
+    _checkAlive(session);
     final code = RoomCode.generate();
     onRoomCode?.call(code);
-    return _hostAndWait(
+    return _hostAndWait(session,
         difficulty: difficulty,
         roomCode: code,
         rule: rule,
@@ -142,23 +166,25 @@ class FirebaseMatchService extends MatchService {
   @override
   Future<MatchInfo> joinRoom(String code) async {
     final normalized = RoomCode.normalize(code);
+    final session = _session;
     return _firstResult(const Duration(seconds: 10), () async {
       await _ensureSignedIn();
-      return _lookupRoom(normalized);
+      return _lookupRoom(normalized, session);
     });
   }
 
-  Future<MatchInfo> _lookupRoom(String normalized) async {
+  Future<MatchInfo> _lookupRoom(String normalized, int session) async {
     var sawRoom = false;
     for (var attempt = 0; attempt < 4; attempt++) {
+      _checkAlive(session);
       final found = await _matches
           .where('roomCode', isEqualTo: normalized)
           .limit(8)
           .get();
       if (found.docs.isNotEmpty) sawRoom = true;
       for (final doc in found.docs) {
-        final info = await _claim(doc);
-        if (info != null) return info;
+        final claimed = await _claim(doc, session);
+        if (claimed != null) return _joinAsGuest(claimed);
       }
       if (attempt < 3) {
         await Future.delayed(const Duration(milliseconds: 700));
@@ -177,14 +203,19 @@ class FirebaseMatchService extends MatchService {
       if (!completer.isCompleted) completer.completeError(e);
     });
     Future.delayed(timeout, () {
-      if (!completer.isCompleted) completer.completeError(MatchError.roomNotFound);
+      if (completer.isCompleted) return;
+      _session++; // 늦게 끝난 조회가 방을 점유하지 못하게 한다
+      completer.completeError(MatchError.roomNotFound);
     });
     return completer.future;
   }
 
   /// 대기 매치를 점유한다. 쿼리 스냅샷 데이터를 그대로 쓰고 update로만 점유(named DB 안정 경로).
-  Future<MatchInfo?> _claim(QueryDocumentSnapshot<Map<String, dynamic>> doc,
+  /// 내 상태(_matchRef 등)는 건드리지 않는다 — 점유가 확정된 뒤 [_joinAsGuest]가 옮긴다.
+  Future<_Claim?> _claim(
+      QueryDocumentSnapshot<Map<String, dynamic>> doc, int session,
       {RaceRule? desiredRule}) async {
+    _checkAlive(session);
     final d = doc.data();
     final status = d['status'] as String?;
     final rule = RaceRuleX.fromKey(d['rule'] as String?);
@@ -223,31 +254,51 @@ class FirebaseMatchService extends MatchService {
       },
     });
 
-    _matchRef = ref;
-    _opponentId = hostId;
-    _isHost = false;
-    _round = 0;
+    if (session != _session) {
+      _abandon(ref); // 점유하는 사이 내가 나갔다
+      throw MatchError.cancelled;
+    }
+
     final players = d['players'] as Map?;
     final host = players?[hostId] as Map?;
-    return MatchInfo(
-      seed: seedNum.toInt(),
-      difficulty: difficulty,
-      safeR: safeR,
-      safeC: safeC,
-      opponentName: (host?['name'] as String?) ?? '상대',
-      rule: rule,
-      opponentTitle: (host?['title'] as String?) ?? '',
+    return (
+      ref: ref,
+      hostId: hostId,
+      info: MatchInfo(
+        seed: seedNum.toInt(),
+        difficulty: difficulty,
+        safeR: safeR,
+        safeC: safeC,
+        opponentName: (host?['name'] as String?) ?? '상대',
+        rule: rule,
+        opponentTitle: (host?['title'] as String?) ?? '',
+      ),
     );
   }
 
+  MatchInfo _joinAsGuest(_Claim c) {
+    _matchRef = c.ref;
+    _opponentId = c.hostId;
+    _isHost = false;
+    _round = 0;
+    return c.info;
+  }
+
+  /// 점유했지만 쓰지 않을 방 — '나감'으로 남겨 호스트가 없는 상대를 기다리지 않게 한다.
+  /// (대기로 되돌리면 이미 매칭을 본 호스트는 상대 없는 판에 갇힌다)
+  void _abandon(DocumentReference<Map<String, dynamic>> ref) =>
+      ref.update({'players.$myId.phase': 'left'}).ignore();
+
   /// 새 매치(status=waiting)를 만들고 상대 입장을 기다린다. 세 경로(입장/재훑기/타임아웃)를 경쟁.
-  Future<MatchInfo> _hostAndWait({
+  Future<MatchInfo> _hostAndWait(
+    int session, {
     required Difficulty difficulty,
     required String? roomCode,
     required RaceRule rule,
     required bool rescan,
     required int? waitTimeout,
   }) async {
+    _checkAlive(session);
     final seed = _randomSeed();
     final safeR = difficulty.rows ~/ 2;
     final safeC = difficulty.cols ~/ 2;
@@ -276,9 +327,19 @@ class FirebaseMatchService extends MatchService {
       },
     };
     if (roomCode != null) data['roomCode'] = roomCode;
-    await ref.set(data);
+    // 오프라인이면 쓰기가 끝나지 않으므로 제한 시간을 둔다(무한 로딩 방지).
+    try {
+      await ref.set(data).timeout(const Duration(seconds: 15));
+    } on TimeoutException {
+      ref.delete().ignore(); // 뒤늦게 연결돼도 빈 방이 남지 않게
+      rethrow;
+    }
+    if (session != _session) {
+      ref.delete().ignore();
+      throw MatchError.cancelled;
+    }
 
-    final completer = Completer<MatchInfo>();
+    final completer = _waitCont = Completer<MatchInfo>();
 
     // (A) 내 방에 상대가 입장(status=active)하면 내가 호스트.
     final sub = ref.snapshots().listen((snap) {
@@ -321,26 +382,22 @@ class FirebaseMatchService extends MatchService {
         while (!completer.isCompleted) {
           await Future.delayed(const Duration(seconds: 1));
           if (completer.isCompleted) return;
-          (MatchInfo, DocumentReference<Map<String, dynamic>>)? claimed;
+          _Claim? claimed;
           try {
-            claimed = await _scanAndClaim(difficulty, rule, hostRoom: ref);
+            claimed = await _scanAndClaim(difficulty, rule, session,
+                hostRoom: ref);
           } catch (_) {
             continue;
           }
           if (claimed == null) continue;
           if (completer.isCompleted) {
-            // 호스트 리스너가 이미 이김 → 방금 점유한 방을 대기로 복구.
-            await claimed.$2.update({
-              'status': 'waiting',
-              'guestId': FieldValue.delete(),
-              'players.$myId': FieldValue.delete(),
-            });
+            _abandon(claimed.ref); // 호스트 리스너가 이미 이김
           } else {
-            // 내가 게스트로 매칭됨(_claim이 상태 세팅). 내 대기방 정리.
-            completer.complete(claimed.$1);
-            await _listener?.cancel();
+            // 내가 게스트로 매칭됨. 내 대기방 정리.
+            _listener?.cancel();
             _listener = null;
-            await ref.delete();
+            completer.complete(_joinAsGuest(claimed));
+            ref.delete().ignore();
           }
           return;
         }
@@ -349,13 +406,13 @@ class FirebaseMatchService extends MatchService {
 
     // (C) 타임아웃 → 무한 로딩 대신 noOpponent.
     if (waitTimeout != null) {
-      Future.delayed(Duration(seconds: waitTimeout), () async {
+      Future.delayed(Duration(seconds: waitTimeout), () {
         if (completer.isCompleted) return;
-        await _listener?.cancel();
+        _listener?.cancel();
         _listener = null;
-        await ref.delete();
         _matchRef = null;
         completer.completeError(MatchError.noOpponent);
+        ref.delete().ignore();
       });
     }
 
@@ -458,7 +515,7 @@ class FirebaseMatchService extends MatchService {
       'players.$oppId.phase': 'playing',
       'players.$oppId.elapsed': 0,
       'players.$oppId.score': 0,
-    });
+    }).ignore();
   }
 
   MatchInfo? _matchInfo(Map<String, dynamic>? d, String oppId) {
@@ -498,7 +555,14 @@ class FirebaseMatchService extends MatchService {
     if (ref == null) return;
     _listener?.cancel();
     _listener = ref.snapshots().listen((snap) {
-      if (!snap.exists) return;
+      if (!snap.exists) {
+        // 방이 서버에서 사라졌다 = 상대가 이미 정리하고 나갔다.
+        if (!snap.metadata.isFromCache && !_opponentDone) {
+          _opponentDone = true;
+          onOpponentLeft?.call();
+        }
+        return;
+      }
       final d = snap.data();
       final oppId = _opponentId;
       final players = d?['players'] as Map?;
@@ -646,7 +710,7 @@ class FirebaseMatchService extends MatchService {
       'players.$myId.phase': phase.key,
       'players.$myId.elapsed': elapsed,
       'players.$myId.score': score,
-    });
+    }).ignore();
   }
 
   // MARK: - 지뢰 대결(공유 보드) 동기화 — RTDB
@@ -689,6 +753,12 @@ class FirebaseMatchService extends MatchService {
 
   @override
   void leave() {
+    _session++;
+    final waiting = _waitCont;
+    _waitCont = null;
+    if (waiting != null && !waiting.isCompleted) {
+      waiting.completeError(MatchError.cancelled); // 큐 재훑기·타임아웃도 여기서 멈춘다
+    }
     _resolveRematchError(MatchError.cancelled);
     _listener?.cancel();
     _listener = null;
@@ -709,9 +779,9 @@ class FirebaseMatchService extends MatchService {
 
     if (ref != null) {
       if (isLast) {
-        ref.delete();
+        ref.delete().ignore();
       } else {
-        ref.update({'players.$myId.phase': 'left'});
+        ref.update({'players.$myId.phase': 'left'}).ignore();
       }
     }
     _matchRef = null;

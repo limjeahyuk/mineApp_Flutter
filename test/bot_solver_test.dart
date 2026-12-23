@@ -9,9 +9,7 @@ import 'package:mine_app/multiplayer/multiplayer.dart';
 
 /// 봇이 한 판을 끝까지 둔다(스피드 규칙). (이김?, 클릭 수, 찍은 수)
 (bool, int, int) playOut(Difficulty d, int seed, BotSolver solver) {
-  final m = GameModel()
-    ..difficulty = d
-    ..recordsWins = false;
+  final m = GameModel()..difficulty = d;
   final sr = d.rows ~/ 2, sc = d.cols ~/ 2;
   m.startSeededGame(seed, safeR: sr, safeC: sc);
   final known = <int>{};

@@ -40,6 +40,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   bool showWinPopup = false;
   int? winRank; // 클리어 시 전체 등수(로딩 중·오프라인이면 null)
   bool rankLoading = false;
+  bool _adCounted = false; // 이 판을 전면 광고 횟수에 셌는지
   Map<String, dynamic>? pendingResume; // 이어하기 제안 대기(앱 종료 후 복원)
 
   GameState _lastState = GameState.ready;
@@ -106,6 +107,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     game.removeListener(_onGameChanged);
     game.dispose();
     _coinToast.dispose();
+    setAppOrientation(); // 초대 링크로 닫혀도 가로 허용이 남지 않게
     super.dispose();
   }
 
@@ -115,7 +117,11 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       final snap = game.makeResumeSnapshot();
-      if (snap != null) _s.saveSoloResume(jsonEncode(snap));
+      if (snap != null) {
+        _s.saveSoloResume(jsonEncode(snap));
+      } else if (pendingResume == null) {
+        _s.clearSoloResume(); // 새 판으로 바꿨으면 예전 판을 이어하라고 묻지 않는다
+      }
     }
   }
 
@@ -125,6 +131,11 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       _lastState = st;
       if (st != GameState.playing) probing = false; // 끝/리셋되면 아이템 발동 해제
       showLossPopup = st == GameState.lost;
+      if (st == GameState.ready) _adCounted = false;
+      if ((st == GameState.won || st == GameState.lost) && !_adCounted) {
+        _adCounted = true; // 이어하기로 여러 번 져도 한 판으로 센다
+        InterstitialAdManager.shared.gameFinished();
+      }
       if (st == GameState.won) {
         Haptics.success();
         _s.clearSoloResume();
@@ -161,17 +172,20 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   void _restartGame() {
     setState(() => flagMode = false);
     game.resetCurrentGame();
+    InterstitialAdManager.shared.maybeShow(context);
   }
 
   /// 새 판 생성 — 깃발 모드를 끈 상태로.
   void _startNewBoard() {
     setState(() => flagMode = false);
     game.newGame();
+    InterstitialAdManager.shared.maybeShow(context);
   }
 
   /// 홈으로 — 진행 중 판은 버린다(이어하기는 앱 종료 후 복원용).
   void _goHome() {
     Haptics.tap();
+    InterstitialAdManager.shared.maybeShow(context);
     _s.clearSoloResume();
     setAppOrientation();
     Navigator.of(context).pop();
@@ -800,7 +814,6 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
               fill: AppTheme.dangerRed,
               onTap: () {
                 _startNewBoard();
-                InterstitialAdManager.shared.maybeShow();
               }),
           const SizedBox(height: 14),
           _textLink(t, '보드 보기', () => setState(() => showLossPopup = false)),
@@ -892,7 +905,6 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                       fill: AppTheme.accentGreen, onTap: () {
                     setState(() => showWinPopup = false);
                     _startNewBoard();
-                    InterstitialAdManager.shared.maybeShow();
                   }),
                   const SizedBox(height: 12),
                   _bigButton(t,
@@ -900,7 +912,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                       icon: CupertinoIcons.house_fill,
                       fill: t.fillElevated,
                       fg: t.text, onTap: () {
-                    InterstitialAdManager.shared.maybeShow();
+                    InterstitialAdManager.shared.maybeShow(context);
                     showWinPopup = false;
                     _s.clearSoloResume();
                     setAppOrientation();

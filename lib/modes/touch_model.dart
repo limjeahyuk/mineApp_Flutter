@@ -93,8 +93,11 @@ class TouchModel extends ChangeNotifier {
     startShared(seed: Random().nextInt(1 << 32), asHost: true);
   }
 
+  bool _disposed = false;
+
   @override
   void dispose() {
+    _disposed = true;
     _timer?.cancel();
     tick.dispose();
     super.dispose();
@@ -567,6 +570,7 @@ class TouchModel extends ChangeNotifier {
     stunned = true;
     notifyListeners();
     Future.delayed(const Duration(milliseconds: 1500), () {
+      if (_disposed) return;
       stunned = false;
       notifyListeners();
     });
@@ -577,6 +581,7 @@ class TouchModel extends ChangeNotifier {
     blasts.add(b);
     notifyListeners();
     Future.delayed(const Duration(milliseconds: 600), () {
+      if (_disposed) return;
       blasts.removeWhere((x) => x.id == b.id);
       notifyListeners();
     });

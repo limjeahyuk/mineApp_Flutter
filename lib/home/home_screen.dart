@@ -95,6 +95,8 @@ class _HomeScreenState extends State<HomeScreen> {
       final list = await NoticeService().fetchActive();
       if (!mounted) return;
       setState(() => _notices = list);
+      // 불러오는 사이 게임에 들어갔으면 플레이 위에 띄우지 않는다.
+      if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
       for (final n in list) {
         if (n.showPopup && !_s.isNoticeDismissedToday(n.id)) {
           await showNoticePopup(context, n);

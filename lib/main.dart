@@ -27,6 +27,7 @@ Future<void> main() async {
     debounce?.cancel();
     debounce = Timer(const Duration(seconds: 1), CloudBackup.backupIfLinked);
   };
+  if (LocalStore.shared.mergePending) CloudBackup.backupIfLinked();
   runApp(const MineApp());
   // 맞춤형 광고 추적 동의(ATT)는 앱이 활성화된 뒤에만 뜨므로 첫 프레임 후 요청하고,
   // 그 결과를 반영해 광고 SDK를 시작한다(Swift RootView.task).

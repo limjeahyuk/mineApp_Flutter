@@ -184,21 +184,26 @@ class _ShopScreenState extends State<ShopScreen>
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _sectionLabel(t, '코인 충전', _gold),
+              _sectionLabel(t, '광고 제거', AppTheme.accentBlue),
               const SizedBox(height: 10),
-              for (final e in Purchases.coinPacks.entries) ...[
-                _productRow(t,
-                    id: e.key,
-                    leading: const GoldenMineIcon(size: 28),
-                    title: '${formatNumber(e.value)} 코인'),
-                const SizedBox(height: 10),
-              ],
               _productRow(t,
                   id: Purchases.removeAdsId,
                   leading: SfIcon(CupertinoIcons.nosign, 22, t.textSecondary),
                   title: '광고 제거',
-                  subtitle: '판이 끝날 때 나오는 광고를 영구히 없애요',
+                  subtitle: '배너·전면 광고를 영구히 없애요',
                   owned: _s.adsRemoved),
+              if (Purchases.sellsCoins) ...[
+                const SizedBox(height: 18),
+                _sectionLabel(t, '코인 충전', _gold),
+                const SizedBox(height: 10),
+                for (final e in Purchases.coinPacks.entries) ...[
+                  _productRow(t,
+                      id: e.key,
+                      leading: const GoldenMineIcon(size: 28),
+                      title: '${formatNumber(e.value)} 코인'),
+                  const SizedBox(height: 10),
+                ],
+              ],
               const SizedBox(height: 4),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -207,7 +212,9 @@ class _ShopScreenState extends State<ShopScreen>
                       ? '상품 불러오는 중…'
                       : iap.products.isEmpty
                           ? '지금은 상품을 불러올 수 없어요'
-                          : '결제는 Apple ID로 처리돼요',
+                          : Purchases.sellsCoins
+                              ? '결제는 Apple ID로 처리돼요'
+                              : '결제는 Google 계정으로 처리돼요',
                       style: TextStyle(color: t.textTertiary, fontSize: 11)),
                   PlainButton(
                     onTap: iap.restore,

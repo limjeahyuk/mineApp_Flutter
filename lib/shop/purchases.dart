@@ -3,11 +3,13 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:in_app_purchase_android/billing_client_wrappers.dart';
+import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 
 import '../core/local_store.dart';
 
-/// 인앱 결제(iOS 먼저) — 코인 묶음(소모성) + 광고 제거(비소모성).
-/// 상품 ID는 App Store Connect에 같은 값으로 등록해야 목록에 뜬다.
+/// 인앱 결제 — 광고 제거(비소모성, iOS·Android) + 코인 묶음(소모성, iOS만).
+/// 상품 ID는 App Store Connect·Play Console에 같은 값으로 등록해야 목록에 뜬다.
 /// ponytail: 영수증 서버 검증 없음(클라이언트 지급) — 부정 결제가 문제되면 서버 검증 추가.
 class Purchases extends ChangeNotifier {
   Purchases._();
@@ -18,10 +20,16 @@ class Purchases extends ChangeNotifier {
     'com.imjaehyeog.MineApp.coins1000': 1000,
     'com.imjaehyeog.MineApp.coins3000': 3000,
   };
-  static const removeAdsId = 'com.imjaehyeog.MineApp.removeads';
+  /// Play Console은 상품 ID에 대문자를 못 쓴다.
+  static final removeAdsId = Platform.isAndroid
+      ? 'com.imjaehyeog.mineapp.removeads'
+      : 'com.imjaehyeog.MineApp.removeads';
 
-  /// 이번엔 iOS만 판다(안드로이드는 Play 결제 붙일 때 켠다).
-  static bool get supported => !kIsWeb && Platform.isIOS;
+  static bool get supported =>
+      !kIsWeb && (Platform.isIOS || Platform.isAndroid);
+
+  /// 코인 묶음은 iOS만 판다.
+  static bool get sellsCoins => !kIsWeb && Platform.isIOS;
 
   final _iap = InAppPurchase.instance;
   StreamSubscription<List<PurchaseDetails>>? _sub;
@@ -40,6 +48,12 @@ class Purchases extends ChangeNotifier {
     if (!supported || _sub != null) return;
     _sub = _iap.purchaseStream.listen(_onPurchases, onError: (_) {});
     await loadProducts();
+    if (Platform.isAndroid) {
+      // Play는 앱이 꺼진 사이 승인된 결제를 다시 물어봐야 알려 준다(3일 안에 확인하지 않으면 자동 환불).
+      try {
+        await _iap.restorePurchases();
+      } catch (_) {}
+    }
   }
 
   Future<void> loadProducts() async {
@@ -49,7 +63,7 @@ class Purchases extends ChangeNotifier {
     try {
       if (await _iap.isAvailable()) {
         final res = await _iap
-            .queryProductDetails({...coinPacks.keys, removeAdsId});
+            .queryProductDetails({if (sellsCoins) ...coinPacks.keys, removeAdsId});
         products = {for (final p in res.productDetails) p.id: p};
       }
     } catch (_) {}
@@ -70,7 +84,7 @@ class Purchases extends ChangeNotifier {
         await _iap.buyConsumable(purchaseParam: param);
       }
     } catch (_) {
-      _done(null);
+      _done('결제를 시작하지 못했어요. 잠시 후 다시 시도해 주세요');
     }
   }
 
@@ -78,8 +92,11 @@ class Purchases extends ChangeNotifier {
     if (!supported) return;
     try {
       await _iap.restorePurchases();
-      // 복원할 게 없으면 스트림에 아무것도 안 온다 — 이미 복원된 상태면 그걸 알려 준다.
-      if (LocalStore.shared.adsRemoved) onMessage?.call('광고 제거가 적용되어 있어요');
+      // 복원할 게 없으면 스트림에 아무것도 안 온다 — 잠깐 기다렸다가 결과를 알려 준다.
+      await Future<void>.delayed(const Duration(seconds: 1));
+      onMessage?.call(LocalStore.shared.adsRemoved
+          ? '광고 제거가 적용되어 있어요'
+          : '복원할 구매 내역이 없어요');
     } catch (_) {
       onMessage?.call('구매 내역을 불러오지 못했어요');
     }
@@ -87,8 +104,16 @@ class Purchases extends ChangeNotifier {
 
   Future<void> _onPurchases(List<PurchaseDetails> list) async {
     for (final p in list) {
+      // Android 복원은 아직 결제가 안 끝난 건도 '복원됨'으로 준다 — 결제가 끝나야 지급한다.
+      if (p is GooglePlayPurchaseDetails &&
+          p.billingClientPurchase.purchaseState !=
+              PurchaseStateWrapper.purchased &&
+          p.status == PurchaseStatus.restored) {
+        continue;
+      }
       switch (p.status) {
-        case PurchaseStatus.pending:
+        case PurchaseStatus.pending: // 가족 승인 요청 등 — 승인되면 purchased로 다시 온다
+          _done('승인을 기다리고 있어요. 승인되면 자동으로 지급돼요');
           continue;
         case PurchaseStatus.purchased:
         case PurchaseStatus.restored:
@@ -107,6 +132,8 @@ class Purchases extends ChangeNotifier {
     final coins = coinPacks[p.productID];
     if (coins != null) {
       if (p.status == PurchaseStatus.restored) return; // 소모성은 복원 대상이 아니다
+      final id = p.purchaseID;
+      if (id != null && !s.markPurchaseDelivered(id)) return _done(null);
       s.addCoins(coins);
       _done('🪙 +$coins 코인 충전됐어요!');
     } else if (p.productID == removeAdsId) {

@@ -291,10 +291,15 @@ class LocalStore extends ChangeNotifier {
   void addCoins(int amount) {
     if (amount <= 0) return;
     _prefs.setInt(_kCoins, coins + amount);
+    refreshAchievements(); // 코인 보유 칭호
     _changed();
   }
 
-  /// '광고 제거' 구매 여부 — 전면 광고만 끈다(보상형 광고는 사용자가 고르는 것이라 그대로).
+  /// 마지막 전면 광고 뒤로 끝난 판 수.
+  int get gamesSinceAd => _prefs.getInt('ads.gamesSinceAd') ?? 0;
+  set gamesSinceAd(int v) => _prefs.setInt('ads.gamesSinceAd', v);
+
+  /// '광고 제거' 구매 여부 — 배너·전면 광고를 끈다(보상형 광고는 사용자가 고르는 것이라 그대로).
   bool get adsRemoved => _prefs.getBool(_kAdsRemoved) ?? false;
   set adsRemoved(bool v) {
     if (v == adsRemoved) return;
@@ -368,7 +373,13 @@ class LocalStore extends ChangeNotifier {
     for (final d in Difficulty.values) {
       final list = _records.where((e) => e.difficulty == d.label).toList()
         ..sort((a, b) => b.date.compareTo(a.date));
-      kept.addAll(list.take(50));
+      final recent = list.take(50).toList();
+      kept.addAll(recent);
+      // 최고 기록은 50판이 지나도 남긴다(사라지면 더 느린 기록이 신기록으로 랭킹에 올라간다).
+      if (list.length > 50) {
+        final best = list.reduce((a, b) => b.timeSec < a.timeSec ? b : a);
+        if (!recent.contains(best)) kept.add(best);
+      }
     }
     _records = kept;
   }
@@ -384,9 +395,12 @@ class LocalStore extends ChangeNotifier {
     return best;
   }
 
-  /// 난이도별 내 클리어 횟수.
-  int soloClearCount(Difficulty d) =>
-      _records.where((e) => e.difficulty == d.label).length;
+  /// 난이도별 내 클리어 횟수. 기록은 최근 50개만 남으므로 누적 카운터를 따로 둔다
+  /// (카운터가 없던 예전 데이터는 남아 있는 기록 수에서 이어 센다).
+  int soloClearCount(Difficulty d) => max(
+      _prefs.getInt(_soloClearsKey(d)) ?? 0,
+      _records.where((e) => e.difficulty == d.label).length);
+  static String _soloClearsKey(Difficulty d) => 'stats.soloClears.${d.code}';
 
   /// 난이도별 내 최근 기록(최신순).
   List<ScoreEntry> recentLocal(Difficulty d, {int limit = 10}) {
@@ -400,6 +414,7 @@ class LocalStore extends ChangeNotifier {
   bool recordSolo(Difficulty d, int timeSec) {
     final prev = soloBest(d);
     final isBest = prev == null || timeSec < prev;
+    _prefs.setInt(_soloClearsKey(d), soloClearCount(d) + 1);
     _records.add(ScoreEntry(
         name: nickname,
         difficulty: d.label,
@@ -662,6 +677,20 @@ class LocalStore extends ChangeNotifier {
     return newly;
   }
 
+  // ── 인앱 결제 지급 내역 ──
+  /// 이미 지급한 거래면 false. StoreKit은 완료 처리 전 종료·환불 때 같은 거래를 다시 보내므로
+  /// 거래 ID로 한 번만 지급한다. 계정 삭제 후에도 유지(wipe 대상 접두사 아님).
+  bool markPurchaseDelivered(String id) {
+    final done = _prefs.getStringList('iap.delivered') ?? const [];
+    if (done.contains(id)) return false;
+    _prefs.setStringList('iap.delivered', [...done, id]);
+    return true;
+  }
+
+  /// 연동했지만 클라우드 기록을 아직 못 읽어 온 상태 — 이때 백업하면 클라우드 기록을 덮어쓴다.
+  bool get mergePending => _prefs.getBool('ranking.mergePending') ?? false;
+  set mergePending(bool v) => _prefs.setBool('ranking.mergePending', v);
+
   // ── 클라우드 백업/복원 (Swift UserBackupService 스키마) ──
 
   /// users/{uid}에 저장할 페이로드 — Swift `UserBackupService.save`와 같은 필드.
@@ -680,6 +709,7 @@ class LocalStore extends ChangeNotifier {
             'date': e.date.millisecondsSinceEpoch / 1000.0,
           }
       ],
+      'soloClears': {for (final d in Difficulty.values) d.label: soloClearCount(d)},
       'raceWins': raceWins,
       'raceLosses': raceLosses,
       'raceDraws': raceDraws,
@@ -722,6 +752,15 @@ class LocalStore extends ChangeNotifier {
     }
     String key(ScoreEntry e) =>
         '${e.difficulty}|${e.timeSec}|${e.date.millisecondsSinceEpoch ~/ 1000}';
+    final sameDevice = (d['lastSyncedDeviceId'] as String?) == deviceId;
+    final clears = d['soloClears'] as Map?;
+    for (final diff in Difficulty.values) {
+      final local = soloClearCount(diff);
+      final cloud = (clears?[diff.label] as num?)?.toInt() ??
+          remote.where((e) => e.difficulty == diff.label).length;
+      _prefs.setInt(
+          _soloClearsKey(diff), sameDevice ? max(local, cloud) : local + cloud);
+    }
     final seen = <String>{};
     _records = [
       for (final e in [..._records, ...remote])
@@ -730,7 +769,6 @@ class LocalStore extends ChangeNotifier {
     _trim();
     _persistRecords();
 
-    final sameDevice = (d['lastSyncedDeviceId'] as String?) == deviceId;
     int m(int local, String k) => sameDevice ? max(local, i(k)) : local + i(k);
     _prefs.setInt(_kRaceWins, m(raceWins, 'raceWins'));
     _prefs.setInt(_kRaceLosses, m(raceLosses, 'raceLosses'));

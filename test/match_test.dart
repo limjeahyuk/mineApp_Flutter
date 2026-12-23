@@ -114,6 +114,38 @@ void main() {
     h.leave();
     g.leave();
   });
+
+  test('검색을 취소하면 남의 방을 점유하지 않고 빈 방도 남기지 않는다', () async {
+    final fs = FakeFirebaseFirestore();
+    final g = guest(fs);
+
+    // 방을 만들고 기다리다 취소 — 대기는 cancelled로 끝난다.
+    final waiting = g.find(Difficulty.beginner, RaceRule.speed);
+    final cancelled = expectLater(waiting, throwsA(MatchError.cancelled));
+    await Future.delayed(const Duration(milliseconds: 50));
+    g.leave();
+    await cancelled;
+
+    // 큐 재훑기(1초 간격)가 살아 있었다면 이 방을 점유했을 시간.
+    final h = host(fs);
+    unawaited(h.find(Difficulty.beginner, RaceRule.speed));
+    await Future.delayed(const Duration(milliseconds: 1300));
+    final docs = (await fs.collection('matches').get()).docs;
+    expect(docs.single.data()['status'], 'waiting');
+    expect(docs.single.data()['hostId'], 'host-id');
+    h.leave();
+  });
+
+  test('로그인·점유가 끝나기 전에 나가면 방을 만들지 않는다', () async {
+    final fs = FakeFirebaseFirestore();
+    final g = guest(fs);
+    final f = expectLater(g.createRoom(Difficulty.beginner, RaceRule.speed),
+        throwsA(MatchError.cancelled));
+    g.leave();
+    await f;
+    expect((await fs.collection('matches').get()).docs, isEmpty);
+  });
 }
 
-void unawaited(Future<void> f) {}
+// 나가기로 끝나는 대기(MatchError.cancelled)는 무시한다.
+void unawaited(Future<void> f) => f.ignore();

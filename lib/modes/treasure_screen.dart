@@ -9,6 +9,7 @@ import '../game/item_dock.dart';
 import '../multiplayer/firebase_match_service.dart';
 import '../multiplayer/match_widgets.dart';
 import '../multiplayer/multiplayer.dart';
+import '../shop/rewarded_ads.dart' show InterstitialAdManager;
 import 'treasure_board.dart';
 import 'treasure_controller.dart';
 import 'treasure_model.dart';
@@ -50,6 +51,7 @@ class _TreasureScreenState extends State<TreasureScreen> {
   void _onVm() {
     if (vm.flow != _lastFlow) {
       _lastFlow = vm.flow;
+      if (vm.flow == TreasureFlow.finished) InterstitialAdManager.shared.gameFinished();
       if (vm.flow != TreasureFlow.racing) probing = false;
       if (vm.flow == TreasureFlow.racing) reviewing = false;
     }
@@ -62,6 +64,7 @@ class _TreasureScreenState extends State<TreasureScreen> {
   void _close() {
     if (_closed) return;
     _closed = true;
+    InterstitialAdManager.shared.maybeShow(context);
     Navigator.of(context).pop();
   }
 

@@ -10,6 +10,7 @@ import '../multiplayer/firebase_match_service.dart';
 import '../multiplayer/match_widgets.dart';
 import '../multiplayer/multiplayer.dart';
 import '../progression/title.dart' show TitleBadge;
+import '../shop/rewarded_ads.dart' show InterstitialAdManager;
 import 'coop_controller.dart';
 import 'touch_board.dart';
 
@@ -53,6 +54,7 @@ class _CoopScreenState extends State<CoopScreen> {
   void _onVm() {
     if (vm.flow != _lastFlow) {
       _lastFlow = vm.flow;
+      if (vm.flow == CoopFlow.finished) InterstitialAdManager.shared.gameFinished();
       if (vm.flow != CoopFlow.racing) probing = false;
       if (vm.flow == CoopFlow.racing) reviewing = false;
     }
@@ -65,6 +67,7 @@ class _CoopScreenState extends State<CoopScreen> {
   void _close() {
     if (_closed) return;
     _closed = true;
+    InterstitialAdManager.shared.maybeShow(context);
     Navigator.of(context).pop();
   }
 

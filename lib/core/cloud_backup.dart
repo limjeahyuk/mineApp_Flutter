@@ -23,7 +23,12 @@ class CloudBackup {
   static void backupIfLinked() {
     final uid = linkedUid;
     if (uid == null) return;
-    backup(uid).catchError((_) {});
+    // 연동 때 클라우드를 못 읽었으면 덮어쓰지 말고 머지부터 다시 한다.
+    if (LocalStore.shared.mergePending) {
+      syncAfterLink(uid, null).ignore();
+    } else {
+      backup(uid).ignore();
+    }
   }
 
   static Future<void> backup(String uid) async {
@@ -35,18 +40,33 @@ class CloudBackup {
   }
 
   /// 연동/계정 전환 직후 — 클라우드와 로컬을 머지하고 최신본을 다시 백업한다(Swift `syncAfterLink`).
-  static Future<void> syncAfterLink(String uid, String? suggestedName) async {
+  /// 클라우드를 못 읽었으면 false — 백업하지 않고(덮어쓰기 방지) 다음 변경·앱 시작 때 다시 시도한다.
+  static Future<bool> syncAfterLink(String uid, String? suggestedName) async {
+    final s = LocalStore.shared;
+    if (_syncing) return false;
+    _syncing = true;
+    s.mergePending = true;
     try {
-      final snap = await _db.collection('users').doc(uid).get();
+      final snap = await _db
+          .collection('users')
+          .doc(uid)
+          .get(const GetOptions(source: Source.server))
+          .timeout(const Duration(seconds: 15));
       final data = snap.data();
-      if (snap.exists && data != null) {
-        LocalStore.shared.mergeBackup(data, suggestedName: suggestedName);
+      if (data != null) {
+        s.mergeBackup(data, suggestedName: suggestedName);
       } else {
-        LocalStore.shared.applySuggestedName(suggestedName);
+        s.applySuggestedName(suggestedName);
       }
+      s.mergePending = false;
     } catch (_) {
-      LocalStore.shared.applySuggestedName(suggestedName);
+      return false;
+    } finally {
+      _syncing = false;
     }
-    await backup(uid);
+    backup(uid).ignore(); // 오프라인이면 끝나지 않으므로 기다리지 않는다(연결되면 전송됨)
+    return true;
   }
+
+  static bool _syncing = false;
 }

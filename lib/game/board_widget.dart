@@ -43,8 +43,8 @@ class _BoardWidgetState extends State<BoardWidget>
   final _view = TransformationController();
   late final AnimationController _anim = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 250))
-    ..addListener(() => _view.value = _tween.evaluate(
-        CurvedAnimation(parent: _anim, curve: Curves.easeInOut)));
+    ..addListener(() => _view.value =
+        _tween.transform(Curves.easeInOut.transform(_anim.value)));
   Matrix4Tween _tween = Matrix4Tween();
   Size _viewport = Size.zero;
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -259,9 +261,16 @@ class ToastController extends ValueNotifier<String?> {
 
   void show(String msg, {Duration duration = const Duration(milliseconds: 1800)}) {
     value = msg;
-    Future.delayed(duration, () {
-      if (value == msg) value = null;
-    });
+    _timer?.cancel();
+    _timer = Timer(duration, () => value = null);
+  }
+
+  Timer? _timer;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
   }
 }
 
@@ -496,6 +505,7 @@ class AppSwitch extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
     return Semantics(
+      enabled: true, // 없으면 VoiceOver가 '비활성'으로 읽는다
       toggled: value,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,

@@ -46,6 +46,7 @@ class _TreasureBoardState extends State<TreasureBoard>
   late final AnimationController _shake = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 400));
   int _lastHits = 0;
+  int _lastSeed = 0;
 
   TreasureModel get game => widget.game;
 
@@ -53,6 +54,7 @@ class _TreasureBoardState extends State<TreasureBoard>
   void initState() {
     super.initState();
     _lastHits = game.minesHit;
+    _lastSeed = game.seed;
     game.addListener(_onGame);
   }
 
@@ -85,6 +87,12 @@ class _TreasureBoardState extends State<TreasureBoard>
     if (game.minesHit != _lastHits) {
       _lastHits = game.minesHit;
       if (game.minesHit > 0) _shake.forward(from: 0);
+    }
+    // 새 판이면 출발점(좌상단)으로.
+    if (game.seed != _lastSeed) {
+      _lastSeed = game.seed;
+      if (_h.hasClients) _h.jumpTo(0);
+      if (_v.hasClients) _v.jumpTo(0);
     }
   }
 

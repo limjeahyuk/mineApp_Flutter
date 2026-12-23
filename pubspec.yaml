@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.3+7
+version: 1.0.3+8
 
 environment:
   sdk: ^3.12.2
@@ -47,6 +47,8 @@ dependencies:
   google_mobile_ads: ^9.1.0
   app_tracking_transparency: ^2.0.7
   in_app_purchase: ^3.3.1
+  in_app_purchase_android: ^0.5.5 # 결제 대기 상태 확인용(위 패키지가 이미 쓰는 것)
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:
@@ -75,6 +77,10 @@ flutter:
   # 전역 `flutter config`보다 이 설정이 우선한다.
   config:
     enable-swift-package-manager: true
+
+  # 우리둘 자체 광고(AdMob을 못 받았을 때 대신 띄움) — 배너는 1x/2x/3x.
+  assets:
+    - assets/house_ads/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

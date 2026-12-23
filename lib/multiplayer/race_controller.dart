@@ -114,7 +114,7 @@ class RaceController extends ChangeNotifier {
       _beginStartCountdown(info);
     }).catchError((Object e) {
       if (_disposed || e == MatchError.cancelled) return;
-      failure = e is MatchError ? e : MatchError.roomNotFound;
+      failure = MatchError.from(e, mode.kind);
       notifyListeners();
     });
   }

@@ -9,6 +9,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import 'board.dart';
+import 'google_auth.dart';
 import 'local_store.dart';
 
 /// 계정 삭제(회원탈퇴) — App Store 심사 가이드라인 5.1.1(v) 필수. Swift AccountDeletionService 이식.
@@ -96,11 +97,7 @@ class AccountDeletion {
   }
 
   static Future<void> _reauthGoogle(User user) async {
-    try {
-      await GoogleSignIn.instance.initialize(
-        clientId: Firebase.app().options.iosClientId,
-      );
-    } catch (_) {}
+    await GoogleAuth.ensureInit();
     final GoogleSignInAccount account;
     try {
       account = await GoogleSignIn.instance.authenticate(scopeHint: const ['email']);

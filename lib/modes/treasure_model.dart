@@ -68,8 +68,11 @@ class TreasureModel extends ChangeNotifier {
     newGame();
   }
 
+  bool _disposed = false;
+
   @override
   void dispose() {
+    _disposed = true;
     _timer?.cancel();
     tick.dispose();
     super.dispose();
@@ -495,6 +498,7 @@ class TreasureModel extends ChangeNotifier {
     stunned = true;
     notifyListeners();
     Future.delayed(const Duration(milliseconds: 1500), () {
+      if (_disposed) return;
       stunned = false;
       notifyListeners();
     });
@@ -540,6 +544,7 @@ class TreasureModel extends ChangeNotifier {
     blasts.add(b);
     notifyListeners();
     Future.delayed(const Duration(milliseconds: 600), () {
+      if (_disposed) return;
       blasts.removeWhere((x) => x.id == b.id);
       notifyListeners();
     });

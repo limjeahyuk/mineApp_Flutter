@@ -162,6 +162,14 @@ enum MatchError implements Exception {
 
   const MatchError(this.message);
   final String message;
+
+  /// 매칭 중 난 예외 → 화면에 보일 오류. 코드 참가가 아닌데 '코드의 방이 없다'고 하지 않는다.
+  static MatchError from(Object e, RaceModeKind kind) => e is MatchError
+      ? e
+      : kind == RaceModeKind.join
+          ? roomNotFound
+          : noOpponent;
+
   @override
   String toString() => message;
 }

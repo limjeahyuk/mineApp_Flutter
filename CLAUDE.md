@@ -59,9 +59,10 @@
 ## 상점(코인·가챠) — 이식됨
 - `shop/shop_screen.dart`(뽑기/충전 2탭, initialTab 0=뽑기 1=충전 — 홈 코인칩=충전, 가방=뽑기), `shop/shop_logic.dart`(draw/drawTriple, 균등 1/3, 잭팟=×3 전부 일치 시 전 아이템 3개씩). ×3은 슬롯 3릴 순차 정지 연출.
 - 코인/광고: `LocalStore.coins`(시작 100), `drawCost 30`·`tripleDrawCost 90`, `claimRewardedAd`(+30, 하루 `dailyAdLimit 5`). 광고는 `shop/rewarded_ads.dart`(Swift RewardedAdManager 이식: 실제 AdMob 보상형, 첫 프레임 후 ATT 요청→SDK 시작, 미리 로드·지수 백오프·55분 만료). 미준비면 Swift처럼 4초 시뮬 화면(`_RewardedAdView`)으로 폴백. iOS 앱 ID/ATT 문구/SKAdNetwork는 Info.plist, Android 앱 ID는 AndroidManifest. 광고 단위는 양 플랫폼 모두 디버그=Google 테스트, 릴리스=실제 ID.
-- **인앱 결제(iOS만)**: `shop/purchases.dart`(`in_app_purchase`) — 코인 묶음(소모성 `com.imjaehyeog.MineApp.coins300/1000/3000`) + 광고 제거(비소모성 `...removeads` → `LocalStore.adsRemoved`) + 구매 복원. 충전 탭 하단에 표시, 안드로이드에선 숨김. 영수증 서버 검증 없음. 상품은 ASC에 같은 ID로 등록해야 목록에 뜬다.
-- **전면 광고**: `InterstitialAdManager`(rewarded_ads.dart) — 솔로 판 종료 후 한 번 더/새 판/홈으로에서 `maybeShow`(3판에 1번·3분 간격, 광고 제거 구매자 제외). iOS·안드로이드 둘 다. 릴리스 광고 단위 ID(`_iosLive`/`_androidLive`)가 비어 있으면 안 뜬다.
+- **인앱 결제**: `shop/purchases.dart`(`in_app_purchase`) — 광고 제거(비소모성, iOS `com.imjaehyeog.MineApp.removeads` · Android `com.imjaehyeog.mineapp.removeads`(Play는 대문자 불가) → `LocalStore.adsRemoved`) + 코인 묶음(소모성, **iOS만** `com.imjaehyeog.MineApp.coins300/1000/3000`) + 구매 복원. 충전 탭에 표시. 영수증 서버 검증 없음. 상품은 ASC·Play Console에 같은 ID로 등록해야 가격이 뜬다.
+- **전면 광고**: `InterstitialAdManager`(rewarded_ads.dart) — 모든 모드에서 판이 끝나면 `gameFinished()`로 세고(저장됨, 이어하기는 한 판), 세 판이 차면 나가기·홈·새 판·재시작 때 `maybeShow`가 한 번 띄운다. 시간 간격 제한 없음. 온라인 '다시 매칭'에선 상대가 기다리므로 안 띄운다. 광고 제거 구매자 제외. 릴리스 광고 단위 ID가 비어 있으면 안 뜬다.
 - **하단 배너**: `BannerAdSlot`(rewarded_ads.dart, 320x50) — 홈 하단, iOS·안드로이드, 광고 제거 구매자 제외. SDK 초기화(`RewardedAdManager.ready`) 후 로드해야 뜬다. 릴리스 ID 비어 있으면 안 뜸.
+- **자체 광고(우리둘)**: `HouseAd`(rewarded_ads.dart) — AdMob 배너를 못 받으면 `HouseBanner`(a·b·c 중 무작위), 전면 차례인데 AdMob 전면이 없으면 9:16 자체 전면(a·b, 오른쪽 위 닫기). 누르면 `HouseAd.appStoreUrl/playStoreUrl`로 스토어 이동(`url_launcher`). 이미지는 `assets/house_ads/`(배너 1x/2x/3x). **스토어 주소가 비어 있으면 릴리스 빌드에선 안 뜬다** — App Store는 채움(id6839859787), Play는 우리둘 출시 후 `playStoreUrl`에 채울 것. 광고 제거 구매자 제외.
 - 홈·대전메뉴 코인 칩은 `LocalStore.coins` 실값 표시. 홈 상점 아이콘/코인 칩 → ShopScreen.
 
 ## 랭킹 — 이식됨
@@ -99,7 +100,7 @@
 - 테스트: `test/backup_test.dart`(export→restore 왕복 보존).
 
 ## Firebase 보안 규칙 — 코드화(rules-as-code)
-- `firestore.rules` + `firebase.json`(named DB `mineappdatabase` 타깃) + `.firebaserc`(mineapp-aabc8). 정책 A=로그인(익명 포함)만. 컬렉션: scores/touchScores/matches(+하위)/mailGifts=로그인 읽기·쓰기, users/{uid}=본인만, notices=로그인 읽기·쓰기 금지(콘솔만).
+- `firestore.rules` + `firebase.json`(named DB `mineappdatabase` 타깃) + `.firebaserc`(mineapp-aabc8). 정책 A=로그인(익명 포함)만. 컬렉션: scores/touchScores/matches(+하위)=로그인 읽기·쓰기, users/{uid}=본인만, notices/mailGifts=로그인 읽기·쓰기 금지(콘솔만).
 - 배포: `firebase deploy --only firestore:rules`(named DB로 나감). `--dry-run` 컴파일 확인됨. **실제 게시는 프로덕션 영향이라 사용자 확인 후 실행.** RTDB(`boards`) 규칙은 별도(미포함).
 
 ## Android 릴리스 서명 — 플러밍 이식

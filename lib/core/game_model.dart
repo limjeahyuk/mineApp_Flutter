@@ -103,9 +103,6 @@ class GameModel extends ChangeNotifier {
   int Function() radarSupplier = () => 0;
   void Function()? onConsumeRadar;
 
-  /// 봇 미러 보드는 false — 이긴 판을 사용자 판 코드 최고기록에 남기지 않는다.
-  bool recordsWins = true;
-
   final Set<int> _goldenAwarded = {};
   SoloWinResult? soloWinResult;
 
@@ -630,11 +627,10 @@ class GameModel extends ChangeNotifier {
     state = GameState.won;
     _stopTimer();
     if (rule != RaceRule.speed) return;
-    if (!_didContinue && recordsWins) {
+    // 대전 판은 안전 칸이 달라 같은 코드라도 다른 보드 — 판 코드 기록은 솔로만 남긴다.
+    if (!_didContinue && _isSolo) {
       _recordWin();
-      if (_isSolo) {
-        onSoloWin?.call(difficulty, elapsed, !usedAutoFlagThisGame);
-      }
+      onSoloWin?.call(difficulty, elapsed, !usedAutoFlagThisGame);
     }
     for (var r = 0; r < rows; r++) {
       for (var c = 0; c < cols; c++) {
@@ -722,7 +718,7 @@ class GameModel extends ChangeNotifier {
     if (seedPart.isEmpty) return null;
     final seed = int.tryParse(seedPart, radix: 36);
     if (seed == null) return null;
-    return (diff, seed);
+    return (diff, seed & 0xFFFFFFFF); // makeCode와 같은 32비트 — 표시 코드와 판이 어긋나지 않게
   }
 
   int? bestTime(String code) {
@@ -777,7 +773,10 @@ class GameModel extends ChangeNotifier {
   void restore(Map<String, dynamic> s) {
     final diff = Difficulty.fromLabel((s['difficulty'] as String?) ?? '');
     final cells = s['cells'] as List?;
-    if (diff == null || cells == null || cells.length != diff.rows * diff.cols) {
+    if (diff == null ||
+        cells == null ||
+        cells.length != diff.rows * diff.cols ||
+        s['seed'] is! num) {
       newGame();
       return;
     }

@@ -65,6 +65,7 @@ class _RankingScreenState extends State<RankingScreen> {
   }
 
   Future<void> _loadOnline(Difficulty d) async {
+    if (!mounted) return;
     setState(() => _loading.add(d));
     List<ScoreEntry> list;
     try {

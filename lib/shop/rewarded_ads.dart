@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:app_tracking_transparency/app_tracking_transparency.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/local_store.dart';
 
@@ -50,6 +53,8 @@ class RewardedAdManager {
               TrackingStatus.notDetermined) {
         await AppTrackingTransparency.requestTrackingAuthorization();
       }
+    } catch (_) {} // 동의 창이 실패해도 광고는 시작한다
+    try {
       await MobileAds.instance.initialize();
       if (!ready.isCompleted) ready.complete();
       load();
@@ -125,7 +130,6 @@ class InterstitialAdManager {
   static const _iosLive = 'ca-app-pub-9773018240020529/5569253263';
   static const _androidLive = 'ca-app-pub-9773018240020529/5261985718';
   static const _everyGames = 3;
-  static const _minGap = Duration(minutes: 3);
 
   String get _unitId => Platform.isAndroid
       ? (kDebugMode ? _androidTest : _androidLive)
@@ -133,13 +137,12 @@ class InterstitialAdManager {
 
   InterstitialAd? _ad;
   bool _loading = false;
-  int _finished = 0;
-  DateTime? _lastShown;
 
-  bool get _enabled =>
-      _unitId.isNotEmpty && !LocalStore.shared.adsRemoved;
+  bool get _enabled => _unitId.isNotEmpty && !LocalStore.shared.adsRemoved;
 
   void load() {
+    // SDK 시작 전(테스트 등)엔 부르지 않는다 — 시작되면 RewardedAdManager.start가 부른다.
+    if (!RewardedAdManager.shared.ready.isCompleted) return;
     if (!_enabled || _ad != null || _loading) return;
     _loading = true;
     InterstitialAd.load(
@@ -158,20 +161,29 @@ class InterstitialAdManager {
     );
   }
 
-  /// 끝난 판 하나를 세고, 조건이 맞으면 광고를 띄운다.
-  void maybeShow() {
+  /// 판이 끝날 때마다(모든 모드) 부른다. 횟수는 저장돼 앱을 껐다 켜도 이어진다.
+  void gameFinished() => LocalStore.shared.gamesSinceAd++;
+
+  /// 마지막 광고 뒤로 세 판이 끝났으면 띄운다 — 끝난 판에서 나가거나 새 판을 시작할 때 부른다.
+  /// 띄울 광고가 없으면 횟수를 남겨 두어 다음 기회에 띄운다.
+  /// AdMob 광고가 아직 없으면 우리둘 자체 광고를 대신 띄운다.
+  void maybeShow(BuildContext context) {
     if (!_enabled) return;
-    _finished++;
     final ad = _ad;
-    final gapOk =
-        _lastShown == null || DateTime.now().difference(_lastShown!) >= _minGap;
-    if (ad == null || _finished < _everyGames || !gapOk) {
+    if (LocalStore.shared.gamesSinceAd < _everyGames ||
+        (ad == null && !HouseAd.enabled)) {
+      load();
+      return;
+    }
+    LocalStore.shared.gamesSinceAd = 0;
+    final nav = Navigator.of(context, rootNavigator: true);
+    if (ad == null) {
+      // 호출부가 바로 화면을 닫을 수 있어(홈으로) 그 뒤에 루트 내비게이터에 올린다.
+      scheduleMicrotask(() => HouseAd.showInterstitial(nav));
       load();
       return;
     }
     _ad = null;
-    _finished = 0;
-    _lastShown = DateTime.now();
     ad.fullScreenContentCallback = FullScreenContentCallback(
       onAdDismissedFullScreenContent: (a) {
         a.dispose();
@@ -179,6 +191,7 @@ class InterstitialAdManager {
       },
       onAdFailedToShowFullScreenContent: (a, _) {
         a.dispose();
+        if (HouseAd.enabled && nav.mounted) HouseAd.showInterstitial(nav);
         load();
       },
     );
@@ -198,7 +211,8 @@ class BannerAdSlot extends StatefulWidget {
       ? (kDebugMode ? _androidTest : _androidLive)
       : (kDebugMode ? _iosTest : _iosLive);
 
-  static bool get enabled => _unitId.isNotEmpty && !LocalStore.shared.adsRemoved;
+  static bool get enabled =>
+      _unitId.isNotEmpty && !LocalStore.shared.adsRemoved;
 
   @override
   State<BannerAdSlot> createState() => _BannerAdSlotState();
@@ -207,39 +221,174 @@ class BannerAdSlot extends StatefulWidget {
 class _BannerAdSlotState extends State<BannerAdSlot> {
   BannerAd? _ad;
   bool _loaded = false;
+  bool _failed = false;
+  Timer? _retry;
 
   @override
   void initState() {
     super.initState();
-    if (!BannerAdSlot.enabled) return;
-    RewardedAdManager.shared.ready.future.then((_) {
-      if (!mounted) return;
-      _ad = BannerAd(
-        adUnitId: BannerAdSlot._unitId,
-        size: AdSize.banner, // 320x50
-        request: const AdRequest(),
-        listener: BannerAdListener(
-          onAdLoaded: (_) {
-            if (mounted) setState(() => _loaded = true);
-          },
-          onAdFailedToLoad: (ad, _) => ad.dispose(),
-        ),
-      )..load();
-    });
+    RewardedAdManager.shared.ready.future.then((_) => _load());
+  }
+
+  void _load() {
+    if (!mounted || !BannerAdSlot.enabled) return;
+    _ad = BannerAd(
+      adUnitId: BannerAdSlot._unitId,
+      size: AdSize.banner, // 320x50
+      request: const AdRequest(),
+      listener: BannerAdListener(
+        onAdLoaded: (_) {
+          if (mounted) setState(() => _loaded = true);
+        },
+        // 첫 로드뿐 아니라 자동 새로고침이 실패해도 불린다 — 버린 광고를 다시 그리면 오류 화면이 뜬다.
+        onAdFailedToLoad: (ad, _) {
+          ad.dispose();
+          if (!mounted) return;
+          setState(() {
+            _ad = null;
+            _loaded = false;
+            _failed = true;
+          });
+          _retry = Timer(const Duration(minutes: 1), _load);
+        },
+      ),
+    )..load();
   }
 
   @override
   void dispose() {
+    _retry?.cancel();
     _ad?.dispose();
     super.dispose();
   }
 
   @override
+  // const로 쓰여 부모가 다시 그려도 안 바뀌므로 '광고 제거' 구매를 직접 구독한다.
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: LocalStore.shared,
+        builder: (_, _) {
+          final ad = _ad;
+          if (!BannerAdSlot.enabled) return const SizedBox.shrink();
+          if (ad != null && _loaded) {
+            return SizedBox(width: 320, height: 50, child: AdWidget(ad: ad));
+          }
+          if (_failed && HouseAd.enabled) return const HouseBanner();
+          return const SizedBox.shrink();
+        },
+      );
+}
+
+/// 우리둘 자체 광고 — AdMob 배너·전면을 못 받았을 때 대신 보여 주고, 누르면 스토어로 보낸다.
+class HouseAd {
+  HouseAd._();
+
+  // 비어 있는 플랫폼은 릴리스 빌드에서 자체 광고를 띄우지 않는다.
+  // TODO: Play 스토어에 우리둘이 출시되면 playStoreUrl을 채운다.
+  static const appStoreUrl = 'https://apps.apple.com/app/id6839859787';
+  static const playStoreUrl =
+      ''; // 예: https://play.google.com/store/apps/details?id=com.xxx.uridul
+
+  static String get _url => Platform.isAndroid ? playStoreUrl : appStoreUrl;
+  static bool get enabled =>
+      !LocalStore.shared.adsRemoved && (kDebugMode || _url.isNotEmpty);
+
+  static final _rng = Random();
+  static String pick(String kind, int count) =>
+      'assets/house_ads/${kind}_${'abc'[_rng.nextInt(count)]}.png';
+
+  static void open() {
+    if (_url.isEmpty) return;
+    launchUrl(Uri.parse(_url), mode: LaunchMode.externalApplication);
+  }
+
+  static void showInterstitial(NavigatorState nav) {
+    final image = pick('interstitial', 2);
+    nav.push(PageRouteBuilder<void>(
+      opaque: true,
+      transitionDuration: const Duration(milliseconds: 250),
+      pageBuilder: (_, _, _) => _HouseInterstitial(image: image),
+      transitionsBuilder: (_, a, _, child) =>
+          FadeTransition(opacity: a, child: child),
+    ));
+  }
+}
+
+/// 하단 320x50 자체 배너.
+class HouseBanner extends StatefulWidget {
+  const HouseBanner({super.key});
+
+  @override
+  State<HouseBanner> createState() => _HouseBannerState();
+}
+
+class _HouseBannerState extends State<HouseBanner> {
+  final _image = HouseAd.pick('banner', 3); // 화면이 다시 그려져도 바뀌지 않게 한 번만 고른다.
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: '우리둘 앱 광고',
+        child: GestureDetector(
+          onTap: HouseAd.open,
+          child: Image.asset(_image, width: 320, height: 50),
+        ),
+      );
+}
+
+/// 전면 자체 광고 — 9:16 이미지를 가운데에, 오른쪽 위에 닫기.
+class _HouseInterstitial extends StatelessWidget {
+  const _HouseInterstitial({required this.image});
+  final String image;
+
+  @override
   Widget build(BuildContext context) {
-    final ad = _ad;
-    if (ad == null || !_loaded || !BannerAdSlot.enabled) {
-      return const SizedBox.shrink();
-    }
-    return SizedBox(width: 320, height: 50, child: AdWidget(ad: ad));
+    void close() => Navigator.of(context).pop();
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        child: Center(
+          child: AspectRatio(
+            aspectRatio: 9 / 16,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: Semantics(
+                    button: true,
+                    label: '우리둘 앱 광고',
+                    child: GestureDetector(
+                      onTap: () {
+                        HouseAd.open();
+                        close();
+                      },
+                      child: Image.asset(image, fit: BoxFit.contain),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 12,
+                  right: 12,
+                  child: Semantics(
+                    button: true,
+                    label: '닫기',
+                    child: GestureDetector(
+                      onTap: close,
+                      child: Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.55),
+                            shape: BoxShape.circle),
+                        child: const Icon(CupertinoIcons.xmark,
+                            size: 16, color: Colors.white),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
