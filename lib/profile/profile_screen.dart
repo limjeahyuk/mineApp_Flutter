@@ -270,7 +270,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _sectionLabel(t, '계정 연동'),
         const SizedBox(height: 10),
         if (!appleLinked && !googleLinked) ...[
-          SfText('로그인하면 닉네임·기록·전적이 안전하게 보관되어, 기기를 바꿔도 그대로 복구할 수 있어요.',
+          SfText('로그인하면 코인·닉네임·기록·전적이 안전하게 보관되어, 기기를 바꿔도 그대로 복구할 수 있어요.',
               style: TextStyle(color: t.textSecondary, fontSize: 12)),
           const SizedBox(height: 10),
         ],

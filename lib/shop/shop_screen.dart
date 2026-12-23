@@ -4,11 +4,13 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../core/board.dart';
+import '../core/cloud_backup.dart';
 import '../core/haptics.dart';
 import '../core/local_store.dart';
 import '../core/theme.dart';
 import '../core/types.dart';
 import '../core/ui.dart';
+import '../profile/profile_screen.dart';
 import 'purchases.dart';
 import 'rewarded_ads.dart';
 import 'shop_logic.dart';
@@ -104,9 +106,12 @@ class _ShopScreenState extends State<ShopScreen>
                       _paidSection(t),
                       const SizedBox(height: 18),
                     ],
-                    Text('코인은 계정 연동 시 클라우드에 안전하게 보관돼요.',
+                    Text(
+                        CloudBackup.linkedUid != null
+                            ? '코인은 연결한 계정에 안전하게 보관돼요.'
+                            : '계정을 연결해야 코인이 안전하게 보관돼요.\n연결하지 않으면 앱을 지울 때 코인도 사라져요.',
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: t.textTertiary, fontSize: 11)),
+                        style: TextStyle(color: t.textSecondary, fontSize: 12)),
                   ],
                 ],
               ),
@@ -235,6 +240,31 @@ class _ShopScreenState extends State<ShopScreen>
         },
       );
 
+  /// 코인은 '구매 복원'이 안 되므로 계정을 연결하지 않았으면 사기 전에 한 번 알린다.
+  /// 연결을 강제하지는 않는다(App Store 심사 지침 5.1.1 — 구매에 로그인을 요구할 수 없음).
+  Future<void> _buy(String id) async {
+    if (Purchases.coinPacks.containsKey(id) && CloudBackup.linkedUid == null) {
+      final link = await showAppAlert<bool>(
+        context,
+        title: '계정을 연결할까요?',
+        message: '계정을 연결해야 코인이 안전하게 보관돼요. '
+            '연결하지 않으면 앱을 지우거나 폰을 바꿀 때 코인이 사라지고 되돌릴 수 없어요.',
+        actions: const [
+          AlertAction('취소', null, isCancel: true),
+          AlertAction('계정 연결하기', true),
+          AlertAction('그냥 구매하기', false),
+        ],
+      );
+      if (link == null || !mounted) return;
+      if (link) {
+        await presentSheet<void>(context, (_) => const ProfileScreen());
+        if (mounted) setState(() {}); // 아래 안내 문구 갱신
+        return;
+      }
+    }
+    await Purchases.shared.buy(id);
+  }
+
   Widget _productRow(AppTheme t,
       {required String id,
       required Widget leading,
@@ -274,7 +304,7 @@ class _ShopScreenState extends State<ShopScreen>
             onTap: enabled
                 ? () {
                     Haptics.tap();
-                    iap.buy(id);
+                    _buy(id);
                   }
                 : null,
             child: Container(

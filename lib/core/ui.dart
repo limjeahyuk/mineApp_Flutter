@@ -338,10 +338,11 @@ Future<T?> showAppAlert<T>(
       title: Text(title),
       content: message == null ? null : Text(message),
       actions: [
-        // iOS(SwiftUI role: .cancel)처럼 취소 버튼은 항상 왼쪽.
+        // iOS(SwiftUI role: .cancel)처럼 취소는 두 개면 왼쪽, 세 개 이상(세로 배열)이면 맨 아래.
         for (final a in [
-          ...actions.where((a) => a.isCancel),
+          if (actions.length < 3) ...actions.where((a) => a.isCancel),
           ...actions.where((a) => !a.isCancel),
+          if (actions.length >= 3) ...actions.where((a) => a.isCancel),
         ])
           CupertinoDialogAction(
             isDestructiveAction: a.destructive,
