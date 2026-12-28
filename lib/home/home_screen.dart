@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:app_links/app_links.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 
 import '../core/board.dart';
@@ -16,6 +17,7 @@ import '../guide/practice.dart';
 import '../mail/mail.dart';
 import '../mail/mail_screen.dart';
 import '../modes/coop_screen.dart';
+import '../modes/picture_screen.dart';
 import '../modes/treasure_screen.dart';
 import '../multiplayer/match_widgets.dart' show InviteLink;
 import '../multiplayer/multiplayer.dart';
@@ -30,6 +32,11 @@ import '../progression/daily.dart';
 import '../ranking/ranking_screen.dart';
 import '../settings/settings_screen.dart';
 import '../shop/shop_screen.dart';
+
+/// 그림 지뢰찾기 시험판 카드 — 스토어용 릴리스 빌드에는 보이지 않는다.
+/// TestFlight 시험판만 `--dart-define=PICTURE_TRIAL=true`로 켠다.
+const _showPictureTrial =
+    !kReleaseMode || bool.fromEnvironment('PICTURE_TRIAL');
 
 /// 시작 페이지 — Swift StartView 이식. 솔로 / 멀티 두 갈래 + 아이콘 행(가이드·랭킹·업적·내 정보·설정).
 /// 상단 바: 왼쪽 공지 종 + 선물함, 오른쪽 코인 칩 + 상점.
@@ -305,6 +312,16 @@ class _HomeScreenState extends State<HomeScreen> {
               color: AppTheme.multiAccent,
               onTap: () =>
                   presentFullScreen(context, (_) => const VersusMenuScreen())),
+          if (_showPictureTrial) ...[
+            const SizedBox(height: 12),
+            _modeCard(t,
+                emoji: '🖼️',
+                title: '그림 지뢰찾기',
+                subtitle: '시험판 · 다 풀면 그림이 나와요',
+                color: AppTheme.itemPurple,
+                onTap: () => presentFullScreen(
+                    context, (_) => const PictureListScreen())),
+          ],
         ],
       );
 

@@ -87,6 +87,11 @@
 - 승패 규칙 테스트: `test/multiplayer_rules_test.dart`(두 컨트롤러를 메모리 서비스로 연결해 5개 모드 승/패/무/이탈 14케이스).
 - 대전·보물·협동 공용 UI 조각: `multiplayer/match_widgets.dart`(검색/방코드+공유/실패/카운트다운/결과/자리비움 배너/진행바, `InviteLink`).
 
+## 그림 지뢰찾기(시험판)
+- 지뢰 자리가 곧 그림. 맞게 꽂은 깃발 칸에도 숫자가 나오고, 일부 숫자는 `?`로 숨긴다. 목숨 3개. 홈 카드는 디버그·프로필 빌드와 `--dart-define=PICTURE_TRIAL=true` 빌드에서만 보인다(스토어용 릴리스에는 없음). TestFlight 시험판은 ExportOptions `testFlightInternalTestingOnly=true`로 올려 심사에 못 넣게 한다.
+- `modes/picture_puzzle.dart`(규칙·추리 3단계 풀이기, Flutter 비의존) · `picture_screen.dart`(번호 고르기·게임) · `picture_stages.dart`(**생성 파일**, 직접 고치지 말 것).
+- 판 추가: `tool/make_pictures.dart`의 `drawings`에 그림을 넣고 `dart run tool/make_pictures.dart`. 찍지 않고 풀리면서 정한 단계의 추리가 필요한 판만 나온다(`test/picture_test.dart`가 검증). 깬 번호는 아직 저장하지 않음.
+
 ## 환경설정 · 내 정보 — 이식됨
 - 환경설정: `settings/settings_screen.dart` — 화면 테마(시스템/라이트/다크) + 색상 테마 갤러리(구매/적용) + 게임 햅틱 2종 on/off(깃발 진동 기본 꺼짐) + 개인정보처리방침 링크(심사 지침상 앱 안에 필요, `InviteLink.webBase/privacy` = `../MineApp/public/privacy.html`). 테마는 `themeModeNotifier`/`colorThemeNotifier`를 `main.dart`가 구독.
 - 내 정보: `profile/profile_screen.dart` — 닉네임 변경(Cupertino 알럿, 최대 16자) + 장착 칭호 배지 + 보유(코인·자동깃발) + 난이도별 솔로 기록 + **계정 섹션**(아래 참고).
