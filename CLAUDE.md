@@ -38,7 +38,7 @@
 - 상태관리: `ChangeNotifier` + `ListenableBuilder`(파라미터명 `listenable:`). provider 패키지 안 씀.
 - **`LocalStore`(core/local_store.dart) = Swift `RankingStore` 이식, ChangeNotifier.** 코인·아이템·기록·칭호·통계가 바뀌면 notify(홈 코인칩/뱃지가 구독). 기록은 `ScoreEntry`(core/score_entry.dart) 리스트(난이도별 최근 50). 통계를 바꾸는 메서드(recordSolo/recordRace/awardGoldenMine/recordTouch/뽑기)가 **내부에서 일일 bump + `refreshAchievements()`**까지 처리 — 화면에서 `Daily.bump` 중복 호출 금지(뽑기만 shop_logic이 bump).
 - **저장 키 = 원본 Swift UserDefaults 키 그대로**(`SharedPreferences.setPrefix('')`, LocalStore.init). 이 앱은 App Store의 Swift 앱(같은 번들 ID)을 대체하므로 업데이트 사용자의 코인·기록·칭호가 이어진다. 읽을 수 없는 타입(Data·Date·Dictionary)은 `ios/Runner/AppDelegate.swift`의 `migrateLegacyDefaults`가 첫 실행 때 `ranking.localRecords.json`·`solo.resume.snapshot.json`·`daily.progress.json`·`notice.lastSeenMs`로 변환(플래그 `migration.legacyConverted.v1`). 시작 지급도 Swift 플래그(`shop.startGranted`·`shop.starter*Granted`). 로컬 기록 date는 Swift JSONEncoder 기본(2001 기준 초, `ScoreEntry.toLocalJson`). 키를 바꾸면 기존 사용자 데이터가 끊기니 금지. prefix가 ''라 `_prefs.clear()` 금지(다른 SDK 값까지 지움) — `wipeLocalData`는 앱 키 접두사만 지운다. 테스트에서 값을 미리 채울 땐 `test/prefs_helper.dart`의 `mockSavedPrefs`. 검증: `test/legacy_test.dart`.
-- 테마: `lib/core/theme.dart` `AppTheme` — 원본 `Theme.swift` 팔레트(다크 우선 grayscale) 이식. 색상 테마(스킨) `ColorTheme`(클래식+5종, 1000코인)도 이식 — 표면색에만 틴트, 글자는 무채색. `colorThemeNotifier`/`selectColorTheme`. `GoldenMineIcon`(코인 아이콘)도 여기.
+- 테마: `lib/core/theme.dart` `AppTheme` — 원본 `Theme.swift` 팔레트(다크 우선 grayscale) 이식. 색상 테마(스킨) `ColorTheme`(클래식+5종, 1000코인)도 이식 — 표면색에만 틴트, 글자는 무채색. `colorThemeNotifier`/`selectColorTheme`. `CoinIcon`(코인 아이콘)도 여기.
 - **UI 규약(core/ui.dart)**: SwiftUI 표현을 흉내 — `presentSheet`(=.sheet, 상태바 아래부터 차는 iOS 26 모양) + `SheetScaffold`(inline 제목+우상단 "닫기"), `presentFullScreen`(=.fullScreenCover), `presentMediumSheet`(=.presentationDetents medium, 화면 가장자리에서 8pt 떠 있는 카드 — 내용은 전체 폭으로 배치한 뒤 축소), `fadeRoute`(홈↔게임 0.25초 크로스페이드), `PlainButton`(=.buttonStyle(.plain), 물결 없음), `ToastController/ToastOverlay`(검은 캡슐 토스트), `showAppAlert`/`showConfirmSheet`(Cupertino alert/action sheet), `SegmentedPicker`(캡슐형), `AppSwitch`(iOS 26 스위치), `timeLabel`/`formatNumber`. 새 화면도 이 규약을 따른다.
 - **디자인 기준 = 원본 Swift 앱 스크린샷**(`../MineApp/design-screenshots/2026-12-09`, 43장, iPhone 17). 이모지·색 그라디언트·글로우도 원본 그대로 쓴다(2026-12의 "이모지 금지" 정리는 되돌림, 커밋 61160ec에 남아 있음). 새 화면도 `core/theme.dart`의 도구로 맞춘다: `SfIcon(아이콘, pt, 색, bold:)`=SF Symbols 크기·굵기(없는 모양은 직접 그림), `SmoothBox`=연속 곡률 모서리 + SwiftUI 그림자 세기, `SfText`=이모지 크기 보정 + 한글을 띄어쓰기에서만 줄바꿈(style.fontSize 필수), `emojiSize(pt)`, `roundedFont`/`monoFont`. 팝업은 안전 영역 안에서 가운데 정렬.
 - 모드: 솔로 `game_screen`, 대전(스피드/점수) `multiplayer/`, 협동 `modes/touch_model`, 보물찾기 `modes/treasure_model`.
@@ -59,7 +59,7 @@
 
 ## 상점(코인·가챠) — 이식됨
 - `shop/shop_screen.dart`(뽑기/충전 2탭, initialTab 0=뽑기 1=충전 — 홈 코인칩=충전, 가방=뽑기), `shop/shop_logic.dart`(draw/drawTriple, 균등 1/3, 잭팟=×3 전부 일치 시 전 아이템 3개씩). ×3은 슬롯 3릴 순차 정지 연출.
-- 코인/광고: `LocalStore.coins`(시작 100), `drawCost 30`·`tripleDrawCost 90`, `claimRewardedAd`(+30, 하루 `dailyAdLimit 5`). 광고는 `shop/rewarded_ads.dart`(Swift RewardedAdManager 이식: 실제 AdMob 보상형, 첫 프레임 후 ATT 요청→SDK 시작, 미리 로드·지수 백오프·55분 만료). 미준비면 Swift처럼 4초 시뮬 화면(`_RewardedAdView`)으로 폴백. iOS 앱 ID/ATT 문구/SKAdNetwork는 Info.plist, Android 앱 ID는 AndroidManifest. 광고 단위는 양 플랫폼 모두 디버그=Google 테스트, 릴리스=실제 ID.
+- 코인/광고: `LocalStore.coins`(시작 100), `drawCost 30`·`tripleDrawCost 90`, `claimRewardedAd`(+30, 하루 `dailyAdLimit 5`). 광고는 `shop/rewarded_ads.dart`(Swift RewardedAdManager 이식: 실제 AdMob 보상형, 첫 프레임 후 ATT 요청→SDK 시작, 미리 로드·지수 백오프·55분 만료). 미준비면 우리둘 자체 전면으로 폴백(`HouseAd.presentRewarded`, 5초 뒤 닫기 → 코인 지급), 그것도 없으면 안내 토스트만. iOS 앱 ID/ATT 문구/SKAdNetwork는 Info.plist, Android 앱 ID는 AndroidManifest. 광고 단위는 양 플랫폼 모두 디버그=Google 테스트, 릴리스=실제 ID.
 - **인앱 결제**: `shop/purchases.dart`(`in_app_purchase`) — 광고 제거(비소모성, iOS `com.imjaehyeog.MineApp.removeads` · Android `com.imjaehyeog.mineapp.removeads`(Play는 대문자 불가) → `LocalStore.adsRemoved`) + 코인 묶음(소모성, **iOS만** `com.imjaehyeog.MineApp.coins300/1500/3000`) + 구매 복원. 충전 탭에 표시. 영수증 서버 검증 없음. 상품은 ASC·Play Console에 같은 ID로 등록해야 가격이 뜬다.
 - **전면 광고**: `InterstitialAdManager`(rewarded_ads.dart) — 모든 모드에서 판이 끝나면 `gameFinished()`로 세고(저장됨, 이어하기는 한 판), 세 판이 차면 나가기·홈·새 판·재시작 때 `maybeShow`가 한 번 띄운다. 시간 간격 제한 없음. 온라인 '다시 매칭'에선 상대가 기다리므로 안 띄운다. 광고 제거 구매자 제외. 릴리스 광고 단위 ID가 비어 있으면 안 뜬다.
 - **하단 배너**: `BannerAdSlot`(rewarded_ads.dart, 320x50) — 홈 하단, iOS·안드로이드, 광고 제거 구매자 제외. SDK 초기화(`RewardedAdManager.ready`) 후 로드해야 뜬다. 릴리스 ID 비어 있으면 안 뜸.
@@ -88,7 +88,7 @@
 - 대전·보물·협동 공용 UI 조각: `multiplayer/match_widgets.dart`(검색/방코드+공유/실패/카운트다운/결과/자리비움 배너/진행바, `InviteLink`).
 
 ## 환경설정 · 내 정보 — 이식됨
-- 환경설정: `settings/settings_screen.dart` — 화면 테마(시스템/라이트/다크) + 색상 테마 갤러리(구매/적용) + 게임 햅틱 2종 on/off(깃발 진동 기본 꺼짐). 테마는 `themeModeNotifier`/`colorThemeNotifier`를 `main.dart`가 구독.
+- 환경설정: `settings/settings_screen.dart` — 화면 테마(시스템/라이트/다크) + 색상 테마 갤러리(구매/적용) + 게임 햅틱 2종 on/off(깃발 진동 기본 꺼짐) + 개인정보처리방침 링크(심사 지침상 앱 안에 필요, `InviteLink.webBase/privacy` = `../MineApp/public/privacy.html`). 테마는 `themeModeNotifier`/`colorThemeNotifier`를 `main.dart`가 구독.
 - 내 정보: `profile/profile_screen.dart` — 닉네임 변경(Cupertino 알럿, 최대 16자) + 장착 칭호 배지 + 보유(코인·자동깃발) + 난이도별 솔로 기록 + **계정 섹션**(아래 참고).
 - 홈 하단 내비 내 정보→ProfileScreen, 설정→SettingsScreen.
 

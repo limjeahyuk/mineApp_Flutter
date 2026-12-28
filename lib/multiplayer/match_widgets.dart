@@ -472,7 +472,7 @@ class ResultOverlay extends StatelessWidget {
                   style: TextStyle(color: t.textSecondary, fontSize: 14)),
               if (coins > 0) ...[
                 const SizedBox(height: 10),
-                Text('🪙 +$coins 코인',
+                SfText('🪙 +$coins 코인',
                     style: TextStyle(
                         color: t.text,
                         fontSize: 15,

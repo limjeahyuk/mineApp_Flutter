@@ -166,7 +166,7 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
                       border: Border.all(color: _gold.withValues(alpha: 0.4)),
                     ),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      const GoldenMineIcon(size: 16),
+                      const CoinIcon(size: 16),
                       const SizedBox(width: 6),
                       Text(formatNumber(LocalStore.shared.coins),
                           style: TextStyle(

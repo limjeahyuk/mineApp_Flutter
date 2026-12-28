@@ -100,7 +100,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 fontWeight: FontWeight.w600)),
         const Spacer(),
         if (coins) ...[
-          const GoldenMineIcon(size: 13),
+          const CoinIcon(size: 13),
           const SizedBox(width: 4),
           Text(formatNumber(_s.coins),
               style: TextStyle(
@@ -218,7 +218,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
           decoration: SmoothBox(
               color: _goldAccent, borderRadius: BorderRadius.circular(100)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            const GoldenMineIcon(size: 13),
+            const CoinIcon(size: 13),
             const SizedBox(width: 3),
             Text('받기 +${c.reward}',
                 style: const TextStyle(
@@ -230,7 +230,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
       );
     }
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      const GoldenMineIcon(size: 12),
+      const CoinIcon(size: 12),
       const SizedBox(width: 3),
       Text('+${c.reward}',
           style: TextStyle(
@@ -489,7 +489,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     if (cost != null) {
       final affordable = _s.coins >= cost;
       return Row(mainAxisSize: MainAxisSize.min, children: [
-        const GoldenMineIcon(size: 12),
+        const CoinIcon(size: 12),
         const SizedBox(width: 3),
         Text(formatNumber(cost),
             style: TextStyle(

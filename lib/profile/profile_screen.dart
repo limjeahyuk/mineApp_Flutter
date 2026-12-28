@@ -185,7 +185,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _sectionLabel(t, '보유'),
         const SizedBox(height: 10),
         Row(children: [
-          chip(const GoldenMineIcon(size: 24), formatNumber(_s.coins), '코인'),
+          chip(const CoinIcon(size: 24), formatNumber(_s.coins), '코인'),
           const SizedBox(width: 10),
           chip(Text('🚩', style: TextStyle(fontSize: emojiSize(22))),
               '${_s.ownedFlags}', '자동깃발'),

@@ -289,8 +289,8 @@ class HouseAd {
       ''; // 예: https://play.google.com/store/apps/details?id=com.xxx.uridul
 
   static String get _url => Platform.isAndroid ? playStoreUrl : appStoreUrl;
-  static bool get enabled =>
-      !LocalStore.shared.adsRemoved && (kDebugMode || _url.isNotEmpty);
+  static bool get _available => kDebugMode || _url.isNotEmpty;
+  static bool get enabled => !LocalStore.shared.adsRemoved && _available;
 
   static final _rng = Random();
   static String pick(String kind, int count) =>
@@ -301,12 +301,22 @@ class HouseAd {
     launchUrl(Uri.parse(_url), mode: LaunchMode.externalApplication);
   }
 
-  static void showInterstitial(NavigatorState nav) {
+  /// '광고 보고 코인 받기'에서 AdMob 광고가 없을 때 — 5초 보고 닫으면 [onReward].
+  /// 사용자가 직접 고른 광고라 '광고 제거' 구매자에게도 나온다. 띄울 수 없으면 false.
+  static bool presentRewarded(NavigatorState nav, VoidCallback onReward) {
+    if (!_available) return false;
+    showInterstitial(nav, waitSeconds: 5).then((_) => onReward());
+    return true;
+  }
+
+  static Future<void> showInterstitial(NavigatorState nav,
+      {int waitSeconds = 0}) {
     final image = pick('interstitial', 2);
-    nav.push(PageRouteBuilder<void>(
+    return nav.push(PageRouteBuilder<void>(
       opaque: true,
       transitionDuration: const Duration(milliseconds: 250),
-      pageBuilder: (_, _, _) => _HouseInterstitial(image: image),
+      pageBuilder: (_, _, _) =>
+          _HouseInterstitial(image: image, waitSeconds: waitSeconds),
       transitionsBuilder: (_, a, _, child) =>
           FadeTransition(opacity: a, child: child),
     ));
@@ -335,56 +345,95 @@ class _HouseBannerState extends State<HouseBanner> {
       );
 }
 
-/// 전면 자체 광고 — 9:16 이미지를 가운데에, 오른쪽 위에 닫기.
-class _HouseInterstitial extends StatelessWidget {
-  const _HouseInterstitial({required this.image});
+/// 전면 자체 광고 — 9:16 이미지를 가운데에, 오른쪽 위에 닫기([waitSeconds]초 뒤에 열림).
+class _HouseInterstitial extends StatefulWidget {
+  const _HouseInterstitial({required this.image, required this.waitSeconds});
   final String image;
+  final int waitSeconds;
+
+  @override
+  State<_HouseInterstitial> createState() => _HouseInterstitialState();
+}
+
+class _HouseInterstitialState extends State<_HouseInterstitial> {
+  late int _left = widget.waitSeconds;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_left > 0) {
+      _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+        setState(() => _left--);
+        if (_left <= 0) t.cancel();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    void close() => Navigator.of(context).pop();
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: SafeArea(
-        child: Center(
-          child: AspectRatio(
-            aspectRatio: 9 / 16,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: Semantics(
-                    button: true,
-                    label: '우리둘 앱 광고',
-                    child: GestureDetector(
-                      onTap: () {
-                        HouseAd.open();
-                        close();
-                      },
-                      child: Image.asset(image, fit: BoxFit.contain),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: 12,
-                  right: 12,
-                  child: Semantics(
-                    button: true,
-                    label: '닫기',
-                    child: GestureDetector(
-                      onTap: close,
-                      child: Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.55),
-                            shape: BoxShape.circle),
-                        child: const Icon(CupertinoIcons.xmark,
-                            size: 16, color: Colors.white),
+    void close() {
+      if (_left <= 0) Navigator.of(context).pop();
+    }
+
+    return PopScope(
+      canPop: _left <= 0,
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: SafeArea(
+          child: Center(
+            child: AspectRatio(
+              aspectRatio: 9 / 16,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: Semantics(
+                      button: true,
+                      label: '우리둘 앱 광고',
+                      child: GestureDetector(
+                        onTap: () {
+                          HouseAd.open();
+                          close();
+                        },
+                        child: Image.asset(widget.image, fit: BoxFit.contain),
                       ),
                     ),
                   ),
-                ),
-              ],
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: Semantics(
+                      button: true,
+                      label: _left > 0 ? '$_left초 뒤에 닫을 수 있어요' : '닫기',
+                      child: GestureDetector(
+                        onTap: close,
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.55),
+                              shape: BoxShape.circle),
+                          alignment: Alignment.center,
+                          child: _left > 0
+                              ? Text('$_left',
+                                  style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold))
+                              : const Icon(CupertinoIcons.xmark,
+                                  size: 16, color: Colors.white),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

@@ -1,10 +1,12 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/haptics.dart';
 import '../core/local_store.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
+import '../multiplayer/match_widgets.dart' show InviteLink;
 
 /// 환경설정 시트 — Swift StartView.SettingsView 이식.
 /// 화면 테마(시스템/라이트/다크) + 색상 테마(스킨) 갤러리 + 공용 햅틱·깃발 진동 on/off.
@@ -35,6 +37,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const _ColorThemeGallery(),
             const SizedBox(height: 20),
             _hapticsSection(t),
+            const SizedBox(height: 20),
+            _infoSection(t),
           ],
         ),
       ),
@@ -122,6 +126,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  /// 개인정보처리방침 링크 — App Store 심사 지침 5.1.1: 앱 안에서도 열 수 있어야 한다.
+  Widget _infoSection(AppTheme t) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _label(t, '정보'),
+        const SizedBox(height: 8),
+        PlainButton(
+          onTap: () {
+            Haptics.tap();
+            launchUrl(Uri.parse('${InviteLink.webBase}/privacy'),
+                mode: LaunchMode.externalApplication);
+          },
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 52),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: SmoothBox(
+                color: t.fill, borderRadius: BorderRadius.circular(12)),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text('개인정보처리방침',
+                      style: TextStyle(
+                          color: t.text,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600)),
+                ),
+                SfIcon(CupertinoIcons.chevron_right, 14, t.textTertiary),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _toggle(AppTheme t, String title, String subtitle, bool value,
       ValueChanged<bool> onChanged) {
     return Container(
@@ -191,7 +231,7 @@ class _ColorThemeGalleryState extends State<_ColorThemeGallery> {
                         fontSize: 13,
                         fontWeight: FontWeight.w600)),
                 const Spacer(),
-                const GoldenMineIcon(size: 13),
+                const CoinIcon(size: 13),
                 const SizedBox(width: 4),
                 Text(formatNumber(_s.coins),
                     style: TextStyle(
@@ -271,7 +311,7 @@ class _ColorThemeGalleryState extends State<_ColorThemeGallery> {
                       fontWeight: FontWeight.w600))
             else
               Row(mainAxisSize: MainAxisSize.min, children: [
-                const GoldenMineIcon(size: 11),
+                const CoinIcon(size: 11),
                 const SizedBox(width: 3),
                 Text(formatNumber(LocalStore.themeCost),
                     style: TextStyle(

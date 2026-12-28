@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -134,65 +136,48 @@ class AppTheme {
   static const ledRed = Color.fromRGBO(255, 59, 48, 1); // (1.0,0.23,0.19)
 }
 
-/// 코드로 그린 '황금 지뢰' 아이콘 — 코인(통화) 표시. Swift `GoldenMineIcon` 이식.
-/// 금색 구 + 바깥으로 뻗는 스파이크 8개 + 좌상단 하이라이트.
-class GoldenMineIcon extends StatelessWidget {
-  const GoldenMineIcon({super.key, this.size = 24});
+/// 코드로 그린 코인(통화) 아이콘 — 두께가 있는 금화 + 테두리 + 가운데 별.
+/// 문장 속 🪙(iOS에선 은색)도 [SfText]가 이 그림으로 바꿔 그린다.
+class CoinIcon extends StatelessWidget {
+  const CoinIcon({super.key, this.size = 24});
   final double size;
 
   @override
   Widget build(BuildContext context) => SizedBox(
-      width: size, height: size, child: CustomPaint(painter: _GoldenMinePainter()));
+      width: size, height: size, child: CustomPaint(painter: _CoinPainter()));
 }
 
-class _GoldenMinePainter extends CustomPainter {
-  static const highlight = Color.fromRGBO(255, 237, 148, 1);
-  static const goldMid = Color.fromRGBO(245, 194, 61, 1);
-  static const goldDeep = Color.fromRGBO(179, 117, 15, 1);
+class _CoinPainter extends CustomPainter {
+  static const light = Color(0xFFFFE27A);
+  static const gold = Color(0xFFF7BE2E);
+  static const deep = Color(0xFFB87409);
 
   @override
   void paint(Canvas canvas, Size sz) {
     final s = sz.width;
-    final c = Offset(s / 2, s / 2);
-    // 스파이크 8개(캡슐) — 구 뒤에서 45°씩.
-    final spike = Paint()
-      ..shader = const LinearGradient(
-              colors: [goldMid, goldDeep],
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter)
-          .createShader(Rect.fromLTWH(0, 0, s, s));
-    for (var i = 0; i < 8; i++) {
-      canvas.save();
-      canvas.translate(c.dx, c.dy);
-      canvas.rotate(i * 3.141592653589793 / 4);
-      final w = s * 0.11, h = s * 0.26;
-      final rect = Rect.fromCenter(center: Offset(0, -s * 0.36), width: w, height: h);
-      canvas.drawRRect(RRect.fromRectAndRadius(rect, Radius.circular(w / 2)), spike);
-      canvas.restore();
+    final r = s * 0.45;
+    final c = Offset(s / 2, s * 0.47);
+    // 옆면(두께) → 앞면 테두리 → 안쪽 면.
+    canvas.drawCircle(c + Offset(0, s * 0.06), r, Paint()..color = deep);
+    canvas.drawCircle(c, r, Paint()..color = light);
+    final inner = Rect.fromCircle(center: c, radius: r * 0.80);
+    canvas.drawOval(
+        inner,
+        Paint()
+          ..shader = const LinearGradient(
+                  colors: [gold, Color(0xFFEBA31C)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight)
+              .createShader(inner));
+    final star = Path();
+    for (var i = 0; i < 10; i++) {
+      final a = -pi / 2 + i * pi / 5;
+      final d = r * (i.isEven ? 0.56 : 0.27);
+      final p = c + Offset(cos(a) * d, sin(a) * d);
+      i == 0 ? star.moveTo(p.dx, p.dy) : star.lineTo(p.dx, p.dy);
     }
-    // 본체 구.
-    final r = s * 0.35;
-    final body = Paint()
-      ..shader = RadialGradient(
-        colors: const [highlight, goldMid, goldDeep],
-        center: const Alignment(-0.32, -0.40),
-        radius: 0.40 / 0.70, // endRadius(size*0.40) / 구 지름(size*0.70)
-      ).createShader(Rect.fromCircle(center: c, radius: r));
-    canvas.drawCircle(c, r, body);
-    canvas.drawCircle(
-        c,
-        r,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = s * 0.02 < 0.5 ? 0.5 : s * 0.02
-          ..color = goldDeep.withValues(alpha: 0.55));
-    // 반짝임.
-    canvas.drawCircle(
-        c + Offset(-s * 0.12, -s * 0.13),
-        s * 0.075,
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.7)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, s * 0.015 + 0.01));
+    star.close();
+    canvas.drawPath(star, Paint()..color = deep);
   }
 
   @override
@@ -511,7 +496,11 @@ class SfText extends StatelessWidget {
         TextStyle(fontSize: emojiSize(pt), height: 1.193 * pt / emojiSize(pt));
     final spans = <InlineSpan>[];
     text.splitMapJoin(_emoji, onMatch: (m) {
-      spans.add(TextSpan(text: m[0], style: big));
+      spans.add(m[0] == '🪙'
+          ? WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: CoinIcon(size: pt * 1.1))
+          : TextSpan(text: m[0], style: big));
       return '';
     }, onNonMatch: (s) {
       if (s.isNotEmpty) {

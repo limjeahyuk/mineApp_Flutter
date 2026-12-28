@@ -251,7 +251,7 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const GoldenMineIcon(size: 17),
+            const CoinIcon(size: 17),
             const SizedBox(width: 7),
             Text(formatNumber(_s.coins),
                 style: TextStyle(

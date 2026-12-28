@@ -153,7 +153,7 @@ class _ShopScreenState extends State<ShopScreen>
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const GoldenMineIcon(size: 38),
+              const CoinIcon(size: 38),
               const SizedBox(width: 10),
               Text(formatNumber(_s.coins),
                   style: TextStyle(
@@ -204,7 +204,7 @@ class _ShopScreenState extends State<ShopScreen>
                 for (final e in Purchases.coinPacks.entries) ...[
                   _productRow(t,
                       id: e.key,
-                      leading: const GoldenMineIcon(size: 28),
+                      leading: const CoinIcon(size: 28),
                       title: '${formatNumber(e.value)} 코인'),
                   const SizedBox(height: 10),
                 ],
@@ -432,24 +432,21 @@ class _ShopScreenState extends State<ShopScreen>
     );
   }
 
-  /// 광고 보고 코인 받기 — 실제 AdMob 보상형 광고. 미준비(로딩 중·노필·개발)면 시뮬레이션 광고로 폴백.
+  /// 광고 보고 코인 받기 — 실제 AdMob 보상형 광고. 미준비(로딩 중·노필)면 우리둘 자체 광고로 대신한다.
   /// 보상은 두 경로 모두 `claimRewardedAd`로 지급해 하루 한도를 지킨다(Swift와 동일).
   void _watchRewardedAd() {
     Haptics.tap();
     void reward() {
       final r = _s.claimRewardedAd();
-      if (r != null) _toast.show('🪙 +$r 코인 받았어요!');
+      if (r != null && mounted) _toast.show('🪙 +$r 코인 받았어요!');
     }
 
     if (RewardedAdManager.shared.present(reward)) return;
-    Navigator.of(context).push(PageRouteBuilder<void>(
-      opaque: false,
-      fullscreenDialog: true,
-      pageBuilder: (ctx, _, _) => _RewardedAdView(onReward: () {
-        Navigator.of(ctx).pop();
-        reward();
-      }),
-    ));
+    if (HouseAd.presentRewarded(
+        Navigator.of(context, rootNavigator: true), reward)) {
+      return;
+    }
+    _toast.show('지금은 볼 수 있는 광고가 없어요. 잠시 후 다시 시도해 주세요');
   }
 
   // MARK: 결과 카드
@@ -709,7 +706,7 @@ class _ShopScreenState extends State<ShopScreen>
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const GoldenMineIcon(size: 13),
+                    const CoinIcon(size: 13),
                     const SizedBox(width: 4),
                     Text('$cost',
                         style: TextStyle(
@@ -945,125 +942,5 @@ class _ShopScreenState extends State<ShopScreen>
   void _coinShortFeedback() {
     Haptics.tap();
     _nope.forward(from: 0);
-  }
-}
-
-/// 보상형 광고(시뮬레이션) — 짧은 카운트다운 후 자동으로 보상 지급. Swift RewardedAdView 이식.
-class _RewardedAdView extends StatefulWidget {
-  const _RewardedAdView({required this.onReward});
-  final VoidCallback onReward;
-
-  @override
-  State<_RewardedAdView> createState() => _RewardedAdViewState();
-}
-
-class _RewardedAdViewState extends State<_RewardedAdView> {
-  static const _duration = 4;
-  int _secondsLeft = _duration;
-  bool _finished = false;
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (!mounted) return;
-      setState(() => _secondsLeft -= 1);
-      if (_secondsLeft <= 0) {
-        t.cancel();
-        setState(() => _finished = true);
-        widget.onReward(); // 끝까지 봤으니 곧바로 보상 지급 + 닫기
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return PopScope(
-      canPop: false, // 끝나기 전엔 닫기 불가 → 보상 보장
-      child: Material(
-        color: Colors.black.withValues(alpha: 0.94),
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              children: [
-                Row(children: [
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: SmoothBox(
-                        color: Colors.yellow,
-                        borderRadius: BorderRadius.circular(5)),
-                    child: const Text('AD',
-                        style: TextStyle(
-                            color: Colors.black,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800, fontFamily: roundedFont)),
-                  ),
-                  const Spacer(),
-                  if (!_finished)
-                    Text('$_secondsLeft초',
-                        style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.7),
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600)),
-                ]),
-                const Spacer(),
-                Text('💣', style: TextStyle(fontSize: emojiSize(72))),
-                const SizedBox(height: 14),
-                const Text('지뢰 마스터',
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800, fontFamily: roundedFont)),
-                const SizedBox(height: 14),
-                Text('광고 미리보기',
-                    style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.55),
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500)),
-                const Spacer(),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: (_duration - _secondsLeft) / _duration,
-                    color: AppTheme.gold,
-                    backgroundColor: Colors.white.withValues(alpha: 0.15),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  if (_finished) ...[
-                    const SfIcon(CupertinoIcons.checkmark_circle_fill, 13, AppTheme.gold),
-                    const SizedBox(width: 6),
-                  ],
-                  SfText(
-                      _finished
-                          ? '+${LocalStore.adRewardCoins} 코인을 지급했어요!'
-                          : '광고를 끝까지 보면 코인을 받아요',
-                      style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.7),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500)),
-                ]),
-                const SizedBox(height: 12),
-                Text('실제 광고는 출시 버전에서 표시됩니다',
-                    style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.4),
-                        fontSize: 10,
-                        fontWeight: FontWeight.w500)),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }
