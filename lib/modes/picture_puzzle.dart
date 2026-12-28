@@ -1,21 +1,19 @@
 /// 그림 지뢰찾기의 규칙과 풀이기(Flutter에 기대지 않는다 — tool/make_pictures.dart도 쓴다).
 ///
-/// 지뢰 자리가 곧 그림이다. 맞힌 칸은 빈 칸이든 그림 칸이든 주변 8칸의 그림 수를 보여 준다.
-/// 단, 난이도를 위해 일부 칸은 숫자를 숨긴다([clue]가 false → 화면에 '?').
+/// 지뢰 자리가 곧 그림이다. 숫자는 **깃발(그림) 칸에만** 나오고, 주변 8칸 중 안전한 칸의 수다.
+/// 안전한 칸은 열어도 그냥 빈 칸이다. 예외는 없다.
 class PicturePuzzle {
   PicturePuzzle({
     required this.rows,
     required this.cols,
     required this.isPicture,
-    required this.clue,
     required this.start,
   });
 
   final int rows, cols;
   final List<bool> isPicture;
-  final List<bool> clue;
 
-  /// 처음부터 열려 있는 칸.
+  /// 처음부터 공개된 칸(첫 단서) — 깃발 한두 개, 1번 판은 그 주변의 안전한 칸도.
   final List<int> start;
 
   int get length => rows * cols;
@@ -30,28 +28,20 @@ class PicturePuzzle {
     ];
   });
 
-  late final List<int> count = [
-    for (final ns in neighbors) ns.where((n) => isPicture[n]).length,
+  /// 주변의 안전한 칸 수(깃발에 적히는 숫자).
+  late final List<int> safeCount = [
+    for (final ns in neighbors) ns.where((n) => !isPicture[n]).length,
   ];
 
-  /// [i]를 공개한다. 숫자 0이 보이면 지뢰찾기처럼 주변도 연달아 열린다.
-  void solve(int i, List<bool> solved) {
-    final todo = [i];
-    while (todo.isNotEmpty) {
-      final x = todo.removeLast();
-      if (solved[x]) continue;
-      solved[x] = true;
-      if (clue[x] && count[x] == 0) todo.addAll(neighbors[x]);
-    }
-  }
+  /// 남은 칸이 전부 그림이거나 전부 빈 칸이면 끝 — 하나하나 누르지 않아도 된다.
+  bool isDone(List<bool> solved) =>
+      {
+        for (var i = 0; i < length; i++)
+          if (!solved[i]) isPicture[i],
+      }.length <
+      2;
 
-  List<bool> initial() {
-    final solved = List.filled(length, false);
-    for (final s in start) {
-      solve(s, solved);
-    }
-    return solved;
-  }
+  List<bool> initial() => [for (var i = 0; i < length; i++) start.contains(i)];
 }
 
 /// 추리 단계. 낮은 단계로 풀리면 높은 단계는 쓰지 않는다.
@@ -81,44 +71,48 @@ class PictureSolver {
   static const _maxChain = 3;
 
   /// 지금 확정할 수 있는 칸. 가장 쉬운 추리부터 찾고, 없으면 null.
-  Deduction? next(List<bool> solved, {LogicLevel max = LogicLevel.eliminate}) {
+  Deduction? next(List<bool> solved) {
     final cons = _constraints(solved);
     var found = _single(cons);
     if (found == null) return null; // 공개된 숫자끼리는 모순일 수 없다
     if (found.isNotEmpty) return Deduction(LogicLevel.single, found);
-    if (max.index < LogicLevel.compare.index) return null;
     found = _compare(cons);
     if (found.isNotEmpty) return Deduction(LogicLevel.compare, found);
-    if (max.index < LogicLevel.eliminate.index) return null;
     found = _eliminate(cons);
     return found.isEmpty ? null : Deduction(LogicLevel.eliminate, found);
   }
 
-  /// 처음부터 추리만으로 풀어 본다. 다 풀리면 단계별로 막힌 횟수, 못 풀면 null.
-  /// 비교·소거법은 한 칸만 확정하고 다시 쉬운 추리로 돌아간다(= 고민할 곳의 수).
-  Map<LogicLevel, int>? grade({LogicLevel max = LogicLevel.eliminate}) {
+  /// 처음부터 추리만으로 풀어 본다. 못 풀면 null.
+  /// thinking = 고민할 곳의 수(비교·소거법은 한 칸만 확정하고 다시 쉬운 추리로 돌아간다),
+  /// longestEasy = 숫자 하나씩만 보고 이어서 풀리는 가장 긴 구간(칸 수).
+  ({int thinking, int longestEasy})? grade() {
     final solved = p.initial();
-    final steps = {for (final l in LogicLevel.values) l: 0};
-    while (solved.contains(false)) {
-      final d = next(solved, max: max);
+    var thinking = 0, easy = 0, longest = 0;
+    while (!p.isDone(solved)) {
+      final d = next(solved);
       if (d == null) return null;
-      steps[d.level] = steps[d.level]! + 1;
-      final cells = d.level == LogicLevel.single
-          ? d.cells.keys
-          : d.cells.keys.take(1);
+      final single = d.level == LogicLevel.single;
+      final cells = single ? d.cells.keys : d.cells.keys.take(1);
       for (final i in cells) {
-        p.solve(i, solved);
+        solved[i] = true;
+      }
+      if (single) {
+        easy += cells.length;
+        if (easy > longest) longest = easy;
+      } else {
+        thinking++;
+        easy = 0;
       }
     }
-    return steps;
+    return (thinking: thinking, longestEasy: longest);
   }
 
   List<(Set<int>, int)> _constraints(List<bool> solved) {
     final out = <(Set<int>, int)>[];
     for (var i = 0; i < p.length; i++) {
-      if (!solved[i] || !p.clue[i]) continue;
+      if (!solved[i] || !p.isPicture[i]) continue;
       final hidden = <int>{};
-      var need = p.count[i];
+      var need = p.neighbors[i].length - p.safeCount[i]; // 주변 그림 수
       for (final n in p.neighbors[i]) {
         if (!solved[n]) {
           hidden.add(n);
@@ -167,8 +161,8 @@ class PictureSolver {
         if (onlyA.isEmpty) continue;
         final onlyB = b.length - both;
         final most = [both, an, bn].reduce((x, y) => x < y ? x : y);
-        final least = [0, an - onlyA.length, bn - onlyB]
-            .reduce((x, y) => x > y ? x : y);
+        final least =
+            [0, an - onlyA.length, bn - onlyB].reduce((x, y) => x > y ? x : y);
         if (an - most == onlyA.length) {
           for (final i in onlyA) {
             out[i] = true;
@@ -204,28 +198,32 @@ class PictureSolver {
   }
 }
 
-/// 판 하나 — 그림(글자=색, '.'=빈 칸)과 숫자를 보여 줄 칸('#').
+/// 판 하나 — 그림(글자=색, '.'=빈 칸)과 처음 공개된 칸.
 class PictureStage {
   const PictureStage({
     required this.name,
-    required this.level,
+    required this.thinking,
     required this.start,
     required this.background,
     required this.art,
-    required this.clues,
   });
 
   final String name;
-  final LogicLevel level;
-  final int start, background;
-  final List<String> art, clues;
+
+  /// 숫자 하나만 봐서는 안 풀리는 곳(비교·소거법)의 수 = 난이도.
+  final int thinking;
+  final List<int> start;
+  final int background;
+  final List<String> art;
 
   PicturePuzzle get puzzle => PicturePuzzle(
         rows: art.length,
         cols: art.first.length,
-        isPicture: [for (final r in art) for (final c in r.split('')) c != '.'],
-        clue: [for (final r in clues) for (final c in r.split('')) c == '#'],
-        start: [start],
+        isPicture: [
+          for (final r in art)
+            for (final c in r.split('')) c != '.'
+        ],
+        start: start,
       );
 }
 
@@ -242,32 +240,25 @@ class PictureGame {
   int get lives => maxLives - wrong.length;
   bool get lost => lives <= 0;
 
-  /// 남은 칸이 전부 그림이거나 전부 빈 칸이면 끝(남은 칸을 일일이 누르지 않아도 된다).
-  bool get won {
-    if (lost) return false;
-    final left = {
-      for (var i = 0; i < solved.length; i++)
-        if (!solved[i]) puzzle.isPicture[i],
-    };
-    return left.length < 2;
-  }
+  bool get won => !lost && puzzle.isDone(solved);
 
   /// [i]를 그림([picture]) 또는 빈 칸으로 정한다. 맞으면 true.
   bool mark(int i, {required bool picture}) {
     if (solved[i] || won || lost) return true;
     final ok = puzzle.isPicture[i] == picture;
     if (!ok) wrong.add(i);
-    puzzle.solve(i, solved);
+    solved[i] = true;
     return ok;
   }
 
-  /// 숫자 칸 누르기 — 주변 그림을 다 찾았으면 나머지를 한 번에 연다. 연 칸이 있으면 true.
-  bool openAround(int i) {
-    if (!solved[i] || !puzzle.clue[i] || won || lost) return false;
+  /// 깃발 숫자 누르기 — 주변 지뢰에 깃발을 다 꽂았으면 나머지를 열고, 안전한 칸을 다 찾았으면
+  /// 나머지를 색칠한다. 둘 다 숫자만 세면 아는 것이라 정답이 새지 않는다. 바뀐 칸이 있으면 true.
+  bool finishAround(int i) {
+    if (!solved[i] || !puzzle.isPicture[i] || won || lost) return false;
     final left = puzzle.neighbors[i].where((n) => !solved[n]).toList();
-    if (left.isEmpty || left.any((n) => puzzle.isPicture[n])) return false;
+    if (left.map((n) => puzzle.isPicture[n]).toSet().length != 1) return false;
     for (final n in left) {
-      puzzle.solve(n, solved);
+      solved[n] = true;
     }
     return true;
   }

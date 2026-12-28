@@ -11,12 +11,6 @@ import 'picture_stages.dart';
 /// 깬 번호. ponytail: 시험판이라 앱을 끄면 사라진다 — 정식으로 넣을 때 LocalStore에 저장.
 final _cleared = <int>{};
 
-const _levelLabels = {
-  LogicLevel.single: '1단계',
-  LogicLevel.compare: '2단계 · 비교',
-  LogicLevel.eliminate: '3단계 · 소거법',
-};
-
 /// 그림 지뢰찾기(시험판) 번호 고르기.
 class PictureListScreen extends StatefulWidget {
   const PictureListScreen({super.key});
@@ -66,10 +60,12 @@ class _PictureListScreenState extends State<PictureListScreen> {
 
   Widget _rules(AppTheme t) {
     const lines = [
-      '숫자는 주변 8칸에 있는 그림 칸의 수예요.',
-      '그림 칸에는 깃발을 꽂고, 빈 칸은 열어요.',
-      '깃발을 맞게 꽂은 칸에도 숫자가 나와요.',
-      '?는 숫자를 숨긴 칸이에요. 0이라는 뜻이 아니에요.',
+      '숨은 지뢰에 모두 깃발을 꽂으면 그림이 완성돼요.',
+      '깃발을 꽂으면 칸이 색칠되고 숫자가 나와요.',
+      '숫자는 주변 8칸 중 안전한 칸(지뢰가 없는 칸)의 수예요.',
+      '안전한 칸은 열면 ×가 표시되고 숫자는 없어요.',
+      '주변 지뢰에 깃발을 다 꽂고 숫자를 누르면 나머지가 열려요.',
+      '반대로 안전한 칸을 다 찾고 누르면 나머지가 색칠돼요.',
       '틀리면 목숨이 하나 줄어요. 찍지 않아도 끝까지 풀 수 있어요.',
     ];
     return Container(
@@ -108,12 +104,7 @@ class _PictureListScreenState extends State<PictureListScreen> {
               child: done
                   ? CustomPaint(painter: _ArtPainter(s))
                   : Center(
-                      child: Text('?',
-                          style: TextStyle(
-                              color: t.textTertiary,
-                              fontSize: 24,
-                              fontWeight: FontWeight.w800,
-                              fontFamily: roundedFont))),
+                      child: SfIcon(CupertinoIcons.photo, 22, t.textTertiary)),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -127,7 +118,7 @@ class _PictureListScreenState extends State<PictureListScreen> {
                           fontWeight: FontWeight.bold)),
                   const SizedBox(height: 3),
                   Text(
-                      '${_levelLabels[s.level]} · ${s.art.length}×${s.art.first.length}',
+                      '${s.art.length}×${s.art.first.length} · 고민할 곳 ${s.thinking}군데',
                       style: TextStyle(
                           color: t.textSecondary,
                           fontSize: 13,
@@ -158,9 +149,12 @@ class _PictureGameScreenState extends State<PictureGameScreen> {
   late PictureGame game = PictureGame(stage.puzzle);
   final _toast = ToastController();
   final _clock = Stopwatch()..start();
-  bool flagMode = false;
+  bool flagMode = true;
   int hints = 0;
   int? hintCell;
+
+  /// 완성 애니메이션이 끝났는지 — 끝난 뒤에 그림 이름과 버튼을 보여 준다.
+  bool painted = false;
 
   @override
   void dispose() {
@@ -179,7 +173,7 @@ class _PictureGameScreenState extends State<PictureGameScreen> {
   void _touch(int i, {required bool picture}) {
     if (game.won || game.lost) return;
     if (game.solved[i]) {
-      if (!game.openAround(i)) return;
+      if (!game.finishAround(i)) return;
       Haptics.tap();
     } else {
       final ok = game.mark(i, picture: picture);
@@ -188,8 +182,8 @@ class _PictureGameScreenState extends State<PictureGameScreen> {
       } else {
         Haptics.error();
         if (!game.lost) {
-          _toast.show(
-              '${picture ? '빈 칸이에요' : '그림 칸이에요'} · 남은 목숨 ${game.lives}개');
+          _toast
+              .show('${picture ? '안전한 칸이에요' : '지뢰예요'} · 남은 목숨 ${game.lives}개');
         }
       }
     }
@@ -198,8 +192,8 @@ class _PictureGameScreenState extends State<PictureGameScreen> {
     });
     if (game.won) {
       _clock.stop();
+      _toast.value = null;
       _cleared.add(widget.index);
-      Haptics.success();
     } else if (game.lost) {
       _clock.stop();
       _toast.value = null; // 앞서 뜬 '남은 목숨' 안내를 내린다
@@ -247,7 +241,7 @@ class _PictureGameScreenState extends State<PictureGameScreen> {
                 children: [
                   _TopBar(
                     title: '${widget.index + 1}번',
-                    subtitle: _levelLabels[stage.level]!,
+                    subtitle: '고민할 곳 ${stage.thinking}군데',
                     trailing: _hearts(t),
                   ),
                   const SizedBox(height: 12),
@@ -255,7 +249,12 @@ class _PictureGameScreenState extends State<PictureGameScreen> {
                   const SizedBox(height: 12),
                   // 판이 끝나도 보드 위치가 흔들리지 않게 높이를 고정한다.
                   SizedBox(
-                      height: 132, child: game.won ? _result(t) : _controls(t)),
+                      height: 132,
+                      child: painted
+                          ? _result(t)
+                          : game.won
+                              ? null
+                              : _controls(t)),
                 ],
               ),
             ),
@@ -296,22 +295,31 @@ class _PictureGameScreenState extends State<PictureGameScreen> {
       return SizedBox(
         width: size * cols,
         height: size * rows,
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 700),
-          child: game.won
-              ? CustomPaint(
+        child: Stack(children: [
+          if (!painted)
+            Column(
+              children: [
+                for (var r = 0; r < rows; r++)
+                  Row(children: [
+                    for (var c = 0; c < cols; c++) _cell(t, r * cols + c, size),
+                  ]),
+              ],
+            ),
+          if (game.won)
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: MediaQuery.of(context).disableAnimations
+                  ? const Duration(milliseconds: 1)
+                  : const Duration(milliseconds: 1800),
+              onEnd: () {
+                Haptics.success();
+                setState(() => painted = true);
+              },
+              builder: (_, v, _) => CustomPaint(
                   size: Size(size * cols, size * rows),
-                  painter: _ArtPainter(stage))
-              : Column(
-                  children: [
-                    for (var r = 0; r < rows; r++)
-                      Row(children: [
-                        for (var c = 0; c < cols; c++)
-                          _cell(t, r * cols + c, size),
-                      ]),
-                  ],
-                ),
-        ),
+                  painter: _ArtPainter(stage, v)),
+            ),
+        ]),
       );
     });
   }
@@ -335,7 +343,7 @@ class _PictureGameScreenState extends State<PictureGameScreen> {
       );
     } else {
       box = BoxDecoration(
-        color: p.isPicture[i] ? AppTheme.accentBlue : t.cellRevealed,
+        color: p.isPicture[i] ? AppTheme.accentBlue : t.surface,
         borderRadius: BorderRadius.circular(2),
         border: game.wrong.contains(i)
             ? Border.all(color: AppTheme.dangerRed, width: 2)
@@ -344,29 +352,16 @@ class _PictureGameScreenState extends State<PictureGameScreen> {
     }
 
     Widget? label;
-    if (open) {
-      final n = p.count[i];
-      if (!p.clue[i]) {
-        label = Text('?',
-            style: TextStyle(
-                fontSize: size * 0.42,
-                height: 1,
-                fontWeight: FontWeight.w600,
-                fontFamily: roundedFont,
-                color: p.isPicture[i]
-                    ? Colors.white.withValues(alpha: 0.45)
-                    : t.textTertiary.withValues(alpha: 0.6)));
-      } else if (n > 0 || p.isPicture[i]) {
-        label = Text('$n',
-            style: TextStyle(
-                fontSize: size * 0.58,
-                height: 1,
-                fontWeight: FontWeight.w800,
-                fontFamily: roundedFont,
-                color: p.isPicture[i]
-                    ? Colors.white
-                    : minesweeperNumberColor(n, t.dark)));
-      }
+    if (open && p.isPicture[i]) {
+      label = Text('${p.safeCount[i]}',
+          style: TextStyle(
+              fontSize: size * 0.58,
+              height: 1,
+              fontWeight: FontWeight.w800,
+              fontFamily: roundedFont,
+              color: Colors.white));
+    } else if (open) {
+      label = SfIcon(CupertinoIcons.xmark, size * 0.3, t.textTertiary);
     }
 
     return RawGestureDetector(
@@ -423,7 +418,7 @@ class _PictureGameScreenState extends State<PictureGameScreen> {
     return Column(
       children: [
         SfText(
-            flagMode ? '탭=깃발 · 길게=열기 · 숫자 탭=주변 열기' : '탭=열기 · 길게=깃발 · 숫자 탭=주변 열기',
+            '숫자 = 주변의 안전한 칸 수\n${flagMode ? '탭=깃발 · 길게=열기' : '탭=열기 · 길게=깃발'} · 숫자 탭=주변 열기',
             textAlign: TextAlign.center,
             style: TextStyle(
                 color: t.textTertiary,
@@ -464,9 +459,7 @@ class _PictureGameScreenState extends State<PictureGameScreen> {
                   color: fill, borderRadius: BorderRadius.circular(13)),
               child: Text(label,
                   style: TextStyle(
-                      color: color,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold)),
+                      color: color, fontSize: 16, fontWeight: FontWeight.bold)),
             ),
           ),
         );
@@ -559,30 +552,41 @@ class _TopBar extends StatelessWidget {
   }
 }
 
-/// 완성한 그림 미리보기.
+/// 완성한 그림. [progress]가 0→1로 가면 왼쪽 위부터 대각선으로 칸이 톡톡 칠해진다.
 class _ArtPainter extends CustomPainter {
-  const _ArtPainter(this.stage);
+  const _ArtPainter(this.stage, [this.progress = 1]);
   final PictureStage stage;
+  final double progress;
+
+  /// 칸 하나가 커지는 데 쓰는 시간(전체에 대한 비율).
+  static const _pop = 0.25;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.clipRRect(
         RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(8)));
-    canvas.drawRect(
-        Offset.zero & size, Paint()..color = Color(stage.background));
-    final w = size.width / stage.art.first.length;
-    final h = size.height / stage.art.length;
-    for (var r = 0; r < stage.art.length; r++) {
-      for (var c = 0; c < stage.art[r].length; c++) {
-        final color = picturePalette[stage.art[r][c]];
-        if (color == null) continue;
+    final rows = stage.art.length, cols = stage.art.first.length;
+    final w = size.width / cols, h = size.height / rows;
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        final delay = (r + c) / (rows + cols - 2) * (1 - _pop);
+        final t = ((progress - delay) / _pop).clamp(0.0, 1.0);
+        if (t == 0) continue;
         // 칸 사이에 실금이 비치지 않게 살짝 겹쳐 그린다.
-        canvas.drawRect(Rect.fromLTWH(c * w, r * h, w + 0.5, h + 0.5),
-            Paint()..color = Color(color));
+        final scale = Curves.easeOutBack.transform(t);
+        canvas.drawRect(
+            Rect.fromCenter(
+                center: Offset((c + 0.5) * w, (r + 0.5) * h),
+                width: (w + 1) * scale,
+                height: (h + 1) * scale),
+            Paint()
+              ..color =
+                  Color(picturePalette[stage.art[r][c]] ?? stage.background));
       }
     }
   }
 
   @override
-  bool shouldRepaint(_ArtPainter old) => old.stage != stage;
+  bool shouldRepaint(_ArtPainter old) =>
+      old.stage != stage || old.progress != progress;
 }

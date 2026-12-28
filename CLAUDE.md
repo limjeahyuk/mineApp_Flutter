@@ -88,9 +88,9 @@
 - 대전·보물·협동 공용 UI 조각: `multiplayer/match_widgets.dart`(검색/방코드+공유/실패/카운트다운/결과/자리비움 배너/진행바, `InviteLink`).
 
 ## 그림 지뢰찾기(시험판)
-- 지뢰 자리가 곧 그림. 맞게 꽂은 깃발 칸에도 숫자가 나오고, 일부 숫자는 `?`로 숨긴다. 목숨 3개. 홈 카드는 디버그·프로필 빌드와 `--dart-define=PICTURE_TRIAL=true` 빌드에서만 보인다(스토어용 릴리스에는 없음). TestFlight 시험판은 ExportOptions `testFlightInternalTestingOnly=true`로 올려 심사에 못 넣게 한다.
-- `modes/picture_puzzle.dart`(규칙·추리 3단계 풀이기, Flutter 비의존) · `picture_screen.dart`(번호 고르기·게임) · `picture_stages.dart`(**생성 파일**, 직접 고치지 말 것).
-- 판 추가: `tool/make_pictures.dart`의 `drawings`에 그림을 넣고 `dart run tool/make_pictures.dart`. 찍지 않고 풀리면서 정한 단계의 추리가 필요한 판만 나온다(`test/picture_test.dart`가 검증). 깬 번호는 아직 저장하지 않음.
+- 지뢰 자리가 곧 그림(깃발=색칠). **숫자는 깃발 칸에만** 나오고 주변 8칸 중 **안전한 칸의 수**다. 안전한 칸은 열면 `×`만. `?`나 예외 없음(사용자가 `?`·가장자리 숫자·처음부터 칠해진 판을 거절함). 숫자를 누르면(`finishAround`) 주변 지뢰에 깃발을 다 꽂았을 땐 나머지가 열리고, 안전한 칸을 다 찾았을 땐 나머지가 색칠된다(0이어도 자동으로 번지지 않음 — 번지면 한 번에 다 풀림). 목숨 3개. 홈 카드는 디버그·프로필 빌드와 `--dart-define=PICTURE_TRIAL=true` 빌드에서만 보인다(스토어용 릴리스에는 없음). TestFlight 시험판은 ExportOptions `testFlightInternalTestingOnly=true`로 올려 심사에 못 넣게 한다.
+- `modes/picture_puzzle.dart`(규칙·추리 풀이기, Flutter 비의존) · `picture_screen.dart`(번호 고르기·게임) · `picture_stages.dart`(**생성 파일**, 직접 고치지 말 것).
+- 판 추가: `tool/make_pictures.dart`의 `drawings`에 그림을 넣고 `dart run tool/make_pictures.dart`. 찍지 않고 풀리면서 고민할 곳(비교·소거법) 수가 목표에 드는 시작 깃발 중, 생각 없이 이어서 풀리는 구간이 가장 짧은 것을 고른다. 안 풀리는 그림은 한두 칸을 넣거나 빼면 대개 풀린다. 속이 찬 그림이 맞고 얇은 선 그림은 막힌다(`test/picture_test.dart`가 검증). 깬 번호는 아직 저장하지 않음.
 
 ## 환경설정 · 내 정보 — 이식됨
 - 환경설정: `settings/settings_screen.dart` — 화면 테마(시스템/라이트/다크) + 색상 테마 갤러리(구매/적용) + 게임 햅틱 2종 on/off(깃발 진동 기본 꺼짐) + 개인정보처리방침 링크(심사 지침상 앱 안에 필요, `InviteLink.webBase/privacy` = `../MineApp/public/privacy.html`). 테마는 `themeModeNotifier`/`colorThemeNotifier`를 `main.dart`가 구독.

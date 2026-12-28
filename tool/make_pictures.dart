@@ -1,161 +1,174 @@
 // 그림 지뢰찾기 판 생성기 — `dart run tool/make_pictures.dart` → lib/modes/picture_stages.dart
 //
-// 그림마다 숫자를 하나씩 숨겨 보면서 "정해진 추리 단계로 끝까지 풀리는가"를 확인하고,
-// 고민할 곳(비교·소거법)의 수가 목표에 드는 판만 내보낸다. 조건을 못 맞추면 실패로 끝난다.
+// 처음 꽂아 둘 깃발(1~2개)을 모두 시험해, 찍지 않고 끝까지 풀리면서 고민할 곳의 수가 목표에
+// 드는 것만 고른다. 그중 생각 없이 이어서 풀리는 구간이 가장 짧은 것을 쓴다. 없으면 실패로 끝난다
+// — 그림에서 한두 칸을 넣거나 빼면 대개 풀린다.
 import 'dart:io';
-import 'dart:math';
 
 import 'package:mine_app/modes/picture_puzzle.dart';
 
 class Drawing {
-  const Drawing(this.name, this.level, this.hide, this.compare, this.eliminate,
-      this.bg, this.art);
+  const Drawing(this.name, this.thinking, this.bg, this.art,
+      {this.easyStart = false});
   final String name;
-  final LogicLevel level;
-  final double hide; // 숨길 숫자 비율의 상한
-  final (int, int) compare, eliminate; // 고민할 곳의 수(최소, 최대)
+  final (int, int) thinking; // 고민할 곳(비교·소거법)의 수(최소, 최대)
   final int bg;
   final List<String> art;
+
+  /// 첫 깃발 주변의 안전한 칸도 열어 둔다 — 첫 수를 숫자 하나로 둘 수 있다(처음 배우는 1번용).
+  final bool easyStart;
 }
 
 const palette = {
   'r': 0xFFE5484D, 'g': 0xFF46A758, 'b': 0xFF8B5E3C, 'w': 0xFFF7F4EC, //
   'o': 0xFFF76B15, 'y': 0xFFFFC53D, 'k': 0xFF23262B, 'a': 0xFF4CB4F0,
-  'n': 0xFF3E63DD, 'p': 0xFFB9CCF5, 'c': 0xFFF1DDB5, 's': 0xFFB5B9C2,
+  'n': 0xFF3E63DD, 'p': 0xFFF08DB5, 'c': 0xFFF1DDB5, 's': 0xFFB5B9C2,
   'd': 0xFFD9822B, 'e': 0xFF6BBF59,
 };
 
 const drawings = [
-  Drawing('사과', LogicLevel.single, 0.15, (0, 0), (0, 0), 0xFFFFE8D6, [
-    '.....bgg..',
-    '....bggg..',
-    '..rrbbrr..',
-    '.rrrrrrrr.',
-    'rrwrrrrrrr',
-    'rwrrrrrrrr',
-    'rrrrrrrrrr',
-    '.rrrrrrrr.',
-    '.rrrrrrrr.',
-    '..rr..rr..',
-  ]),
-  Drawing('물고기', LogicLevel.single, 0.35, (0, 0), (0, 0), 0xFFCDEBFA, [
-    '..........',
-    '....oo....',
-    '...oooo..o',
-    '.ooyooo.oo',
-    'ooyoooyooo',
-    'okyoooyoo.',
-    'ooyoooyooo',
-    '.ooyooo.oo',
-    '...oo....o',
-    '..........',
-  ]),
-  Drawing('오리', LogicLevel.compare, 1, (3, 6), (0, 0), 0xFFD6F0FF, [
-    '...yyyy.....',
-    '..yyyyyy....',
-    '..ykyyyy....',
-    'ooyyyyyy....',
-    'oooyyyyy...y',
-    '...yyyy...yy',
-    '..yyyyyyyyyy',
-    '.yyyydddyyyy',
-    '.yyyyyddyyy.',
-    '.yyyyyyyyyy.',
-    '..yyyyyyyy..',
-    'aa.aaaa.aaa.',
-  ]),
-  Drawing('버섯', LogicLevel.compare, 1, (4, 8), (0, 0), 0xFFE3F4DC, [
-    '....rrrr....',
-    '..rrrrrwwr..',
-    '.rwwrrrwwrr.',
-    '.rwwrrrrrrr.',
-    'rrrrrwwrrrrr',
-    'rrrrrwwrrwwr',
-    'rwrrrrrrrwwr',
-    '.ccc.cc.ccc.',
-    '....cccc....',
-    '....ckck....',
-    '....cccc..g.',
-    '.g.cccccc.gg',
-  ]),
-  Drawing('집', LogicLevel.eliminate, 1, (2, 8), (2, 4), 0xFFCFE9FF, [
-    '...........ss..',
-    '.........sss...',
-    '..........s....',
-    '.....rr..bb....',
-    '....rrrr.bb....',
-    '...rrrrrrbb....',
-    '..rrrrrrrrrr...',
-    '.rrrrrrrrrrrr..',
-    '..wwwwwwwwww...',
-    '..w..ww..www..g',
-    '..w..ww..www.gg',
-    '..wwwwwddwww.gg',
-    'g.wwwwwddwww..b',
-    'gg.wwwwdkwww..b',
-    'eeeeeeeeeeeeeee',
-  ]),
-  Drawing('고래', LogicLevel.eliminate, 1, (3, 10), (3, 6), 0xFFE0F4FF, [
-    '....a...a......',
-    '...a.a.a.a.....',
-    '......a........',
-    '......a.....n.n',
-    '...nnnnnn...nnn',
-    '..nnnnnnnnn..n.',
-    '.nnnnnnnnnnn.nn',
-    'nnwknnnnnnnnnn.',
-    'nnkknnnnnnnnnn.',
-    'nnnnnnnnnnnnn..',
-    'ppppppnnnnnn...',
-    '.ppppppppnn....',
-    '...pppppp......',
-    'aa...aaa...aaa.',
-    '..aaa...aaa...a',
-  ]),
+  Drawing(
+      '사과',
+      (4, 9),
+      0xFFFFE8D6,
+      [
+        '.....bgg..',
+        '....bggg..',
+        '..rrbbrr..',
+        '.rrrrrrrr.',
+        'rrwr.r.rrr',
+        'rwrrrrrrrr',
+        'rrrrrrrrrr',
+        '.rrrrrrrr.',
+        '.rrrrrrrr.',
+        '..rr..rr..',
+      ],
+      easyStart: true),
+  Drawing(
+      '물고기',
+      (10, 16),
+      0xFFCDEBFA,
+      [
+        '..........',
+        '....oo....',
+        '...oooo..o',
+        '.ooyooo.oo',
+        'ooyoooyooo',
+        'ok.oooyoo.',
+        'ooyoooyooo',
+        '.ooyoooyoo',
+        '...oo....o',
+        '..........',
+      ]),
+  Drawing(
+      '아이스크림',
+      (10, 20),
+      0xFFD6F0FF,
+      [
+        '...pppp...',
+        '..pppwpp..',
+        '.pppppwpp.',
+        '.ppppppppp',
+        'pppppppppp',
+        '.wwwwwwww.',
+        '.db.bdbdd.',
+        '..dbd.dd..',
+        '...dbdbd..',
+        '...dbdd...',
+        '...ddd....',
+        '.....d....',
+      ]),
+  Drawing(
+      '공룡',
+      (15, 26),
+      0xFFFFE8D6,
+      [
+        '.......gggggg..',
+        '......ggwkgggg.',
+        '......gggggggg.',
+        '......gggggggg.',
+        '......gggggg...',
+        '......ggggggg..',
+        'g.g..ggggg.....',
+        'gg..ggggggg....',
+        'ggggggg.g.g....',
+        'ggggggggg......',
+        '.gg.gggg.......',
+        '..gggggg.......',
+        '...ggg.gg......',
+        '..ggg..gg......',
+        '...gggg.gg.....',
+      ]),
+  Drawing(
+      '펭귄',
+      (14, 30),
+      0xFFCDEBFA,
+      [
+        '....kkkk....',
+        '...kkkkkk...',
+        '..kkwkkwkk..',
+        '..kwwoowwk..',
+        '..kk.oo.kk..',
+        '.kkwwwwwwkk.',
+        'kkwwwww.wwkk',
+        'k.kwwwwwwk.k',
+        '..kwwwwwwk..',
+        '.okkwwwwkko.',
+        '...kkkkkk...',
+        '..ooo..ooo..',
+      ]),
+  Drawing(
+      '우산',
+      (20, 32),
+      0xFFCFE9FF,
+      [
+        '.....rr.....',
+        '...rrrrrr...',
+        '..rrwrrwrr..',
+        '.rrw.rrwwrr.',
+        '.rwwrrrrwwr.',
+        'rrwwrrrrwwrr',
+        'r.rr.rr.rr.r',
+        '.....bbb....',
+        '.....bb.....',
+        '....bbb.b...',
+        '.....bbbb...',
+        '......bbb...',
+      ]),
 ];
 
-bool within(int n, (int, int) range) => n >= range.$1 && n <= range.$2;
+typedef Made = ({List<int> start, int thinking, int longestEasy});
 
-/// 숫자를 숨길 수 있는 만큼 숨긴 판. 목표에 못 들면 null.
-(PicturePuzzle, Map<LogicLevel, int>)? make(Drawing d, int seed) {
-  final rng = Random(seed);
-  final rows = d.art.length, cols = d.art.first.length;
-  final isPicture = [for (final row in d.art) for (final ch in row.split('')) ch != '.'];
-  final clue = List.filled(rows * cols, true);
-  PicturePuzzle puzzle(List<int> start) => PicturePuzzle(
-      rows: rows, cols: cols, isPicture: isPicture, clue: clue, start: start);
-
-  // 시작 칸 = 주변에 그림이 없는 빈 칸 하나(넓게 열린다).
-  final zeros = [
-    for (var i = 0; i < clue.length; i++)
-      if (!isPicture[i] && puzzle(const []).count[i] == 0) i,
+Made? make(Drawing d) {
+  PictureStage stage(List<int> start) => PictureStage(
+      name: d.name, thinking: 0, start: start, background: d.bg, art: d.art);
+  final empty = stage(const []).puzzle;
+  final flags = [
+    for (var i = 0; i < empty.length; i++)
+      if (empty.isPicture[i]) i,
   ];
-  final start = [zeros[rng.nextInt(zeros.length)]];
-  Map<LogicLevel, int>? grade() =>
-      PictureSolver(puzzle(start)).grade(max: d.level);
-  var best = grade();
-  if (best == null) return null;
+  Made? best;
+  void attempt(List<int> start) {
+    final g = PictureSolver(stage(start).puzzle).grade();
+    if (g == null) return;
+    if (g.thinking < d.thinking.$1 || g.thinking > d.thinking.$2) return;
+    if (best != null && g.longestEasy >= best!.longestEasy) return;
+    best = (start: start, thinking: g.thinking, longestEasy: g.longestEasy);
+  }
 
-  var hidden = 0;
-  for (final i in List.generate(clue.length, (i) => i)..shuffle(rng)) {
-    if (hidden >= clue.length * d.hide) break;
-    if (start.contains(i)) continue;
-    clue[i] = false;
-    final g = grade();
-    if (g == null ||
-        g[LogicLevel.compare]! > d.compare.$2 ||
-        g[LogicLevel.eliminate]! > d.eliminate.$2) {
-      clue[i] = true;
-    } else {
-      best = g;
-      hidden++;
+  for (final a in flags) {
+    final first = [
+      a,
+      if (d.easyStart)
+        for (final n in empty.neighbors[a])
+          if (!empty.isPicture[n]) n,
+    ];
+    attempt(first);
+    for (final b in flags) {
+      if (d.easyStart ? b != a : b > a) attempt([...first, b]);
     }
   }
-  if (!within(best![LogicLevel.compare]!, d.compare) ||
-      !within(best[LogicLevel.eliminate]!, d.eliminate)) {
-    return null;
-  }
-  return (puzzle(start), best);
+  return best;
 }
 
 void main() {
@@ -166,41 +179,30 @@ import 'picture_puzzle.dart';
 const pictureStages = <PictureStage>[
 ''');
   for (final d in drawings) {
-    final cols = d.art.first.length;
-    if (d.art.any((r) => r.length != cols)) throw '${d.name}: 줄 길이가 다름';
-    (PicturePuzzle, Map<LogicLevel, int>)? made;
-    var seed = 0;
-    while (made == null && seed < 300) {
-      made = make(d, ++seed);
+    if (d.art.any((r) => r.length != d.art.first.length)) {
+      throw '${d.name}: 줄 길이가 다름';
     }
+    final made = make(d);
     if (made == null) {
       stderr.writeln('${d.name}: 조건에 맞는 판을 못 찾음');
       exit(1);
     }
-    final (p, g) = made;
-    final shown = p.clue.where((c) => c).length;
-    stdout.writeln('${d.name} ${p.rows}x$cols seed $seed · 숫자 '
-        '${(shown * 100 / p.length).round()}% · 처음 열린 칸 '
-        '${p.initial().where((s) => s).length} · 비교 ${g[LogicLevel.compare]} · '
-        '소거법 ${g[LogicLevel.eliminate]}');
-    String rowsOf(String Function(int r) f) =>
-        [for (var r = 0; r < p.rows; r++) "      '${f(r)}',\n"].join();
+    stdout.writeln('${d.name} ${d.art.length}x${d.art.first.length} · 시작 '
+        '${made.start} · 이어서 풀리는 가장 긴 구간 ${made.longestEasy}칸 · 고민할 곳 ${made.thinking}');
     out.write('''
   PictureStage(
     name: '${d.name}',
-    level: ${d.level},
-    start: ${p.start.single},
+    thinking: ${made.thinking},
+    start: ${made.start},
     background: 0x${d.bg.toRadixString(16).toUpperCase()},
     art: [
-${rowsOf((r) => d.art[r])}    ],
-    clues: [
-${rowsOf((r) => [for (var c = 0; c < cols; c++) p.clue[r * cols + c] ? '#' : '.'].join())}    ],
+${[for (final r in d.art) "      '$r',\n"].join()}    ],
   ),
 ''');
   }
   out.write('];\n\nconst picturePalette = <String, int>{\n');
-  palette.forEach((k, v) =>
-      out.write("  '$k': 0x${v.toRadixString(16).toUpperCase()},\n"));
+  palette.forEach(
+      (k, v) => out.write("  '$k': 0x${v.toRadixString(16).toUpperCase()},\n"));
   out.write('};\n');
   File('lib/modes/picture_stages.dart').writeAsStringSync(out.toString());
 }
