@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.3+13
+version: 1.0.3+14
 
 environment:
   sdk: ^3.12.2
@@ -81,6 +81,10 @@ flutter:
   # 우리둘 자체 광고(AdMob을 못 받았을 때 대신 띄움) — 배너는 1x/2x/3x.
   assets:
     - assets/house_ads/
+
+  # 그림 지뢰찾기 30x30 그림의 원본(Microsoft Fluent Emoji, MIT) 저작권 표시 — 앱 NOTICES에 들어간다.
+  licenses:
+    - assets/licenses/fluent_emoji.txt
 
   # To add assets to your application, add an assets section, like this:
   # assets:

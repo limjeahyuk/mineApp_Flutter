@@ -570,9 +570,9 @@ const _touchGreen = Color(0xFF66B38C); // (0.40,0.70,0.55)
 
 const _controls = <_GuideItem>[
   _GuideItem(_GuideIcon.emoji('👆'), '칸 열기 — 탭',
-      '닫힌 칸을 가볍게 탭하면 열려요. 첫 탭은 그 칸과 둘레까지 절대 지뢰가 아니니, 안심하고 아무 데나 시작하세요.'),
-  _GuideItem(_GuideIcon.emoji('🚩'), '깃발 꽂기 — 길게 누르기',
-      '지뢰라고 생각되는 칸을 길게 누르면 깃발이 꽂혀요. 실수로 열지 않게 표시해 두는 용도이고, 다시 길게 누르면 빠져요.'),
+      '첫 칸은 가볍게 탭해서 열어요. 그 칸과 둘레는 절대 지뢰가 아니니, 안심하고 아무 데나 시작하세요. 첫 칸을 열면 깃발 모드로 바뀌어서, 그 뒤로는 길게 눌러야 열려요.'),
+  _GuideItem(_GuideIcon.emoji('🚩'), '깃발 꽂기 — 탭',
+      '첫 칸을 연 뒤에는 지뢰라고 생각되는 칸을 탭하면 깃발이 꽂혀요. 실수로 열지 않게 표시해 두는 용도이고, 다시 탭하면 빠져요.'),
   _GuideItem(_GuideIcon.emoji('🔢'), '숫자의 뜻',
       "열린 숫자는 그 칸과 맞닿은 8칸 안에 숨은 지뢰의 개수예요. '3'이면 둘레에 지뢰가 정확히 3개라는 뜻이에요."),
   _GuideItem(_GuideIcon.symbol(sfHandTap, _itemPurple), '숫자 탭 = 주변 한꺼번에 열기',
@@ -583,7 +583,7 @@ const _buttons = <_GuideItem>[
   _GuideItem(_GuideIcon.emoji('🙂'), '얼굴 버튼 — 다시 시작',
       '가운데 표정을 누르면 같은 판을 처음부터 다시 시작해요. 진행 중엔 🙂, 이기면 😎, 지면 😵 로 표정이 바뀌어요.'),
   _GuideItem(_GuideIcon.symbol(CupertinoIcons.flag_fill, _flagRed), '깃발 모드 버튼',
-      '켜면 탭만으로 깃발을 꽂아요(탭=깃발, 길게=칸 열기로 반대가 돼요). 깃발을 많이 꽂을 때 편해요.'),
+      '첫 칸을 열면 저절로 켜져요. 켜져 있으면 탭=깃발, 길게=칸 열기이고, 끄면 탭=칸 열기, 길게=깃발로 반대가 돼요.'),
   _GuideItem(_GuideIcon.symbol(CupertinoIcons.zoom_in, _zoomBlue), '확대 버튼',
       '보드를 크게 키워서 보고 드래그로 움직일 수 있어요. 칸이 작은 고급·최고급에서 특히 유용해요.'),
   _GuideItem(_GuideIcon.emoji('💣'), '왼쪽 숫자판 — 남은 지뢰',

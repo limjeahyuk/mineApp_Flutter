@@ -67,6 +67,7 @@ class LocalStore extends ChangeNotifier {
   static const _kStartGranted = 'shop.startGranted';
   static const _kAdRewardDay = 'shop.adRewardDay';
   static const _kAdsWatchedToday = 'shop.adsWatchedToday';
+  static const _kClearedPictures = 'picture.cleared';
   static const _kOwnedThemes = 'shop.ownedThemes';
   static const _kThemeMode = 'settings.themeMode';
   static const _kColorTheme = 'settings.colorTheme';
@@ -598,6 +599,21 @@ class LocalStore extends ChangeNotifier {
     return true;
   }
 
+  // ── 그림 지뢰찾기 ──
+  /// 그림 지뢰찾기에서 깬 판의 이름(번호는 판을 더 넣으면 바뀔 수 있어 쓰지 않는다).
+  Set<String> get clearedPictures =>
+      {...?_prefs.getStringList(_kClearedPictures)};
+
+  void markPictureCleared(String name) => _prefs
+      .setStringList(_kClearedPictures, [...clearedPictures..add(name)]);
+
+  /// 풀던 그림 지뢰찾기 판(JSON). 없으면 null.
+  String? pictureSave(String name) => _prefs.getString('picture.save.$name');
+
+  void setPictureSave(String name, String? json) => json == null
+      ? _prefs.remove('picture.save.$name')
+      : _prefs.setString('picture.save.$name', json);
+
   // ── 칭호(보유/장착) ──
   Set<String> get ownedTitleIds {
     final list = _prefs.getStringList(_kOwnedTitles) ?? const [];
@@ -831,7 +847,7 @@ class LocalStore extends ChangeNotifier {
     // 설정(settings.*)·공지 읽음·연습 완료·옛 앱 변환 플래그(migration.*)는 유지한다.
     const wipe = [
       'ranking.', 'shop.', 'titles.', 'stats.', //
-      'daily.', 'solo.', 'mail.', 'best_',
+      'daily.', 'solo.', 'mail.', 'best_', 'picture.',
     ];
     for (final k in _prefs.getKeys().toList()) {
       if (wipe.any(k.startsWith)) await _prefs.remove(k);

@@ -46,7 +46,7 @@
 - **포맷 주의**: 기존 코드는 옛(short) 스타일이다. `dart format`(3.7+ tall 스타일)을 `lib` 전체나 기존 파일에 돌리면 수천 줄이 바뀐다 — 디렉터리 단위 포맷 금지. 필요하면 손댄 파일만 `dart format --language-version=3.6 <파일>`.
 
 ## 솔로 게임 화면(game_screen) — Swift ContentView 이식
-- 상단바(홈·난이도·⋯=판 코드 시트) + 헤더(LED 카운터 %03d · 얼굴 이모지=같은 판 재시작 · 확대 버튼 · 깃발 모드 버튼 · 타이머 `Difficulty.formatTimer` 3자리, 고급부터는 999초를 넘으면 4자리) + 보드 + 상태 문구. 떠 있는 깃발 버튼은 없다. 고급은 dense 레이아웃, 가로(최고급)는 얇은 헤더바.
+- 상단바(홈·난이도·⋯=판 코드 시트) + 헤더(LED 카운터 %03d · 확대 버튼 · 얼굴 이모지=같은 판 재시작 · 깃발 모드 버튼(순서는 사용자 지정) · 타이머 `Difficulty.formatTimer` 3자리, 고급부터는 999초를 넘으면 4자리) + 보드 + 상태 문구. 첫 칸을 열면 자동으로 깃발 모드가 켜지고, 재시작·새 판이면 꺼진다(사용자 요청 — 멀티·그림은 첫 칸이 열려 있어 처음부터 켜짐). 떠 있는 깃발 버튼은 없다. 고급은 dense 레이아웃, 가로(최고급)는 얇은 헤더바.
 - 패배 팝업(이어하기/새 판/보드 보기), 클리어 팝업(색종이·신기록 배지·전체 등수 조회·한 번 더/홈으로/결과 보기), 이어하기 팝업(앱 종료 후 복원 — `makeResumeSnapshot/restore`, 백그라운드 진입 시 저장).
 - 클리어 보상 코인(`LocalStore.clearReward`), 황금지뢰 +10코인 + 상단 토스트. 판 코드별 최고기록은 `LocalStore.bestTimeForCode`.
 - 셀 제스처: 탭/길게(0.3초). probing 중엔 **어떤 탭이든** onProbe(실패하면 그냥 해제). 보드 확대는 헤더의 확대 버튼(2.5배)과 핀치(최대 4배) 둘 다(`board_widget.dart`).
@@ -88,9 +88,17 @@
 - 대전·보물·협동 공용 UI 조각: `multiplayer/match_widgets.dart`(검색/방코드+공유/실패/카운트다운/결과/자리비움 배너/진행바, `InviteLink`).
 
 ## 그림 지뢰찾기(시험판)
-- 지뢰 자리가 곧 그림(깃발=색칠). **숫자는 깃발 칸에만** 나오고 주변 8칸 중 **안전한 칸의 수**다. 안전한 칸은 열면 `×`만. `?`나 예외 없음(사용자가 `?`·가장자리 숫자·처음부터 칠해진 판을 거절함). 숫자를 누르면(`finishAround`) 주변 지뢰에 깃발을 다 꽂았을 땐 나머지가 열리고, 안전한 칸을 다 찾았을 땐 나머지가 색칠된다(0이어도 자동으로 번지지 않음 — 번지면 한 번에 다 풀림). 목숨 3개. 홈 카드는 디버그·프로필 빌드와 `--dart-define=PICTURE_TRIAL=true` 빌드에서만 보인다(스토어용 릴리스에는 없음). TestFlight 시험판은 ExportOptions `testFlightInternalTestingOnly=true`로 올려 심사에 못 넣게 한다.
+- 지뢰가 그림을 이룬다. **연 칸에도 깃발 칸에도 숫자가 나오고, 모든 숫자는 주변 8칸의 지뢰 수**(시안 2, 사용자가 확정). 그림 안에 지뢰가 아닌 칸(`PictureStage.safe`)을 섞어 모양만 보고 맞히지 못하게 하고, 완성되면 같이 칠한다. 0은 번진다.
+- **목숨(3개)은 지뢰를 열었을 때만 준다.** 깃발은 맨땅에 꽂아도 벌이 없고 알려 주지도 않으며 다시 눌러 뺀다(사용자 요청 — 잘못된 깃발을 스스로 찾는 재미). 틀린 깃발에도 그 자리의 실제 숫자를 똑같이 보여 줄 것 — 다르게 보이면 꽂아 보는 것만으로 정답을 알게 된다. 깃발 수는 지뢰 수까지.
+- **숫자·깃발은 한 번 누르면 보기만**(`_tap`): 주변 3×3이 옅은 노란색으로 덮이고(테두리·번지는 빛은 사용자가 싫어해서 뺌) 그 칸의 숫자가 `PictureGame.remaining`(숫자 - 주변 깃발, 음수면 빨간 칸)으로 바뀐다. 보는 동안 3×3 안에 깃발을 꽂거나 빼면 바로 바뀐다. 한 번 더 누르면 깃발은 빠지고(보던 숫자로 돌아감) 숫자는 주변 정리, 깃발을 길게 누르면 주변 정리.
+- 주변 정리(`PictureGame._around`): 보이는 깃발이 숫자만큼일 땐 나머지를 열고(틀린 깃발이 있으면 터진다), 남은 칸이 전부 지뢰여야 하면 깃발을 꽂는다. 안전한 칸을 다 열거나 지뢰에만 모두 깃발을 꽂으면 완성.
+- 헤더는 솔로와 같다(`game/game_header.dart` 공용: 확대·얼굴·깃발). 첫 칸이 열려 있으니 항상 깃발 모드로 시작. 얼굴은 손댄 판이면 묻고 다시 시작. 힌트는 사용자 요청으로 뺐다.
+- 홈 카드는 디버그·프로필 빌드와 `--dart-define=PICTURE_TRIAL=true` 빌드에서만 보인다(스토어용 릴리스에는 없음). TestFlight 시험판은 ExportOptions `testFlightInternalTestingOnly=true`로 올려 심사에 못 넣게 한다.
 - `modes/picture_puzzle.dart`(규칙·추리 풀이기, Flutter 비의존) · `picture_screen.dart`(번호 고르기·게임) · `picture_stages.dart`(**생성 파일**, 직접 고치지 말 것).
-- 판 추가: `tool/make_pictures.dart`의 `drawings`에 그림을 넣고 `dart run tool/make_pictures.dart`. 찍지 않고 풀리면서 고민할 곳(비교·소거법) 수가 목표에 드는 시작 깃발 중, 생각 없이 이어서 풀리는 구간이 가장 짧은 것을 고른다. 안 풀리는 그림은 한두 칸을 넣거나 빼면 대개 풀린다. 속이 찬 그림이 맞고 얇은 선 그림은 막힌다(`test/picture_test.dart`가 검증). 깬 번호는 아직 저장하지 않음.
+- 판 추가: `tool/make_pictures.dart`의 `drawings`에 그림·목표(고민할 곳 범위, 가장 어려운 추리, 안전한 칸 비율)를 넣고 `dart run tool/make_pictures.dart`. 안전한 칸과 시작 칸을 바꿔 가며 찍지 않고 풀리는 판을 찾는다. 소거법이 없는 쉬운 판은 처음에 10칸 이상 열려 있게 한다. 순서는 고민할 곳이 적은 것부터(`test/picture_test.dart`가 풀리는지 검증).
+- 30x30은 무작위로는 쉽게만 나와서 `climb`이 안전한 칸을 조금씩 바꿔 가며 어렵게 다듬는다. 그림은 Microsoft Fluent Emoji(MIT)를 칸으로 옮긴 것 — 저작권 표시 `assets/licenses/fluent_emoji.txt`(pubspec `licenses:`)를 지우지 말 것. 인터넷 퍼즐·도트 그림은 라이선스가 확실한 것만 쓴다.
+- 칸이 20px보다 작은 판은 시작 칸을 확대해서 연다(`_focusStart`). 깬 판은 `LocalStore.clearedPictures`(키 `picture.cleared`, 판 **이름**으로 저장 — 이름을 바꾸면 기록이 끊긴다). 클라우드 백업에는 없음.
+- 이어하기: 한 수마다 `picture.save.<이름>`에 저장(`PictureGame.toJson/restore`), 다시 들어오면 이어하기/처음부터를 묻는다. 판의 생김새를 같이 적어, 업데이트로 판이 바뀌면 옛 저장은 무시한다.
 
 ## 환경설정 · 내 정보 — 이식됨
 - 환경설정: `settings/settings_screen.dart` — 화면 테마(시스템/라이트/다크) + 색상 테마 갤러리(구매/적용) + 게임 햅틱 2종 on/off(깃발 진동 기본 꺼짐) + 개인정보처리방침 링크(심사 지침상 앱 안에 필요, `InviteLink.webBase/privacy` = `../MineApp/public/privacy.html`). 테마는 `themeModeNotifier`/`colorThemeNotifier`를 `main.dart`가 구독.

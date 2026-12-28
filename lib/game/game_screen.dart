@@ -13,6 +13,7 @@ import '../core/types.dart';
 import '../core/ui.dart';
 import '../ranking/ranking_service.dart';
 import 'board_widget.dart';
+import 'game_header.dart';
 import 'confetti.dart';
 import 'item_dock.dart';
 
@@ -34,6 +35,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   final _coinToast = ToastController();
 
   bool flagMode = false; // 깃발 모드: 탭=깃발, 길게=칸 열기
+  bool _opened = false; // 열린 칸이 있는지 — 첫 칸을 열면 깃발 모드로 바꾼다
   bool boardZoomed = false; // 확대 모드: 보드를 키우고 드래그로 이동(핀치와 동기화)
   bool probing = false; // 자동깃발 발동 대기
   bool showLossPopup = false;
@@ -126,6 +128,8 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   }
 
   void _onGameChanged() {
+    final opened = game.grid.any((row) => row.any((c) => c.isRevealed));
+    if (opened != _opened) flagMode = _opened = opened;
     final st = game.state;
     if (st != _lastState) {
       _lastState = st;
@@ -360,10 +364,10 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       children: [
         _counter(t, game.minesRemaining, dense: dense),
         const Spacer(),
-        _faceButton(t, dense: dense),
-        SizedBox(width: dense ? 8 : 12),
         _zoomButton(t,
             width: dense ? 44 : 50, height: dense ? 36 : 50, pt: dense ? 16 : 20),
+        SizedBox(width: dense ? 8 : 12),
+        _faceButton(t, dense: dense),
         SizedBox(width: dense ? 8 : 12),
         _flagButton(t,
             width: dense ? 44 : 50,
@@ -394,90 +398,12 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     int value, {
     bool dense = false,
     bool timer = false,
-  }) {
-    return Container(
-      padding: EdgeInsets.symmetric(
-          horizontal: dense ? 8 : 12, vertical: dense ? 4 : 6),
-      decoration: SmoothBox(
-        color: Colors.black,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: t.fillElevated),
-      ),
-      child: Text(
-        timer ? game.difficulty.formatTimer(value) : _fmt3(value),
-        style: TextStyle(
-          color: AppTheme.ledRed,
-          fontSize: dense ? 18 : 26,
-          fontWeight: FontWeight.bold,
-          fontFamily: monoFont,
-          fontFamilyFallback: monoFallback,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
-      ),
-    );
-  }
+  }) =>
+      LedCounter(timer ? game.difficulty.formatTimer(value) : _fmt3(value),
+          dense: dense);
 
-  Widget _faceButton(AppTheme t, {bool dense = false}) {
-    return PlainButton(
-      onTap: () {
-        Haptics.tap();
-        _restartGame();
-      },
-      child: Container(
-        width: dense ? 44 : 56,
-        height: dense ? 36 : 50,
-        alignment: Alignment.center,
-        decoration: SmoothBox(
-          color: t.fillElevated,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: t.border),
-        ),
-        child: Text(_face, style: TextStyle(fontSize: emojiSize(dense ? 22 : 30))),
-      ),
-    );
-  }
-
-  /// 헤더의 켜고 끄는 버튼(확대·깃발) 공통 모양.
-  Widget _toggleButton(AppTheme t,
-      {required bool on,
-      required IconData icon,
-      required String label,
-      required double pt,
-      required double width,
-      required double height,
-      required Color onFill,
-      required Color onStroke,
-      bool glow = false,
-      double radius = 10,
-      required VoidCallback onTap}) {
-    return Semantics(
-      button: true,
-      label: label,
-      child: PlainButton(
-        onTap: () {
-          Haptics.tap();
-          onTap();
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          width: width,
-          height: height,
-          alignment: Alignment.center,
-          decoration: SmoothBox(
-            color: on ? onFill : t.fillElevated,
-            borderRadius: BorderRadius.circular(radius),
-            border: Border.all(color: on ? onStroke : t.border, width: 1.5),
-            boxShadow: [
-              if (on && glow)
-                BoxShadow(color: onFill.withValues(alpha: 0.5), blurRadius: 10)
-            ],
-          ),
-          child: SfIcon(icon, pt, on ? Colors.white : t.textSecondary,
-              bold: icon != CupertinoIcons.flag_fill),
-        ),
-      ),
-    );
-  }
+  Widget _faceButton(AppTheme t, {bool dense = false}) =>
+      FaceButton(_face, dense: dense, onTap: _restartGame);
 
   /// 확대 버튼 — 켜면 보드를 키워서 보고, 드래그로 이동할 수 있다.
   Widget _zoomButton(AppTheme t,
@@ -485,7 +411,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           required double height,
           required double pt,
           double radius = 10}) =>
-      _toggleButton(t,
+      HeaderToggle(
           on: boardZoomed,
           icon: boardZoomed ? CupertinoIcons.zoom_out : CupertinoIcons.zoom_in,
           label: boardZoomed ? '확대 끄기' : '확대 보기',
@@ -504,7 +430,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           required double pt,
           double radius = 10,
           bool glow = false}) =>
-      _toggleButton(t,
+      HeaderToggle(
           on: flagMode,
           icon: CupertinoIcons.flag_fill,
           label: flagMode ? '깃발 모드 켜짐' : '깃발 모드 꺼짐',
@@ -557,6 +483,8 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
         const SizedBox(width: 7),
         smallCounter(game.minesRemaining),
         const Spacer(),
+        _zoomButton(t, width: 40, height: 32, pt: 14, radius: 8),
+        const SizedBox(width: 7),
         PlainButton(
           onTap: () {
             Haptics.tap();
@@ -576,8 +504,6 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
         ),
         const SizedBox(width: 7),
         _flagButton(t, width: 40, height: 32, pt: 15, radius: 8),
-        const SizedBox(width: 7),
-        _zoomButton(t, width: 40, height: 32, pt: 14, radius: 8),
         const Spacer(),
         smallCounter(game.elapsed, timer: true),
         const SizedBox(width: 7),
