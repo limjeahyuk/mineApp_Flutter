@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -186,6 +187,33 @@ class GlassCapsule extends StatelessWidget {
       ),
       child: Center(widthFactor: 1, child: child),
     );
+  }
+}
+
+/// 판에서 쓰는 길게 누르기. 기본 인식기는 누름을 '처리한' 때부터 시간을 재서, 앱이 잠깐 멈춘
+/// 사이에 길게 눌렀다 떼면 둘을 한꺼번에 처리하며 탭으로 여긴다(탭과 길게의 동작이 반대라 엉뚱한
+/// 일이 된다). 손가락이 실제로 닿아 있던 시간이 길면 뗄 때라도 길게 누르기로 처리한다.
+class HoldGestureRecognizer extends LongPressGestureRecognizer {
+  HoldGestureRecognizer({required Duration super.duration});
+
+  Duration? _downAt;
+
+  @override
+  void didExceedDeadline() {
+    _downAt = null;
+    super.didExceedDeadline();
+  }
+
+  @override
+  void handlePrimaryPointer(PointerEvent event) {
+    if (event is PointerDownEvent) _downAt = event.timeStamp;
+    if (event is PointerUpEvent) {
+      final downAt = _downAt;
+      if (downAt != null && event.timeStamp - downAt >= deadline!) {
+        didExceedDeadline();
+      }
+    }
+    super.handlePrimaryPointer(event);
   }
 }
 

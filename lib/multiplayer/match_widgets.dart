@@ -459,7 +459,7 @@ class ResultOverlay extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(emoji, style: TextStyle(fontSize: emojiSize(54))),
+              AppIcon(emoji, 54),
               const SizedBox(height: 12),
               SfText(title,
                   style: TextStyle(

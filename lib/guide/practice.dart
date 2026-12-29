@@ -388,16 +388,14 @@ class _PracticeScreenState extends State<PracticeScreen>
 
   static const _gold = Color(0xFFF2C74D);
   static const _flagRed = Color(0xFFE64D3D);
-  static const _fog = Color(0xFF94A1B8);
 
   PracticeScript get s => widget.script;
   PStep get step => s.steps[stepIndex];
   bool get isLast => stepIndex == s.steps.length - 1;
   bool get usesFlags => s.steps.any((x) => x.kind == PKind.flagMode);
-  // 340 = 화면 폭 안에 들어오는 보드 폭. 칸 사이 간격(2)·안쪽 여백(6×2)이 더해져도
-  // 좁은 화면에서 넘치지 않게 실제 폭으로 한 번 더 줄인다.
+  // 340 = 화면 폭 안에 들어오는 보드 폭. 좁은 화면에서 넘치지 않게 실제 폭으로 한 번 더 줄인다.
   double get cellSize {
-    final avail = MediaQuery.sizeOf(context).width - 40 - 12 - 2 * (s.cols - 1);
+    final avail = MediaQuery.sizeOf(context).width - 40;
     return (math.min(340, avail) / s.cols).clamp(0, 50).toDouble();
   }
 
@@ -541,11 +539,13 @@ class _PracticeScreenState extends State<PracticeScreen>
           height: 30,
           alignment: Alignment.center,
           decoration: const BoxDecoration(color: _gold, shape: BoxShape.circle),
-          child: Text(isLast ? '✓' : '${stepIndex + 1}',
-              style: const TextStyle(
-                  color: Colors.black,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800, fontFamily: roundedFont)),
+          child: isLast
+              ? const Icon(Icons.check_rounded, size: 20, color: Colors.black)
+              : Text('${stepIndex + 1}',
+                  style: const TextStyle(
+                      color: Colors.black,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800, fontFamily: roundedFont)),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -591,26 +591,17 @@ class _PracticeScreenState extends State<PracticeScreen>
   }
 
   Widget _board(AppTheme t) {
-    return Container(
-      padding: const EdgeInsets.all(6),
-      decoration: SmoothBox(
-          color: t.boardFrame, borderRadius: BorderRadius.circular(8)),
+    return ColoredBox(
+      color: t.boardLine,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           for (var r = 0; r < s.rows; r++)
-            Padding(
-              padding: EdgeInsets.only(top: r == 0 ? 0 : 2),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (var c = 0; c < s.cols; c++)
-                    Padding(
-                      padding: EdgeInsets.only(left: c == 0 ? 0 : 2),
-                      child: _cell(t, (r, c)),
-                    ),
-                ],
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var c = 0; c < s.cols; c++) _cell(t, (r, c)),
+              ],
             ),
         ],
       ),
@@ -633,13 +624,17 @@ class _PracticeScreenState extends State<PracticeScreen>
           onReveal: () => onReveal(p),
           onFlag: () => onFlag(p),
         ),
-        Positioned.fill(child: IgnorePointer(child: _decoration(t, p, d))),
+        Positioned.fill(
+            child: Padding(
+                padding: const EdgeInsets.all(0.4),
+                child: IgnorePointer(child: _decoration(t, p, d)))),
         // 안개 — 구름 너머는 보이지도, 만져지지도 않는다(탭을 막는다).
         if (!vis)
           Positioned.fill(
             child: Container(
+              margin: const EdgeInsets.all(0.4),
               decoration: SmoothBox(
-                  color: _fog, borderRadius: BorderRadius.circular(3)),
+                  color: t.fog, borderRadius: BorderRadius.circular(2)),
             ),
           ),
         if (vis && step.at == p && step.kind != PKind.info)
@@ -657,13 +652,13 @@ class _PracticeScreenState extends State<PracticeScreen>
   /// 모드별 칸 표시 — 보물·파트너 칸·확성기·파트너 깃발·프런티어(실제 게임과 같은 색).
   Widget _decoration(AppTheme t, PPos p, Cell d) {
     final unit = cellSize;
-    final r = BorderRadius.circular(3);
+    final r = BorderRadius.circular(2);
     final layers = <Widget>[];
     if (p == s.treasure) {
       layers.addAll([
         Container(
             decoration: SmoothBox(
-                color: d.isRevealed ? t.cellRevealed : t.cellClosedTop,
+                color: d.isRevealed ? t.cellOpen : t.cellClosed,
                 borderRadius: r)),
         Container(
             decoration: SmoothBox(
@@ -672,17 +667,17 @@ class _PracticeScreenState extends State<PracticeScreen>
         Center(
             child: Opacity(
                 opacity: d.isRevealed ? 1 : 0.5,
-                child: Text('💎', style: TextStyle(fontSize: emojiSize(unit * 0.5))))),
+                child: AppIcon('💎', unit * 0.5))),
       ]);
     } else if (d.isRevealed && s.megaphones.contains(p)) {
       layers.addAll([
         Container(
             decoration:
-                SmoothBox(color: t.cellRevealed, borderRadius: r)),
+                SmoothBox(color: t.cellOpen, borderRadius: r)),
         Container(
             decoration: SmoothBox(
                 color: _gold.withValues(alpha: 0.30), borderRadius: r)),
-        Center(child: Text('📣', style: TextStyle(fontSize: emojiSize(unit * 0.55)))),
+        Center(child: AppIcon('📣', unit * 0.55)),
       ]);
     } else if (board.partner.contains(p)) {
       layers.add(Container(
@@ -690,8 +685,10 @@ class _PracticeScreenState extends State<PracticeScreen>
               color: AppTheme.oppColor.withValues(alpha: 0.32),
               borderRadius: r)));
     } else if (!d.isRevealed && s.partnerFlags.contains(p)) {
-      layers.add(Center(
-          child: SfIcon(CupertinoIcons.flag_fill, unit * 0.46, AppTheme.oppColor)));
+      layers.add(Container(
+          alignment: Alignment.center,
+          decoration: SmoothBox(color: AppTheme.oppColor, borderRadius: r),
+          child: boardFlagIcon(unit, AppTheme.ownerFlagIcon)));
     }
     if (s.frontierOnly && !isLast && board.isFrontier(p)) {
       layers.add(Container(

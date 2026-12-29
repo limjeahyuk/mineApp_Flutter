@@ -127,7 +127,7 @@ class _GuideScreenState extends State<GuideScreen> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('🎯', style: TextStyle(fontSize: emojiSize(26))),
+            AppIcon('🎯', 26),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -243,7 +243,7 @@ class _GuideScreenState extends State<GuideScreen> {
             SfText(l.detail,
                 style: TextStyle(color: t.textSecondary, fontSize: 13)),
             const SizedBox(height: 12),
-            Center(child: _TutoBoard(board: l.board, dark: t.dark)),
+            Center(child: _TutoBoard(board: l.board)),
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -306,7 +306,7 @@ class _GuideScreenState extends State<GuideScreen> {
                   decoration: BoxDecoration(
                       color: game.accent.withValues(alpha: 0.18),
                       shape: BoxShape.circle),
-                  child: Text(game.emoji, style: TextStyle(fontSize: emojiSize(26))),
+                  child: AppIcon(game.emoji, 26, color: game.accent),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -404,7 +404,7 @@ class _GuideScreenState extends State<GuideScreen> {
         decoration: SmoothBox(
             color: t.fillElevated, borderRadius: BorderRadius.circular(11)),
         child: icon.emoji != null
-            ? Text(icon.emoji!, style: TextStyle(fontSize: emojiSize(22)))
+            ? AppIcon(icon.emoji!, 22)
             : SfIcon(icon.iconData!, 19, icon.color!),
       );
 }
@@ -427,9 +427,8 @@ class _TC {
 }
 
 class _TutoBoard extends StatelessWidget {
-  const _TutoBoard({required this.board, required this.dark});
+  const _TutoBoard({required this.board});
   final List<List<_TC>> board;
-  final bool dark;
 
   static const _cell = 38.0;
   static const _mineRed = Color(0xFFEB5757);
@@ -475,9 +474,9 @@ class _TutoBoard extends StatelessWidget {
       case _Kind.empty:
       case _Kind.number:
         return SmoothBox(
-            color: t.cellRevealed,
-            borderRadius: BorderRadius.circular(3),
-            border: Border.all(color: t.cellRevealedStroke, width: 0.5));
+            color: t.cellOpen,
+            borderRadius: BorderRadius.circular(2),
+            border: Border.all(color: t.boardLine, width: 0.8));
       case _Kind.mine:
         return SmoothBox(
             color: _mineRed.withValues(alpha: 0.22),
@@ -491,12 +490,10 @@ class _TutoBoard extends StatelessWidget {
       case _Kind.hidden:
       case _Kind.flag:
         return SmoothBox(
-            gradient: LinearGradient(
-                colors: [t.cellClosedTop, t.cellClosedBottom],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight),
-            borderRadius: BorderRadius.circular(3),
-            border: Border.all(color: t.cellClosedStroke, width: 0.5));
+            color:
+                cell.kind == _Kind.flag ? t.cellFlag : t.cellClosed,
+            borderRadius: BorderRadius.circular(2),
+            border: Border.all(color: t.boardLine, width: 0.8));
     }
   }
 
@@ -507,11 +504,11 @@ class _TutoBoard extends StatelessWidget {
             style: TextStyle(
                 fontSize: _cell * 0.55,
                 fontWeight: FontWeight.w800, fontFamily: roundedFont,
-                color: minesweeperNumberColor(cell.n, dark)));
+                color: t.number(cell.n)));
       case _Kind.flag:
-        return Text('🚩', style: TextStyle(fontSize: emojiSize(_cell * 0.46)));
+        return boardFlagIcon(_cell, t.flagIcon);
       case _Kind.mine:
-        return Text('💣', style: TextStyle(fontSize: emojiSize(_cell * 0.46)));
+        return MineIcon(_cell * 0.6, color: t.text);
       case _Kind.safe:
         return SfIcon(CupertinoIcons.checkmark, _cell * 0.4, _safeGreen, bold: true);
       case _Kind.empty:

@@ -211,7 +211,7 @@ class PictureSolver {
   }
 }
 
-/// 판 하나 — 그림('#'=검은 칸=지뢰, '.'=흰 칸)과 시작 칸, 숫자가 나오는 지뢰.
+/// 판 하나 — 그림('#'=깃발 칸=지뢰, '.'=연 칸)과 시작 칸, 숫자가 나오는 지뢰.
 /// 깃발이 곧 그림이다.
 class PictureStage {
   const PictureStage(
@@ -356,7 +356,23 @@ class PictureGame {
   PictureMove _flag(List<int> cells) {
     if (cells.length > flagsLeft) return PictureMove.outOfFlags;
     flags.addAll(cells);
+    _fillEights(cells);
     return PictureMove.flagged;
+  }
+
+  /// 새로 나온 깃발에 8이 보이면 주변이 모두 지뢰이므로 깃발을 꽂아 준다. 거기서 또 8이 나오면
+  /// 이어진다(땅의 0이 번지는 것과 같다). 숫자가 없는 깃발에서 번지면 숨긴 숫자를 알려 주게 되므로
+  /// 보이는 8에서만 번진다. 깃발이 모자라면 그 8은 그냥 둔다.
+  void _fillEights(Iterable<int> cells) {
+    final todo = [...cells];
+    while (todo.isNotEmpty) {
+      final i = todo.removeLast();
+      if (puzzle.mineCount[i] != 8 || !showsNumber(i)) continue;
+      final closed = puzzle.neighbors[i].where(isClosed).toList();
+      if (closed.length > flagsLeft) continue;
+      flags.addAll(closed);
+      todo.addAll(closed);
+    }
   }
 
   PictureMove _open(List<int> cells) {
@@ -367,6 +383,7 @@ class PictureGame {
     if (hit.isEmpty) return PictureMove.opened;
     exploded.addAll(hit);
     mistakes++;
+    if (!lost) _fillEights(hit);
     return PictureMove.exploded;
   }
 }

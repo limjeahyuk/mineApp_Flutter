@@ -279,7 +279,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _titleBlock(AppTheme t) {
     return Column(
       children: [
-        Text('💣', style: TextStyle(fontSize: emojiSize(52))),
+        AppIcon('💣', 52),
         const SizedBox(height: 8),
         Text('지뢰 찾기',
             style: TextStyle(
@@ -353,7 +353,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: color.withValues(alpha: 0.20),
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: Text(emoji, style: TextStyle(fontSize: emojiSize(30))),
+              child: AppIcon(emoji, 30, color: color),
             ),
             const SizedBox(width: 16),
             Expanded(

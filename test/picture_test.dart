@@ -168,6 +168,56 @@ void main() {
     expect(g.flags, {1, 2, 4, 7, 8});
   });
 
+  test('깃발에 보이는 숫자가 8이면 주변에 깃발이 꽂히고, 8끼리 이어진다', () {
+    // 4번과 7번이 8이다. 맨 아래 줄은 땅.
+    PictureGame eights(Set<int> numbered) =>
+        game('############...', 13, numbered: numbered);
+    Set<int> upTo(int n) => {for (var i = 0; i < n; i++) i};
+
+    final chain = eights({4, 7});
+    expect(chain.press(4, flag: true), PictureMove.flagged);
+    expect(chain.flags, upTo(12));
+    expect(chain.won, isTrue);
+
+    // 숫자가 없는 8에서는 번지지 않는다 — 숨긴 숫자를 알려 주지 않는다.
+    final hidden = eights({4});
+    hidden.press(7, flag: true);
+    expect(hidden.flags, {7});
+    hidden.press(4, flag: true);
+    expect(hidden.flags, upTo(9));
+    // 뺀 깃발은 다른 곳에 꽂아도 되살아나지 않는다.
+    hidden.press(0, flag: true);
+    hidden.press(9, flag: true);
+    expect(hidden.flags, {...upTo(10)}..remove(0));
+
+    // 터뜨린 지뢰가 8이어도 같다.
+    final hit = eights({4});
+    expect(hit.press(4, flag: false), PictureMove.exploded);
+    expect(hit.flags, upTo(9)..remove(4));
+
+    // 틀린 깃발 때문에 모자라면 누른 깃발만 꽂힌다.
+    final short = eights({4});
+    for (final i in [12, 14, 9, 10]) {
+      short.press(i, flag: true);
+    }
+    expect(short.press(4, flag: true), PictureMove.flagged);
+    expect(short.flags, {4, 9, 10, 12, 14});
+  });
+
+  test('모든 판에서 8이 꽂는 깃발은 전부 지뢰다', () {
+    for (final s in pictureStages) {
+      final p = s.puzzle;
+      for (var i = 0; i < p.length; i++) {
+        if (p.mineCount[i] != 8) continue;
+        final g = PictureGame(p);
+        if (!g.isClosed(i)) continue;
+        g.press(i, flag: true);
+        expect(g.flags.where((f) => f != i && !p.isMine[f]), isEmpty,
+            reason: '${s.name} $i');
+      }
+    }
+  });
+
   test('판 이름은 겹치지 않는다(깬 기록의 키)', () {
     expect(
         {for (final s in pictureStages) s.name}.length, pictureStages.length);

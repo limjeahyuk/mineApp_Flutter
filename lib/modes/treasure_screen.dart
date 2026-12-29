@@ -128,7 +128,7 @@ class _TreasureScreenState extends State<TreasureScreen> {
               color: Colors.red.withValues(alpha: 0.85),
               borderRadius: BorderRadius.circular(14)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Text('💥', style: TextStyle(fontSize: emojiSize(18))),
+            AppIcon('💥', 18, color: Colors.white),
             const SizedBox(width: 8),
             Text(
                 '지뢰! 잠깐 멈춤… (${vm.game.minesHit}/${TreasureModel.maxMineHits})',

@@ -29,36 +29,64 @@ void setThemeMode(ThemeMode m) {
   themeModeNotifier.value = m;
 }
 
-/// 코인으로 구매하는 색상 테마(스킨) — Swift `ColorTheme`. 무채색 표면(배경·카드·보드 칸)에
-/// 대표색을 옅게 섞어 분위기를 바꾼다. 글자색은 가독성을 위해 테마와 무관하게 무채색.
+/// 색조(도)와 채도(OKLCH).
+typedef Tone = (double hue, double chroma);
+
+/// 코인으로 구매하는 색상 테마(스킨) — Swift `ColorTheme`. 배경·연 칸·닫힌 칸·깃발 칸의
+/// 색조를 테마마다 따로 정하고, 밝기는 [AppTheme]이 모든 테마에 똑같이 준다(대비가 같아진다).
 class ColorTheme {
-  const ColorTheme(this.id, this.name, this.r, this.g, this.b, this.tinted);
+  const ColorTheme(this.id, this.name,
+      {required this.base,
+      required this.open,
+      required this.closed,
+      required this.flag,
+      required this.flagHueLight});
   final String id;
   final String name;
-  final double r, g, b;
-  final bool tinted;
+  final Tone base, open, closed, flag;
 
-  Color get accent => Color.fromRGBO(
-      (r * 255).round(), (g * 255).round(), (b * 255).round(), 1);
+  /// 밝은 화면의 깃발 칸은 어두워서, 같은 색조면 탁해 보인다 — 색조만 따로 준다.
+  final double flagHueLight;
 
-  /// 무채색(white) 표면에 대표색을 옅게 섞는다. 다크는 조금 더 진하게.
-  Color tintedSurface(double v, bool dark) {
-    int c(double x) => (x * 255).round().clamp(0, 255);
-    if (!tinted) return Color.fromARGB(255, c(v), c(v), c(v));
-    final mix = dark ? 0.18 : 0.14;
-    return Color.fromARGB(255, c(v * (1 - mix) + r * mix),
-        c(v * (1 - mix) + g * mix), c(v * (1 - mix) + b * mix));
-  }
-
-  static const classic = ColorTheme('classic', '클래식', 0.5, 0.5, 0.5, false);
+  static const classic = ColorTheme('classic', '클래식',
+      base: (260, .004),
+      open: (260, .006),
+      closed: (260, .008),
+      flag: (90, .012),
+      flagHueLight: 90);
 
   static const all = <ColorTheme>[
     classic,
-    ColorTheme('ocean', '오션', 0.20, 0.55, 0.90, true),
-    ColorTheme('forest', '포레스트', 0.18, 0.62, 0.50, true),
-    ColorTheme('sunset', '선셋', 0.95, 0.55, 0.30, true),
-    ColorTheme('lavender', '라벤더', 0.60, 0.50, 0.90, true),
-    ColorTheme('rose', '로즈', 0.92, 0.45, 0.62, true),
+    ColorTheme('ocean', '오션',
+        base: (250, .035),
+        open: (245, .042),
+        closed: (243, .075),
+        flag: (215, .095),
+        flagHueLight: 225),
+    ColorTheme('forest', '포레스트',
+        base: (170, .022),
+        open: (165, .028),
+        closed: (160, .055),
+        flag: (128, .115),
+        flagHueLight: 155),
+    ColorTheme('sunset', '선셋',
+        base: (58, .026),
+        open: (40, .034),
+        closed: (45, .075),
+        flag: (70, .130),
+        flagHueLight: 42),
+    ColorTheme('lavender', '라벤더',
+        base: (285, .035),
+        open: (288, .042),
+        closed: (290, .085),
+        flag: (318, .100),
+        flagHueLight: 305),
+    ColorTheme('rose', '로즈',
+        base: (350, .030),
+        open: (352, .036),
+        closed: (355, .085),
+        flag: (8, .110),
+        flagHueLight: 5),
   ];
 
   static ColorTheme named(String id) =>
@@ -78,49 +106,87 @@ void selectColorTheme(String id) {
   colorThemeNotifier.value = id;
 }
 
-/// Swift `Theme`(Core/Theme.swift) 이식 — 다크 우선 + 라이트 적응, 무채색(회색조) 기반.
-/// 색상 테마(틴트 스킨)는 클래식(무채색)만 이식(원본 기본값). 글자색은 항상 무채색.
+/// 밝기 [l](0~1)·채도 [c]·색조 [h](도)로 정한 색. 같은 [l]이면 색조가 달라도 밝기가 같아 보인다.
+Color _oklch(double l, double c, double h) {
+  final a = c * cos(h * pi / 180), b = c * sin(h * pi / 180);
+  final x = pow(l + .3963377774 * a + .2158037573 * b, 3);
+  final y = pow(l - .1055613458 * a - .0638541728 * b, 3);
+  final z = pow(l - .0894841775 * a - 1.291485548 * b, 3);
+  int channel(num v) {
+    v = v.clamp(0, 1);
+    return ((v <= .0031308 ? 12.92 * v : 1.055 * pow(v, 1 / 2.4) - .055) * 255)
+        .round();
+  }
+
+  return Color.fromARGB(
+      255,
+      channel(4.0767416621 * x - 3.3077115913 * y + .2309699292 * z),
+      channel(-1.2684380046 * x + 2.6097574011 * y - .3413193965 * z),
+      channel(-.0041960863 * x - .7034186147 * y + 1.707614701 * z));
+}
+
+/// 화면 색 — 다크 우선 + 라이트 적응. 색조는 [ColorTheme]이, 밝기는 여기서 정한다.
 class AppTheme {
-  AppTheme(this.dark);
+  AppTheme(this.dark, [ColorTheme? theme]) : theme = theme ?? ColorTheme.active;
   final bool dark;
+  final ColorTheme theme;
 
   static AppTheme of(BuildContext c) =>
       AppTheme(Theme.of(c).brightness == Brightness.dark);
 
-  static Color _white(double v) {
-    final n = (v * 255).round().clamp(0, 255);
-    return Color.fromARGB(255, n, n, n);
+  /// (밝기, 채도 배율) — 어두운 화면 / 밝은 화면.
+  Color _tone(Tone t, (double, double) d, (double, double) l) {
+    final (light, k) = dark ? d : l;
+    return _oklch(light, t.$2 * k, t.$1);
   }
 
-  /// 표면용(색상 테마 틴트 적용).
-  Color _g(double d, double l) =>
-      ColorTheme.active.tintedSurface(dark ? d : l, dark);
-
-  /// 글자용(항상 무채색).
-  Color _n(double d, double l) => _white(dark ? d : l);
-
   // 배경 / 표면
-  Color get bg => _g(0.085, 0.96);
-  Color get surface => _g(0.115, 1.0);
-  Color get fill => _g(0.16, 0.90);
-  Color get fillElevated => _g(0.24, 0.84);
-  Color get border => _g(0.34, 0.80);
+  late final bg = _tone(theme.base, (.185, .8), (.965, .35));
+  late final surface = _tone(theme.base, (.225, .9), (.995, .1));
+  late final fill = _tone(theme.base, (.27, 1), (.925, .9));
+  late final fillElevated = _tone(theme.base, (.35, 1.1), (.875, 1.2));
+  late final border = _tone(theme.base, (.44, 1.1), (.84, .9));
 
-  // 텍스트 (무채색)
-  Color get text => _n(0.96, 0.12);
-  Color get textSecondary => _n(0.60, 0.40);
-  Color get textTertiary => _n(0.45, 0.55);
+  // 텍스트 (거의 무채색)
+  late final text = _tone(theme.base, (.965, .2), (.235, .5));
+  late final textSecondary = _tone(theme.base, (.685, .4), (.51, .6));
+  late final textTertiary = _tone(theme.base, (.555, .4), (.64, .6));
 
-  // 게임 보드
-  Color get boardFrame => _g(0.16, 0.78);
-  Color get cellRevealed => _g(0.13, 0.88);
-  Color get cellRevealedStroke => _g(0.22, 0.74);
-  Color get cellClosedTop => _g(0.34, 0.82);
-  Color get cellClosedBottom => _g(0.22, 0.70);
-  Color get cellClosedStroke => _g(0.45, 0.62);
+  // 게임 판 — 모든 모드(그림 지뢰찾기 포함)가 같은 모양·같은 색이다.
+  late final cellOpen = _tone(theme.open, (.235, 1), (.992, .12));
+  late final cellClosed = _tone(theme.closed, (.42, 1), (.85, .75));
+  late final boardLine = _tone(
+      dark ? theme.open : theme.closed, (.31, 1), (.80, .45));
+  late final cellFlag = dark
+      ? _oklch(.74, theme.flag.$2, theme.flag.$1)
+      : _oklch(.47, theme.flag.$2 * 1.05, theme.flagHueLight);
+
+  /// 깃발 칸 위의 숫자. 깃발 아이콘은 이보다 옅게([flagIcon]).
+  late final onFlag = dark
+      ? _oklch(.24, min(.05, theme.flag.$2), theme.flag.$1)
+      : Colors.white;
+  late final flagIcon = onFlag.withValues(alpha: 0.55);
+
+  /// 협동·보물의 아직 안 보이는 칸.
+  late final fog = _tone(theme.closed, (.31, .7), (.70, .5));
+
+  /// 임자가 있는 깃발(나·상대·황금)은 칸을 그 색으로 칠하고 아이콘은 이 색으로 얹는다.
+  static const ownerFlagIcon = Color(0x8C000000);
   Color get cellExploded => dark
-      ? const Color.fromRGBO(140, 31, 31, 1) // (0.55,0.12,0.12)
-      : const Color.fromRGBO(245, 158, 148, 1); // (0.96,0.62,0.58)
+      ? const Color.fromRGBO(140, 31, 31, 1)
+      : const Color.fromRGBO(245, 158, 148, 1);
+
+  /// 숫자(주변 지뢰 수) 색 — 연 칸 위.
+  Color number(int n) => Color(switch (n) {
+        1 => dark ? 0xFF7DBBFF : 0xFF1A44C8,
+        2 => dark ? 0xFF7FDB8A : 0xFF1A7A2A,
+        3 => dark ? 0xFFFF8A85 : 0xFFC41E1E,
+        4 => dark ? 0xFFC3A6FF : 0xFF5A2A9C,
+        5 => dark ? 0xFFFFC069 : 0xFF8C3F0D,
+        6 => dark ? 0xFF6FDEDE : 0xFF0D6E7C,
+        7 => dark ? 0xFFEDEDED : 0xFF1A1A1A,
+        _ => dark ? 0xFFA8A8A8 : 0xFF666666,
+      });
 
   // 강조색 (모드 카드 등, 라이트/다크 공통 — 원본과 동일 RGB)
   static const soloAccent = Color.fromRGBO(64, 140, 242, 1); // (0.25,0.55,0.95)
@@ -137,7 +203,7 @@ class AppTheme {
 }
 
 /// 코드로 그린 코인(통화) 아이콘 — 두께가 있는 금화 + 테두리 + 가운데 별.
-/// 문장 속 🪙(iOS에선 은색)도 [SfText]가 이 그림으로 바꿔 그린다.
+/// 문장 속 🪙도 [SfText]가 이 그림으로 바꿔 그린다.
 class CoinIcon extends StatelessWidget {
   const CoinIcon({super.key, this.size = 24});
   final double size;
@@ -184,26 +250,70 @@ class _CoinPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-/// 숫자(주변 지뢰 수) 색 — Swift CellView.numberColor의 dark/light 값 그대로.
-Color minesweeperNumberColor(int n, bool dark) {
-  switch (n) {
-    case 1:
-      return dark ? const Color(0xFF66B3FF) : const Color(0xFF1933D9);
-    case 2:
-      return dark ? const Color(0xFF66D973) : const Color(0xFF1A801F);
-    case 3:
-      return dark ? const Color(0xFFFF7373) : const Color(0xFFCC0D0D);
-    case 4:
-      return dark ? const Color(0xFFB394FF) : const Color(0xFF4D1A8C);
-    case 5:
-      return dark ? const Color(0xFFFFB852) : const Color(0xFF8C330D);
-    case 6:
-      return dark ? const Color(0xFF59D9D9) : const Color(0xFF0D7380);
-    case 7:
-      return dark ? const Color(0xFFEBEBEB) : const Color(0xFF1A1A1A);
-    default:
-      return dark ? const Color(0xFF9E9E9E) : const Color(0xFF666666);
+/// 판의 깃발 — 모든 모드가 같은 아이콘을 쓴다. [cell]은 칸 크기.
+Widget boardFlagIcon(double cell, Color color) =>
+    Icon(CupertinoIcons.flag_fill, size: cell * boardFlagScale, color: color);
+const boardFlagScale = 0.8;
+
+/// 판의 지뢰 — 앱 아이콘의 지뢰를 작은 칸에서도 알아보게 가시를 몸통에 붙인 모양.
+/// 황금지뢰는 몸통만 노랗게 칠한다(가시까지 노라면 해처럼 보인다). [size]는 가시까지 넣은 지름.
+void paintMine(Canvas canvas, Offset center, double size,
+    {bool golden = false, required Color color}) {
+  canvas
+    ..save()
+    ..translate(center.dx, center.dy)
+    ..scale(size / 2 / 330); // 좌표는 앱 아이콘 1024px 기준, 몸통 반지름 230
+  final fill = Paint()..color = color;
+  for (var i = 0; i < 8; i++) {
+    canvas
+      ..drawRRect(
+          RRect.fromRectAndRadius(const Rect.fromLTWH(-32, -330, 64, 330),
+              const Radius.circular(32)),
+          fill)
+      ..rotate(pi / 4);
   }
+  canvas.drawCircle(Offset.zero, 230, fill);
+  if (golden) {
+    canvas.drawCircle(
+        Offset.zero, 192, Paint()..color = const Color(0xFFFFC928));
+  }
+  canvas
+    ..drawCircle(
+        const Offset(-78, -92),
+        47,
+        Paint()
+          ..color = !golden && color.computeLuminance() > 0.8
+              ? Colors.black38
+              : Colors.white)
+    ..restore();
+}
+
+const boardMineScale = 0.74;
+
+class MineIcon extends StatelessWidget {
+  const MineIcon(this.size,
+      {super.key, this.golden = false, required this.color});
+  final double size;
+  final bool golden;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+      size: Size.square(size), painter: _MinePainter(golden, color));
+}
+
+class _MinePainter extends CustomPainter {
+  const _MinePainter(this.golden, this.color);
+  final bool golden;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) =>
+      paintMine(canvas, size.center(Offset.zero), size.width,
+          golden: golden, color: color);
+
+  @override
+  bool shouldRepaint(_MinePainter o) => o.golden != golden || o.color != color;
 }
 
 // MARK: SwiftUI 모양·글꼴 맞춤
@@ -468,8 +578,153 @@ double emojiSize(double pt) {
   return pt <= 16 ? pt * 1.25 : 20 + (pt - 16) / 2;
 }
 
-/// 원본(SwiftUI)처럼 보이는 문장 — 이모지만 [emojiSize]로 키우고, 한글은 글자 중간이 아니라
+/// 코드 속 이모지는 화면에 이모지로 나오지 않고 이 구글 아이콘으로 그려진다(색은 홀로 쓸 때의 기본색,
+/// null이면 글자색). 동전·깃발·지뢰는 판과 같은 그림을 쓴다. 새 이모지를 쓰려면 여기에 먼저 넣을 것
+/// — 빠지면 `test/app_icon_test.dart`가 알려 준다.
+const _appIcons = <String, (IconData, Color?)>{
+  '🚩': (CupertinoIcons.flag_fill, AppTheme.dangerRed),
+  '📣': (Icons.campaign_rounded, AppTheme.oppColor),
+  '📢': (Icons.campaign_rounded, AppTheme.oppColor),
+  '📡': (CupertinoIcons.dot_radiowaves_left_right, AppTheme.radarSky),
+  '🙂': (Icons.sentiment_satisfied_alt_rounded, null),
+  '😎': (Icons.sentiment_very_satisfied_rounded, AppTheme.multiAccent),
+  '😵': (Icons.sentiment_very_dissatisfied_rounded, AppTheme.dangerRed),
+  '🎉': (Icons.celebration_rounded, AppTheme.gold),
+  '✨': (Icons.auto_awesome_rounded, AppTheme.gold),
+  '🏆': (Icons.emoji_events_rounded, AppTheme.gold),
+  '🏅': (Icons.workspace_premium_rounded, AppTheme.gold),
+  '🥇': (Icons.workspace_premium_rounded, AppTheme.gold),
+  '🥈': (Icons.workspace_premium_rounded, Color(0xFFA3ABB5)),
+  '🥉': (Icons.workspace_premium_rounded, Color(0xFFC4824A)),
+  '🎲': (Icons.casino_rounded, AppTheme.multiAccent),
+  '💎': (Icons.diamond_rounded, AppTheme.radarSky),
+  '🤝': (Icons.handshake_rounded, Color(0xFF66B38C)),
+  '👋': (Icons.waving_hand_rounded, AppTheme.gold),
+  '⏸': (Icons.pause_circle_rounded, AppTheme.soloAccent),
+  '⏱': (Icons.timer_rounded, AppTheme.soloAccent),
+  '🎯': (Icons.gps_fixed_rounded, AppTheme.soloAccent),
+  '🏁': (Icons.sports_score_rounded, AppTheme.multiAccent),
+  '🖼': (Icons.image_rounded, AppTheme.itemPurple),
+  '👆': (Icons.touch_app_rounded, AppTheme.soloAccent),
+  '🔢': (Icons.pin_rounded, AppTheme.soloAccent),
+  '🕹': (Icons.gamepad_rounded, null),
+  '🔘': (Icons.radio_button_checked_rounded, null),
+  '🧠': (Icons.psychology_rounded, null),
+  '🚀': (Icons.rocket_launch_rounded, null),
+  '🎮': (Icons.sports_esports_rounded, null),
+  '🔑': (Icons.key_rounded, AppTheme.gold),
+  '🤖': (Icons.smart_toy_rounded, AppTheme.soloAccent),
+  '🏃': (Icons.directions_run_rounded, AppTheme.soloAccent),
+  '🧭': (Icons.explore_rounded, AppTheme.soloAccent),
+  '🧱': (Icons.route_rounded, AppTheme.multiAccent),
+  '🌶': (Icons.local_fire_department_rounded, AppTheme.dangerRed),
+  '🌫': (Icons.foggy, Color(0xFF7488A8)),
+  '❌': (Icons.close_rounded, AppTheme.dangerRed),
+};
+
+/// 구글 아이콘에 없어 직접 그린 모양 — 좌표는 구글 아이콘과 같은 24×24 칸.
+/// 뽑기: 창이 셋인 슬롯머신(×3 뽑기와 같은 모양).
+final _slotMachine = () {
+  final p = Path()
+    ..fillType = PathFillType.evenOdd
+    ..addRRect(RRect.fromLTRBR(1.5, 4.5, 18.5, 19.5, const Radius.circular(3)));
+  for (final x in const [3.6, 8.2, 12.8]) {
+    p
+      ..addRRect(RRect.fromLTRBR(x, 7.5, x + 3.6, 16.5, const Radius.circular(.9)))
+      ..addOval(Rect.fromCircle(center: Offset(x + 1.8, 12), radius: 1.2));
+  }
+  final lever = Path()
+    ..addRRect(RRect.fromLTRBR(17.5, 12, 21.9, 13.8, const Radius.circular(.9)))
+    ..addRRect(RRect.fromLTRBR(20.1, 6, 21.9, 13.8, const Radius.circular(.9)))
+    ..addOval(Rect.fromCircle(center: const Offset(21, 5.6), radius: 2.1));
+  return Path.combine(PathOperation.union, p, lever);
+}();
+
+/// 지뢰 대결: 엇갈린 두 칼. 겹치는 곳은 뒤 칼을 조금 끊어 두 자루로 보이게 한다.
+final _swords = () {
+  Path turned(Path p, double angle) => p.transform((Matrix4.identity()
+        ..translateByDouble(12, 12, 0, 1)
+        ..rotateZ(angle))
+      .storage);
+  final sword = Path()
+    ..addPolygon(const [
+      Offset(0, -13.6),
+      Offset(1.6, -11.4),
+      Offset(1.6, 5),
+      Offset(-1.6, 5),
+      Offset(-1.6, -11.4),
+    ], true)
+    ..addRRect(RRect.fromLTRBR(-4.4, 5, 4.4, 7.2, const Radius.circular(1.1)))
+    ..addRRect(RRect.fromLTRBR(-1.1, 6, 1.1, 12.6, const Radius.circular(1.1)));
+  final gap = Path()..addRect(const Rect.fromLTRB(-2.6, -12, 2.6, 4));
+  return Path.combine(
+      PathOperation.union,
+      Path.combine(
+          PathOperation.difference, turned(sword, -pi / 4), turned(gap, pi / 4)),
+      turned(sword, pi / 4));
+}();
+
+class _GlyphPainter extends CustomPainter {
+  const _GlyphPainter(this.path, this.color);
+  final Path path;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas
+    ..scale(size.width / 24)
+    ..drawPath(path, Paint()..color = color);
+
+  @override
+  bool shouldRepaint(_GlyphPainter o) => o.path != path || o.color != color;
+}
+
+/// 이모지 자리의 아이콘 — [pt]는 이모지였을 때의 글꼴 크기. [color]를 주면 그 색 하나로 그린다.
+class AppIcon extends StatelessWidget {
+  const AppIcon(this.emoji, this.pt, {super.key, this.color});
+  final String emoji;
+  final double pt;
+  final Color? color;
+
+  static String _key(String emoji) => emoji.replaceAll('\uFE0F', '');
+
+  static bool has(String emoji) =>
+      const {'🪙', '💣', '💰', '💥', '🎰', '⚔'}.contains(_key(emoji)) ||
+      _appIcons.containsKey(_key(emoji));
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = color ?? AppTheme.of(context).text;
+    return Semantics(
+      label: emoji,
+      // 그림마다 크기가 조금 달라도 줄과 줄이 어긋나지 않게 같은 칸에 넣는다.
+      child: SizedBox.square(
+        dimension: pt * 1.2,
+        child: Center(
+          child: switch (_key(emoji)) {
+            '🪙' => CoinIcon(size: pt * 1.1),
+            '💣' => MineIcon(pt * 1.1, color: ink),
+            '💰' => MineIcon(pt * 1.1, golden: true, color: ink),
+            '💥' => MineIcon(pt * 1.1, color: color ?? AppTheme.dangerRed),
+            '🎰' => CustomPaint(
+                size: Size.square(pt * 1.2),
+                painter: _GlyphPainter(_slotMachine, color ?? AppTheme.gold)),
+            '⚔' => CustomPaint(
+                size: Size.square(pt * 1.2),
+                painter: _GlyphPainter(_swords, color ?? AppTheme.dangerRed)),
+            _ => Icon(_appIcons[_key(emoji)]!.$1,
+                size: pt * 1.2,
+                color: color ?? _appIcons[_key(emoji)]!.$2 ?? ink),
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// 원본(SwiftUI)처럼 보이는 문장 — 이모지는 [AppIcon]으로 바꿔 그리고, 한글은 글자 중간이 아니라
 /// 띄어쓰기에서만 줄을 바꾼다(글자 사이에 보이지 않는 줄바꿈 금지 문자를 넣음).
+/// 아이콘은 글자색을 따르되 깃발·메달은 제 색을 지킨다. [AppIcon]에 없는 이모지(공지·우편에
+/// 적힌 것)는 [emojiSize]로 키워 그대로 보여 준다.
 class SfText extends StatelessWidget {
   const SfText(this.text,
       {super.key,
@@ -494,13 +749,18 @@ class SfText extends StatelessWidget {
     // 이모지를 키워도 줄 높이는 글자와 같게 둔다.
     final big =
         TextStyle(fontSize: emojiSize(pt), height: 1.193 * pt / emojiSize(pt));
+    final color = style.color ?? DefaultTextStyle.of(context).style.color!;
     final spans = <InlineSpan>[];
     text.splitMapJoin(_emoji, onMatch: (m) {
-      spans.add(m[0] == '🪙'
+      final emoji = m[0]!;
+      spans.add(AppIcon.has(emoji)
           ? WidgetSpan(
               alignment: PlaceholderAlignment.middle,
-              child: CoinIcon(size: pt * 1.1))
-          : TextSpan(text: m[0], style: big));
+              child: AppIcon(emoji, pt,
+                  color: const {'🚩', '🥇', '🥈', '🥉'}.contains(emoji)
+                      ? null
+                      : color))
+          : TextSpan(text: emoji, style: big));
       return '';
     }, onNonMatch: (s) {
       if (s.isNotEmpty) {

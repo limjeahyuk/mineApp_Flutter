@@ -239,7 +239,8 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(g.emoji, style: TextStyle(fontSize: emojiSize(22))),
+            AppIcon(g.emoji, 22,
+                color: selected ? Colors.white : g.accent),
             const SizedBox(height: 5),
             FittedBox(
               fit: BoxFit.scaleDown,
@@ -490,7 +491,7 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
           SmoothBox(color: t.fill, borderRadius: BorderRadius.circular(14)),
       child: Row(
         children: [
-          Text(emoji, style: TextStyle(fontSize: emojiSize(22))),
+          AppIcon(emoji, 22),
           const SizedBox(width: 11),
           Expanded(
             child: SfText(text,

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
 import '../core/types.dart';
+import '../core/ui.dart';
 import 'coop_controller.dart';
 import 'touch_model.dart';
 
@@ -41,8 +42,8 @@ class TouchBoard extends StatefulWidget {
 class _TouchBoardState extends State<TouchBoard>
     with SingleTickerProviderStateMixin {
   static const cell = 30.0;
-  static const gap = 1.0;
-  static const pad = 3.0;
+  static const gap = 0.8;
+  static const pad = 0.4;
   static const _gold = AppTheme.gold;
 
   final _h = ScrollController();
@@ -182,7 +183,7 @@ class _TouchBoardState extends State<TouchBoard>
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          color: t.boardFrame,
+          color: t.boardLine,
           child: Stack(
             children: [
               Scrollbar(
@@ -203,10 +204,10 @@ class _TouchBoardState extends State<TouchBoard>
                             TapGestureRecognizer.new,
                             (rec) => rec.onTapUp = (d) => _onTap(d.localPosition),
                           ),
-                          LongPressGestureRecognizer:
+                          HoldGestureRecognizer:
                               GestureRecognizerFactoryWithHandlers<
-                                  LongPressGestureRecognizer>(
-                            () => LongPressGestureRecognizer(
+                                  HoldGestureRecognizer>(
+                            () => HoldGestureRecognizer(
                                 duration: const Duration(milliseconds: 250)),
                             (rec) => rec.onLongPressStart =
                                 (d) => _onLongPress(d.localPosition),
@@ -332,7 +333,6 @@ class _TouchPainter extends CustomPainter {
   static const pad = _TouchBoardState.pad;
   static const _gold = AppTheme.gold;
   static const _opp = Color.fromRGBO(242, 115, 77, 1);
-  static const _fog = Color.fromRGBO(148, 161, 184, 1);
 
   static final Map<String, TextPainter> _cache = {};
 
@@ -344,11 +344,7 @@ class _TouchPainter extends CustomPainter {
     });
   }
 
-  TextPainter _emoji(String e, double size) =>
-      _tp('e$e$size', TextSpan(text: e, style: TextStyle(fontSize: size, height: 1)));
-
-  TextPainter _icon(IconData icon, double size, Color color,
-          [List<Shadow>? shadows]) =>
+  TextPainter _icon(IconData icon, double size, Color color) =>
       _tp(
           'i${icon.codePoint}$size${color.toARGB32()}',
           TextSpan(
@@ -358,8 +354,7 @@ class _TouchPainter extends CustomPainter {
                 package: icon.fontPackage,
                 fontSize: size,
                 height: 1,
-                color: color,
-                shadows: shadows),
+                color: color),
           ));
 
   TextPainter _number(int n, Color color) => _tp(
@@ -367,7 +362,7 @@ class _TouchPainter extends CustomPainter {
       TextSpan(
           text: '$n',
           style: TextStyle(
-              fontSize: cell * 0.5,
+              fontSize: cell * 0.58,
               height: 1,
               fontWeight: FontWeight.w800, fontFamily: roundedFont,
               color: color)));
@@ -390,22 +385,27 @@ class _TouchPainter extends CustomPainter {
         final d = game.grid[r][c];
         final vis = reveal || game.isVisible(r, c);
         final rect = Rect.fromLTWH(pad + c * step, pad + r * step, cell, cell);
-        final rr = RRect.fromRectAndRadius(rect, const Radius.circular(3));
+        final rr = RRect.fromRectAndRadius(rect, const Radius.circular(2));
         Color bg;
         if (!vis) {
-          bg = _fog;
+          bg = t.fog;
         } else if (d.isRevealed) {
+          final paper = t.cellOpen;
           if (d.exploded) {
-            bg = Colors.red.withValues(alpha: 0.30);
+            bg = t.cellExploded;
           } else if (d.isMegaphone) {
-            bg = _gold.withValues(alpha: 0.30);
+            bg = Color.alphaBlend(_gold.withValues(alpha: 0.30), paper);
           } else {
             bg = d.owner == FlagOwner.opponent
-                ? _opp.withValues(alpha: 0.32)
-                : t.cellRevealed;
+                ? Color.alphaBlend(_opp.withValues(alpha: 0.32), paper)
+                : paper;
           }
         } else {
-          bg = t.cellClosedTop;
+          bg = d.isFlagged
+              ? (d.isGolden ? _gold : t.cellFlag)
+              : d.oppFlagged
+                  ? _opp
+                  : t.cellClosed;
         }
         fill.color = bg;
         canvas.drawRRect(rr, fill);
@@ -416,30 +416,27 @@ class _TouchPainter extends CustomPainter {
         final center = rect.center;
         if (d.isRevealed) {
           if (d.exploded) {
-            _center(canvas, _emoji('💣', cell * 0.5), center);
+            paintMine(canvas, center, cell * boardMineScale,
+                golden: d.isGolden, color: t.text);
           } else if (d.isMegaphone) {
-            _center(canvas, _emoji('📣', cell * 0.55), center);
-          } else if (d.adjacent > 0) {
-            final color = d.adjacent == 7
-                ? t.text
-                : d.adjacent >= 8
-                    ? t.textSecondary
-                    : minesweeperNumberColor(d.adjacent, t.dark);
-            _center(canvas, _number(d.adjacent, color), center);
-          }
-        } else if (d.isFlagged) {
-          if (d.isGolden) {
             _center(
                 canvas,
-                _icon(CupertinoIcons.flag_fill, cell * 0.6, _gold, [
-                  Shadow(color: _gold.withValues(alpha: 0.7), blurRadius: 3.6)
-                ]),
+                _icon(Icons.campaign_rounded, cell * 0.66, AppTheme.oppColor),
                 center);
-          } else {
-            _center(canvas, _emoji('🚩', cell * 0.5), center);
+          } else if (d.adjacent > 0) {
+            _center(canvas,
+                _number(d.adjacent, t.number(d.adjacent)), center);
           }
-        } else if (d.oppFlagged) {
-          _center(canvas, _icon(CupertinoIcons.flag_fill, cell * 0.56, _opp), center);
+        } else if (d.isFlagged || d.oppFlagged) {
+          _center(
+              canvas,
+              _icon(
+                  CupertinoIcons.flag_fill,
+                  cell * boardFlagScale,
+                  d.isFlagged && !d.isGolden
+                      ? t.flagIcon
+                      : AppTheme.ownerFlagIcon),
+              center);
         }
       }
     }
@@ -496,7 +493,7 @@ class _MeetMarkerState extends State<_MeetMarker>
                 ),
               ),
             ),
-            Text('🤝', style: TextStyle(fontSize: emojiSize(widget.cell * 0.85))),
+            AppIcon('🤝', widget.cell * 0.85),
           ]);
         },
       ),
@@ -576,7 +573,7 @@ class _TouchBlastState extends State<TouchBlast>
               opacity: 1 - g,
               child: Transform.scale(
                 scale: 0.4 + 1.1 * g,
-                child: Text('💥', style: TextStyle(fontSize: emojiSize(cell * 1.1))),
+                child: AppIcon('💥', cell * 1.1),
               ),
             ),
           ]);

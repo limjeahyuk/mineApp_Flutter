@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mine_app/core/local_store.dart';
+import 'package:mine_app/game/game_header.dart';
 import 'package:mine_app/modes/picture_puzzle.dart';
 import 'package:mine_app/modes/picture_screen.dart';
 import 'package:mine_app/modes/picture_stages.dart';
@@ -143,11 +144,12 @@ void main() {
     await tester.pump();
     final around = p.neighbors[mine].where((n) => p.isMine[n]);
     for (final i in [mine, ...around]) {
-      await tap(tester, i);
+      // 8이 이미 꽂아 준 칸은 건너뛴다.
+      if (!(save()['flags'] as List).contains(i)) await tap(tester, i);
     }
     await tester.longPressAt(cell(tester, mine).center);
     await tester.pump();
-    expect(save()['flags'], unorderedEquals([mine, ...around]));
+    expect(save()['flags'], containsAll([mine, ...around]));
     expect(save()['opened'],
         containsAll(p.neighbors[mine].where((n) => !p.isMine[n])));
     expect(save()['mistakes'], 0);
@@ -192,54 +194,42 @@ void main() {
     expect((cell(tester, 0, q).topLeft - area.topLeft).distance, lessThan(0.1));
   });
 
-  testWidgets('쭉 그으면 지나간 닫힌 칸이 한 번에 처리된다', (tester) async {
+  testWidgets('손가락으로 그어도 칸은 바뀌지 않는다', (tester) async {
     await show(tester);
+    final row = cells
+        .firstWhere((i) => i % p.cols <= p.cols - 4 && !open[i] && !open[i + 3]);
     Offset at(int i) => cell(tester, i).center;
-    Future<void> restart() async {
-      await tester.pump(const Duration(seconds: 3));
-      await tester.tap(find.text('🙂'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('다시 풀기'));
-      await tester.pumpAndSettle();
-    }
+    await tester.dragFrom(at(row), at(row + 3) - at(row));
+    await tester.pumpAndSettle();
+    expect(LocalStore.shared.pictureSave(first.id), isNull);
 
-    // 지뢰가 섞인 닫힌 네 칸.
-    final start = cells.firstWhere((i) =>
-        i % p.cols <= p.cols - 4 &&
-        [0, 1, 2, 3].every((k) => !open[i + k]) &&
-        !p.isMine[i] &&
-        p.mineCount[i] > 0 &&
-        p.isMine[i + 1]);
-    final row = [for (var k = 0; k < 4; k++) start + k];
-
-    // 깃발 모드: 한 번에 확 그어도 빠지는 칸이 없고, 되돌아가도 깃발이 빠지지 않는다.
-    final g = await tester.startGesture(at(row.first));
-    await g.moveTo(at(row.last));
-    await g.moveTo(at(row.first));
+    // 길게 누른 채 그으면 처음 누른 칸만 반대 모드로 처리한다.
+    await tester.tap(find.bySemanticsLabel('깃발 모드 켜짐'));
+    await tester.pump();
+    final g = await tester.startGesture(at(row));
+    await tester.pump(const Duration(milliseconds: 400));
+    await g.moveTo(at(row + 3));
     await g.up();
     await tester.pump();
-    expect(save()['flags'], unorderedEquals(row));
-    expect(save()['mistakes'], 0);
+    expect(save()['flags'], [row]);
+  });
 
-    // 열기: 지뢰가 터지면 거기서 멈춰 목숨은 하나만 준다.
-    await restart();
-    await tester.tap(find.bySemanticsLabel('깃발 모드 켜짐'));
-    await tester.pump();
-    await tester.dragFrom(at(row.first), at(row.last) - at(row.first));
-    await tester.pump();
-    expect(save()['mistakes'], 1);
-    expect(save()['exploded'], [row[1]]);
+  testWidgets('앱이 멈칫해 누름과 뗌이 한꺼번에 처리돼도 길게 누르기는 길게 누르기다', (tester) async {
+    await show(tester);
+    final safe = cells.firstWhere((i) => !open[i] && !p.isMine[i]);
+    final other = cells.lastWhere((i) => !open[i]);
+    Future<void> press(int i, int ms) async {
+      final g = await tester.createGesture();
+      await g.down(cell(tester, i).center, timeStamp: const Duration(seconds: 9));
+      await g.up(timeStamp: Duration(milliseconds: 9000 + ms));
+      await tester.pump();
+    }
 
-    // 길게 누른 채 그으면 반대 모드(여기서는 깃발).
-    await restart();
-    await tester.tap(find.bySemanticsLabel('깃발 모드 켜짐'));
-    await tester.pump();
-    final h = await tester.startGesture(at(row.first));
-    await tester.pump(const Duration(milliseconds: 400));
-    await h.moveTo(at(row.last));
-    await h.up();
-    await tester.pump();
-    expect(save()['flags'], unorderedEquals(row));
+    await press(safe, 600); // 깃발 모드에서 길게 = 열기
+    expect(save()['opened'], contains(safe));
+    expect(save()['flags'], isEmpty);
+    await press(other, 100); // 짧게 = 깃발
+    expect(save()['flags'], [other]);
   });
 
   testWidgets('깃발을 다 쓰면 문구 없이 누른 칸의 빨간 테두리만 잠깐 빛난다', (tester) async {
@@ -247,13 +237,18 @@ void main() {
     // 안전한 칸부터 꽂아서, 깃발을 다 써도 완성되지 않게 한다.
     final hidden = cells.where((i) => !open[i]).toList()
       ..sort((a, b) => (p.isMine[a] ? 1 : 0) - (p.isMine[b] ? 1 : 0));
-    for (final i in hidden.take(p.totalMines)) {
+    var flags = <dynamic>[];
+    for (final i in hidden) {
+      if (flags.length == p.totalMines) break;
+      if (flags.contains(i)) continue; // 8이 이미 꽂아 준 칸
       await tap(tester, i);
+      flags = save()['flags'] as List;
     }
     final denied = find.byWidgetPredicate((w) =>
         w.key is ValueKey<String> &&
         (w.key! as ValueKey<String>).value.startsWith('denied'));
-    final before = save()['flags'] as List, extra = hidden.last;
+    final before = flags;
+    final extra = hidden.lastWhere((i) => !before.contains(i));
     expect(before.length, p.totalMines);
     expect(denied, findsNothing);
     for (var n = 0; n < 2; n++) {
@@ -266,7 +261,7 @@ void main() {
     expect(save()['flags'], before);
   });
 
-  testWidgets('확대한 판: 열린 칸을 밀거나 두 손가락이면 움직이고, 닫힌 칸에서 시작하면 긋는다', (tester) async {
+  testWidgets('확대한 판은 어느 칸에서 밀어도, 두 손가락으로도 움직이고 칸은 바뀌지 않는다', (tester) async {
     final index = pictureStages.length - 1, stage = pictureStages[index];
     final q = stage.puzzle, shown = q.initial();
     await show(tester, index);
@@ -286,15 +281,15 @@ void main() {
     expect(view(tester), isNot(before));
     expect(LocalStore.shared.pictureSave(stage.id), isNull);
 
-    final hidden = runOf(4, (i) => !shown[i]);
     before = view(tester);
-    await tester.dragFrom(at(hidden), at(hidden + 3) - at(hidden));
+    await tester.dragFrom(
+        at(runOf(1, (i) => !shown[i])), const Offset(60, 40));
     await tester.pumpAndSettle();
-    expect(view(tester), before);
-    expect(save(stage)['flags'], [for (var k = 0; k < 4; k++) hidden + k]);
+    expect(view(tester), isNot(before));
+    expect(LocalStore.shared.pictureSave(stage.id), isNull);
 
-    final saved = LocalStore.shared.pictureSave(stage.id);
-    final other = runOf(4, (i) => !shown[i] && (i < hidden || i > hidden + 3));
+    before = view(tester);
+    final other = runOf(4, (i) => !shown[i]);
     final a = await tester.startGesture(at(other));
     final b = await tester.startGesture(at(other + 2));
     for (var k = 0; k < 6; k++) {
@@ -305,7 +300,7 @@ void main() {
     await b.up();
     await tester.pumpAndSettle();
     expect(view(tester), isNot(before));
-    expect(LocalStore.shared.pictureSave(stage.id), saved);
+    expect(LocalStore.shared.pictureSave(stage.id), isNull);
   });
 
   testWidgets('풀던 판은 다시 들어오면 이어지고, 다 풀면 저장이 지워진다', (tester) async {
@@ -334,7 +329,7 @@ void main() {
 
     // 얼굴: 손댄 판이면 묻고 다시 시작한다.
     await tap(tester, mines.first);
-    await tester.tap(find.text('🙂'));
+    await tester.tap(find.byType(FaceButton));
     await tester.pumpAndSettle();
     await tester.tap(find.text('취소'));
     await tester.pumpAndSettle();

@@ -187,7 +187,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         Row(children: [
           chip(const CoinIcon(size: 24), formatNumber(_s.coins), '코인'),
           const SizedBox(width: 10),
-          chip(Text('🚩', style: TextStyle(fontSize: emojiSize(22))),
+          chip(const AppIcon('🚩', 22),
               '${_s.ownedFlags}', '자동깃발'),
         ]),
       ],

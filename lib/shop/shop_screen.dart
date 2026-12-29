@@ -499,8 +499,7 @@ class _ShopScreenState extends State<ShopScreen>
             duration: const Duration(milliseconds: 500),
             curve: Curves.elasticOut,
             builder: (_, s, child) => Transform.scale(scale: s, child: child),
-            child: Text(item?.emoji ?? '🎰',
-                style: TextStyle(fontSize: emojiSize(88), height: 1.1)),
+            child: AppIcon(item?.emoji ?? '🎰', 88),
           ),
         ),
         const SizedBox(height: 12),
@@ -610,7 +609,7 @@ class _ShopScreenState extends State<ShopScreen>
                 color: landed ? _gold : t.border.withValues(alpha: 0.4),
                 width: landed ? 2.5 : 1),
           ),
-          child: Text(_reelItems[i].emoji, style: const TextStyle(fontSize: 50)),
+          child: AppIcon(_reelItems[i].emoji, 50),
         ),
       ),
     );
@@ -763,7 +762,7 @@ class _ShopScreenState extends State<ShopScreen>
             decoration: SmoothBox(
                 color: t.fill, borderRadius: BorderRadius.circular(10)),
             child: Row(children: [
-              SfText(item.emoji, style: const TextStyle(fontSize: 18)),
+              AppIcon(item.emoji, 18),
               const SizedBox(width: 10),
               Text(item.itemName,
                   style: TextStyle(
@@ -810,7 +809,7 @@ class _ShopScreenState extends State<ShopScreen>
             decoration: SmoothBox(
                 color: t.fill, borderRadius: BorderRadius.circular(12)),
             child: Row(children: [
-              Text(item.emoji, style: TextStyle(fontSize: emojiSize(26))),
+              AppIcon(item.emoji, 26),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

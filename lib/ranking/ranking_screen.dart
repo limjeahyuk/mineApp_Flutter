@@ -524,7 +524,7 @@ class _RankingScreenState extends State<RankingScreen> {
       ),
       child: Row(
         children: [
-          Text('🤝', style: TextStyle(fontSize: emojiSize(26))),
+          AppIcon('🤝', 26),
           const SizedBox(width: 14),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,

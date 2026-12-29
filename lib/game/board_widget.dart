@@ -35,8 +35,6 @@ class BoardWidget extends StatefulWidget {
 class _BoardWidgetState extends State<BoardWidget>
     with SingleTickerProviderStateMixin {
   static const _maxCell = 64.0;
-  static const _spacing = 1.5;
-  static const _padding = 5.0;
   static const _maxZoom = 4.0;
   static const _buttonZoom = 2.5; // 버튼으로 확대했을 때 배율
 
@@ -78,9 +76,7 @@ class _BoardWidgetState extends State<BoardWidget>
 
   double _fitSide(Size size) {
     final cols = widget.game.cols, rows = widget.game.rows;
-    final usableW = size.width - _padding * 2 - _spacing * (cols - 1);
-    final usableH = size.height - _padding * 2 - _spacing * (rows - 1);
-    final side = [usableW / cols, usableH / rows, _maxCell]
+    final side = [size.width / cols, size.height / rows, _maxCell]
         .reduce((a, b) => a < b ? a : b);
     return side < 1 ? 1 : side;
   }
@@ -106,38 +102,27 @@ class _BoardWidgetState extends State<BoardWidget>
             width: viewport.width,
             height: viewport.height,
             child: Center(
-              child: Container(
-                padding: const EdgeInsets.all(_padding),
-                decoration: SmoothBox(
-                  color: t.boardFrame,
-                  borderRadius: BorderRadius.circular(8),
-                ),
+              child: ColoredBox(
+                color: t.boardLine,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     for (var r = 0; r < game.rows; r++)
-                      Padding(
-                        padding: EdgeInsets.only(top: r == 0 ? 0 : _spacing),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (var c = 0; c < game.cols; c++)
-                              Padding(
-                                padding: EdgeInsets.only(
-                                    left: c == 0 ? 0 : _spacing),
-                                child: CellView(
-                                  cell: game.grid[r][c],
-                                  gameEnded: gameEnded,
-                                  flagMode: widget.flagMode,
-                                  size: cell,
-                                  probing: widget.probing,
-                                  onProbe: () => widget.onProbe?.call(r, c),
-                                  onReveal: () => game.reveal(r, c),
-                                  onFlag: () => game.toggleFlag(r, c),
-                                ),
-                              ),
-                          ],
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (var c = 0; c < game.cols; c++)
+                            CellView(
+                              cell: game.grid[r][c],
+                              gameEnded: gameEnded,
+                              flagMode: widget.flagMode,
+                              size: cell,
+                              probing: widget.probing,
+                              onProbe: () => widget.onProbe?.call(r, c),
+                              onReveal: () => game.reveal(r, c),
+                              onFlag: () => game.toggleFlag(r, c),
+                            ),
+                        ],
                       ),
                   ],
                 ),

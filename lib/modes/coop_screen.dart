@@ -132,7 +132,7 @@ class _CoopScreenState extends State<CoopScreen> {
               color: Colors.red.withValues(alpha: 0.85),
               borderRadius: BorderRadius.circular(14)),
           child: const Row(mainAxisSize: MainAxisSize.min, children: [
-            SfText('💥', style: TextStyle(fontSize: 18)),
+            AppIcon('💥', 18, color: Colors.white),
             SizedBox(width: 8),
             SfText('지뢰! 잠깐 멈춤… (파트너 깃발 1개 떨어짐)',
                 style: TextStyle(
@@ -202,7 +202,7 @@ class _CoopScreenState extends State<CoopScreen> {
           const SizedBox(height: 8),
           Row(
             children: [
-              Text('🤝', style: TextStyle(fontSize: emojiSize(13))),
+              AppIcon('🤝', 13),
               const SizedBox(width: 6),
               Flexible(
                 child: Text('${vm.opponentName}와 길을 뚫어 만나기',

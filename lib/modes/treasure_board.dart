@@ -1,11 +1,11 @@
 import 'dart:math';
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
 import '../core/types.dart';
+import '../core/ui.dart';
 import 'treasure_model.dart';
 
 /// 보물찾기 보드 렌더링 — 솔로/멀티 공용. Swift TreasureBoardView 이식.
@@ -36,8 +36,8 @@ class TreasureBoard extends StatefulWidget {
 class _TreasureBoardState extends State<TreasureBoard>
     with SingleTickerProviderStateMixin {
   static const _cell = 30.0;
-  static const _gap = 1.0;
-  static const _pad = 3.0;
+  static const _gap = 0.8;
+  static const _pad = 0.4;
   static const _gold = AppTheme.gold;
   static const _opp = Color.fromRGBO(242, 115, 77, 1);
 
@@ -129,7 +129,7 @@ class _TreasureBoardState extends State<TreasureBoard>
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          color: t.boardFrame,
+          color: t.boardLine,
           child: Scrollbar(
             controller: _v,
             child: SingleChildScrollView(
@@ -219,9 +219,9 @@ class _TreasureBoardState extends State<TreasureBoard>
             }
           },
         ),
-        LongPressGestureRecognizer:
-            GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
-          () => LongPressGestureRecognizer(
+        HoldGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<HoldGestureRecognizer>(
+          () => HoldGestureRecognizer(
               duration: const Duration(milliseconds: 250)),
           (rec) => rec.onLongPress = () {
             if (widget.probing || game.grid[r][c].isRevealed) return;
@@ -239,7 +239,7 @@ class _TreasureBoardState extends State<TreasureBoard>
         alignment: Alignment.center,
         decoration: SmoothBox(
           color: _fill(t, d),
-          borderRadius: BorderRadius.circular(3),
+          borderRadius: BorderRadius.circular(2),
           border: frontier
               ? Border.all(color: _gold.withValues(alpha: 0.9), width: 1.6)
               : null,
@@ -250,56 +250,52 @@ class _TreasureBoardState extends State<TreasureBoard>
   }
 
   Color _fill(AppTheme t, TrCell d) {
+    Color over(Color base, Color c, double a) =>
+        Color.alphaBlend(c.withValues(alpha: a), base);
     if (d.isRevealed) {
-      if (d.isTreasure) return _gold.withValues(alpha: 0.32);
-      if (d.exploded) return Colors.red.withValues(alpha: 0.30);
+      if (d.isTreasure) return over(t.cellOpen, _gold, 0.32);
+      if (d.exploded) return t.cellExploded;
       // 상대가 연 칸은 상대 색으로 → "상대가 어디까지 왔는지" 한눈에 보인다.
       return d.owner == FlagOwner.opponent
-          ? _opp.withValues(alpha: 0.30)
-          : t.cellRevealed;
+          ? over(t.cellOpen, _opp, 0.30)
+          : t.cellOpen;
     }
-    return d.isTreasure ? _gold.withValues(alpha: 0.18) : t.cellClosedTop;
+    if (d.isFlagged) return d.isGolden ? _gold : t.cellFlag;
+    return d.isTreasure ? over(t.cellClosed, _gold, 0.18) : t.cellClosed;
   }
 
   Widget? _label(AppTheme t, TrCell d) {
     const s = _cell;
     if (d.isRevealed) {
       if (d.isTreasure) {
-        return Text('💎', style: TextStyle(fontSize: emojiSize(s * 0.6), height: 1));
+        return AppIcon('💎', s * 0.6);
       }
       if (d.exploded) {
-        return Text('💣', style: TextStyle(fontSize: emojiSize(s * 0.5), height: 1));
+        return MineIcon(s * boardMineScale,
+            golden: d.isGolden, color: t.text);
       }
       if (d.adjacent > 0) {
-        final color = d.adjacent == 7
-            ? t.text
-            : d.adjacent >= 8
-                ? t.textSecondary
-                : minesweeperNumberColor(d.adjacent, t.dark);
         return Text('${d.adjacent}',
             style: TextStyle(
-                fontSize: s * 0.5,
+                fontSize: s * 0.58,
                 height: 1,
                 fontWeight: FontWeight.w800, fontFamily: roundedFont,
-                color: color));
+                color: t.number(d.adjacent)));
       }
       return null;
     }
     if (d.isFlagged) {
-      if (d.isGolden) {
-        return SfIcon(CupertinoIcons.flag_fill, s * 0.5, _gold, shadows: [
-          Shadow(color: _gold.withValues(alpha: 0.7), blurRadius: s * 0.12)
-        ]);
-      }
-      return Text('🚩', style: TextStyle(fontSize: emojiSize(s * 0.5), height: 1));
+      return boardFlagIcon(
+          s, d.isGolden ? AppTheme.ownerFlagIcon : t.flagIcon);
     }
     if (game.won && d.isMine) {
-      return Text('💣', style: TextStyle(fontSize: emojiSize(s * 0.5), height: 1));
+      return MineIcon(s * boardMineScale,
+            golden: d.isGolden, color: t.text);
     }
     if (d.isTreasure) {
       return Opacity(
           opacity: 0.5,
-          child: Text('💎', style: TextStyle(fontSize: emojiSize(s * 0.5), height: 1)));
+          child: AppIcon('💎', s * 0.5));
     }
     return null;
   }
@@ -379,7 +375,7 @@ class _TreasureBlastState extends State<_TreasureBlast>
                 opacity: 1 - g,
                 child: Transform.scale(
                   scale: 0.4 + 1.1 * g,
-                  child: Text('💥', style: TextStyle(fontSize: emojiSize(cell * 1.1))),
+                  child: AppIcon('💥', cell * 1.1),
                 ),
               ),
             ],

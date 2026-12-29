@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/cupertino.dart';
 
@@ -5,8 +7,9 @@ import '../core/game_model.dart';
 import '../core/haptics.dart';
 import '../core/theme.dart';
 import '../core/types.dart';
+import '../core/ui.dart';
 
-/// 한 칸 렌더링 — Swift CellView 이식. 원본 팔레트(무채색 적응) 사용.
+/// 한 칸 렌더링 — Swift CellView 이식. 모양과 색은 그림 지뢰찾기 판과 같다.
 /// 일반 모드 → 탭: 칸 열기 / 길게(0.3초): 깃발
 /// 깃발 모드 → 탭: 깃발(열린 숫자는 주변 일괄 열기) / 길게: 칸 열기
 /// 자동깃발 발동 대기(probing) → 어떤 탭이든 이 칸을 발동(onProbe)으로 보낸다.
@@ -31,9 +34,6 @@ class CellView extends StatelessWidget {
   final VoidCallback onFlag;
   final bool probing;
   final VoidCallback? onProbe;
-
-  /// 황금지뢰 깃발 색(금색) — (0.95, 0.74, 0.18)
-  static const _goldFlag = Color.fromRGBO(242, 189, 46, 1);
 
   void _flagAction() {
     Haptics.flagTap();
@@ -79,9 +79,9 @@ class CellView extends StatelessWidget {
           TapGestureRecognizer.new,
           (r) => r.onTap = _onTap,
         ),
-        LongPressGestureRecognizer:
-            GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
-          () => LongPressGestureRecognizer(
+        HoldGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<HoldGestureRecognizer>(
+          () => HoldGestureRecognizer(
               duration: const Duration(milliseconds: 300)),
           (r) => r.onLongPress = _onLongPress,
         ),
@@ -89,54 +89,39 @@ class CellView extends StatelessWidget {
       child: Container(
         width: size,
         height: size,
-        decoration: _decoration(t),
-        alignment: Alignment.center,
-        child: _content(t.dark),
+        // 칸 사이로 판 바탕(선 색)이 비쳐 선이 된다. 작은 칸은 선도 가늘게.
+        padding: EdgeInsets.all(0.4 * _line),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+              color: _fill(t), borderRadius: BorderRadius.circular(2 * _line)),
+          child: Center(child: _content(t)),
+        ),
       ),
     );
   }
 
-  BoxDecoration _decoration(AppTheme t) {
-    if (cell.isRevealed) {
-      return BoxDecoration(
-        color: cell.exploded ? t.cellExploded : t.cellRevealed,
-        borderRadius: BorderRadius.circular(2),
-        border: Border.all(color: t.cellRevealedStroke, width: 0.5),
-      );
-    }
-    return BoxDecoration(
-      gradient: LinearGradient(
-        colors: [t.cellClosedTop, t.cellClosedBottom],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      ),
-      borderRadius: BorderRadius.circular(3),
-      border: Border.all(color: t.cellClosedStroke, width: 0.5),
-    );
-  }
+  double get _line => min(1, size / 25);
 
-  Widget? _content(bool dark) {
+  Color _fill(AppTheme t) => cell.isRevealed
+      ? (cell.exploded ? t.cellExploded : t.cellOpen)
+      : cell.isFlagged
+          ? _ownerColor ?? t.cellFlag
+          : t.cellClosed;
+
+  Widget? _content(AppTheme t) {
     final unit = size;
     if (cell.isFlagged && !cell.isRevealed) {
       // 게임이 끝났는데 지뢰가 아닌 곳에 깃발이면 오답 표시
       if (gameEnded && !cell.isMine) {
-        return Text('❌', style: TextStyle(fontSize: emojiSize(unit * 0.5), height: 1));
+        return AppIcon('❌', unit * 0.75);
       }
-      if (cell.flagOwner != null) {
-        return SfIcon(CupertinoIcons.flag_fill, unit * 0.5, _flagColor(cell.flagOwner!));
-      }
-      if (cell.isGolden) {
-        return SfIcon(CupertinoIcons.flag_fill, unit * 0.5, _goldFlag, shadows: [
-          Shadow(
-              color: _goldFlag.withValues(alpha: 0.7), blurRadius: unit * 0.12)
-        ]);
-      }
-      return Text('🚩', style: TextStyle(fontSize: emojiSize(unit * 0.5), height: 1));
+      return boardFlagIcon(
+          unit, _ownerColor == null ? t.flagIcon : AppTheme.ownerFlagIcon);
     }
     if (cell.isRevealed) {
       if (cell.isMine) {
-        return Text(cell.isGolden ? '💰' : '💣',
-            style: TextStyle(fontSize: emojiSize(unit * 0.52), height: 1));
+        return MineIcon(unit * boardMineScale,
+            golden: cell.isGolden, color: t.text);
       }
       if (cell.adjacent > 0) {
         return Text(
@@ -145,7 +130,7 @@ class CellView extends StatelessWidget {
             fontSize: unit * 0.58,
             height: 1,
             fontWeight: FontWeight.w800, fontFamily: roundedFont,
-            color: minesweeperNumberColor(cell.adjacent, dark),
+            color: t.number(cell.adjacent),
           ),
         );
       }
@@ -153,7 +138,10 @@ class CellView extends StatelessWidget {
     return null;
   }
 
-  /// 깃발 소유자 색 (나=파랑, 상대=주황)
-  Color _flagColor(FlagOwner owner) =>
-      owner == FlagOwner.me ? AppTheme.meColor : AppTheme.oppColor;
+  /// 임자가 있는 깃발의 칸 색 (나=파랑, 상대=주황, 황금지뢰=금색)
+  Color? get _ownerColor => switch (cell.flagOwner) {
+        FlagOwner.me => AppTheme.meColor,
+        FlagOwner.opponent => AppTheme.oppColor,
+        null => cell.isGolden ? AppTheme.gold : null,
+      };
 }

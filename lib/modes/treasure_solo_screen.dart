@@ -173,7 +173,7 @@ class _TreasureSoloScreenState extends State<TreasureSoloScreen> {
     Widget stat(String icon, String label, String value) => Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(icon, style: TextStyle(fontSize: emojiSize(14))),
+            AppIcon(icon, 14),
             const SizedBox(width: 6),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -234,7 +234,7 @@ class _TreasureSoloScreenState extends State<TreasureSoloScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('🏆', style: TextStyle(fontSize: emojiSize(54))),
+            AppIcon('🏆', 54),
             const SizedBox(height: 14),
             Text('보물 발견!',
                 style: TextStyle(

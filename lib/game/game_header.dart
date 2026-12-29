@@ -58,7 +58,7 @@ class FaceButton extends StatelessWidget {
           border: Border.all(color: t.border),
         ),
         child:
-            Text(face, style: TextStyle(fontSize: emojiSize(dense ? 22 : 30))),
+            AppIcon(face, dense ? 22 : 30),
       ),
     );
   }

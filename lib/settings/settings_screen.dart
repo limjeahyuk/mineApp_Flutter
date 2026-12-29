@@ -268,6 +268,7 @@ class _ColorThemeGalleryState extends State<_ColorThemeGallery> {
   }
 
   Widget _card(AppTheme t, ColorTheme theme) {
+    final accent = AppTheme(t.dark, theme).cellFlag;
     final owned = _s.ownsTheme(theme.id);
     final selected = ColorTheme.active.id == theme.id;
     return PlainButton(
@@ -281,13 +282,13 @@ class _ColorThemeGalleryState extends State<_ColorThemeGallery> {
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
               color: selected
-                  ? theme.accent
+                  ? accent
                   : t.border.withValues(alpha: 0.4),
               width: selected ? 2 : 1),
         ),
         child: Column(
           children: [
-            _preview(t, theme, owned),
+            _preview(AppTheme(t.dark, theme), owned),
             const SizedBox(height: 8),
             Text(theme.name,
                 style: TextStyle(
@@ -295,11 +296,11 @@ class _ColorThemeGalleryState extends State<_ColorThemeGallery> {
             const SizedBox(height: 8),
             if (selected)
               Row(mainAxisSize: MainAxisSize.min, children: [
-                SfIcon(CupertinoIcons.checkmark_circle_fill, 10, theme.accent),
+                SfIcon(CupertinoIcons.checkmark_circle_fill, 10, accent),
                 const SizedBox(width: 3),
                 Text('사용 중',
                     style: TextStyle(
-                        color: theme.accent,
+                        color: accent,
                         fontSize: 11,
                         fontWeight: FontWeight.bold)),
               ])
@@ -326,12 +327,12 @@ class _ColorThemeGalleryState extends State<_ColorThemeGallery> {
   }
 
   /// 테마 고유색으로 만든 미니 보드 미리보기. 미보유면 자물쇠를 덮는다.
-  Widget _preview(AppTheme t, ColorTheme theme, bool owned) {
+  Widget _preview(AppTheme p, bool owned) {
     Widget sq() => Container(
           width: 16,
           height: 16,
           decoration: SmoothBox(
-              color: theme.tintedSurface(t.dark ? 0.30 : 0.30, t.dark),
+              color: p.cellClosed,
               borderRadius: BorderRadius.circular(4)),
         );
     return SizedBox(
@@ -341,7 +342,7 @@ class _ColorThemeGalleryState extends State<_ColorThemeGallery> {
         children: [
           Container(
             decoration: SmoothBox(
-                color: theme.tintedSurface(0.13, t.dark),
+                color: p.bg,
                 borderRadius: BorderRadius.circular(12)),
           ),
           Positioned(
@@ -351,7 +352,7 @@ class _ColorThemeGalleryState extends State<_ColorThemeGallery> {
                 width: 12,
                 height: 12,
                 decoration: BoxDecoration(
-                    color: theme.accent, shape: BoxShape.circle)),
+                    color: p.cellFlag, shape: BoxShape.circle)),
           ),
           Center(
             child: Column(mainAxisSize: MainAxisSize.min, children: [

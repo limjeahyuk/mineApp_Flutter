@@ -71,8 +71,8 @@ class _PictureListScreenState extends State<PictureListScreen> {
       '숫자를 누르면 주변 3×3이 노래지고, 깃발을 뺀 남은 지뢰 수가 나와요.',
       '고른 숫자를 한 번 더 누르면 주변이 정리되고, 깃발이면 빠져요. 숫자가 없는 깃발은 깃발 모드에서 한 번에 빠져요.',
       '남은 수가 0보다 작으면 어딘가 잘못 꽂은 깃발이 있는 거예요.',
-      '닫힌 칸에서 쭉 그으면 지나간 칸이 한 번에 처리돼요. 확대한 판은 열린 칸을 밀거나 두 손가락으로 움직여요.',
-      '깃발을 꽂은 검은 칸이 그림이 돼요. 안전한 칸을 다 열면 완성이에요. 찍지 않아도 끝까지 풀 수 있어요.',
+      '확대한 판은 손가락으로 밀어서 움직여요.',
+      '깃발을 꽂은 칸이 모여 그림이 돼요. 안전한 칸을 다 열면 완성이에요. 찍지 않아도 끝까지 풀 수 있어요.',
     ];
     return Container(
       padding: const EdgeInsets.all(16),
@@ -108,7 +108,7 @@ class _PictureListScreenState extends State<PictureListScreen> {
               width: 48,
               height: 48,
               child: done
-                  ? CustomPaint(painter: _ArtPainter(s))
+                  ? CustomPaint(painter: _ArtPainter(t, s))
                   : Center(
                       child: SfIcon(CupertinoIcons.photo, 22, t.textTertiary)),
             ),
@@ -142,12 +142,8 @@ class _PictureListScreenState extends State<PictureListScreen> {
   }
 }
 
-/// 깃발은 검은 칸, 연 칸은 흰 칸 — 푸는 동안 보이는 것이 곧 완성 그림이다. 밝기가 뒤집히면
-/// 그림이 달라 보이므로 어두운 화면에서도 같은 색을 쓴다.
-const _ink = Color(0xFF17181A), _paper = Color(0xFFFFFFFF);
-const _closed = Color(0xFFBFC1C5), _line = Color(0xFFA3A5AA);
-
-/// 그림 지뢰찾기 한 판.
+/// 그림 지뢰찾기 한 판. 깃발 칸과 연 칸의 두 색만으로 그림이 된다 — 푸는 동안 보이는 것이
+/// 곧 완성 그림이다.
 class PictureGameScreen extends StatefulWidget {
   const PictureGameScreen({super.key, required this.index});
   final int index;
@@ -181,10 +177,6 @@ class _PictureGameScreenState extends State<PictureGameScreen>
 
   /// 들여다보는 숫자(주변 3×3이 노래진다)와, 그 전에 보던 숫자.
   int? selected, _before;
-
-  /// 긋는 중이면 꽂는지(true) 여는지(false), 아니면 null. 판 위의 마지막 손가락 자리도 같이.
-  bool? _stroke;
-  Offset _strokeAt = Offset.zero;
 
   /// 깃발이 없어서 못 꽂은 칸 — 빨간 테두리가 잠깐 빛난다. 횟수는 다시 누를 때 새로 빛나게 한다.
   int? _denied;
@@ -253,7 +245,6 @@ class _PictureGameScreenState extends State<PictureGameScreen>
         selected = _before = null;
         flagMode = true;
         painted = _focused = false;
-        _stroke = null;
         _denied = null;
       });
 
@@ -324,13 +315,9 @@ class _PictureGameScreenState extends State<PictureGameScreen>
   void _longPress(Offset at) {
     final i = _cellAt(at);
     if (i == null || game.won || game.lost) return;
-    if (game.isClosed(i)) {
-      // 길게 누른 채로 그으면 반대 모드로 이어서 처리한다.
-      _stroke = !flagMode;
-      _strokeTo(_strokeAt = at);
-    } else if (game.showsNumber(i)) {
+    if (game.showsNumber(i)) {
       _did(game.settle(i), i);
-    } else if (game.isFlag(i)) {
+    } else if (game.isClosed(i) || game.isFlag(i)) {
       _press(i, flag: !flagMode);
     }
   }
@@ -339,27 +326,6 @@ class _PictureGameScreenState extends State<PictureGameScreen>
     final p = game.puzzle;
     final r = (at.dy / _cellSize).floor(), c = (at.dx / _cellSize).floor();
     return r < 0 || r >= p.rows || c < 0 || c >= p.cols ? null : r * p.cols + c;
-  }
-
-  /// [to]까지 그으며 지나간 닫힌 칸을 모두 열거나 깃발을 꽂는다. 열린 칸과 깃발은 지나치고,
-  /// 지뢰가 터지거나 깃발이 떨어지면 거기서 멈춘다.
-  void _strokeTo(Offset to) {
-    final from = _strokeAt;
-    _strokeAt = to;
-    // 빨리 그어도 칸을 건너뛰지 않게 반 칸씩 훑는다.
-    final steps = max(1, ((to - from).distance / (_cellSize / 2)).ceil());
-    for (var k = 0; k <= steps; k++) {
-      final flag = _stroke;
-      if (flag == null) return;
-      final i = _cellAt(Offset.lerp(from, to, k / steps)!);
-      if (i == null || !game.isClosed(i)) continue;
-      final mistakes = game.mistakes;
-      _press(i, flag: flag);
-      // 그대로 닫혀 있으면 깃발이 떨어져 못 꽂은 것이다.
-      if (game.won || game.mistakes > mistakes || game.isClosed(i)) {
-        _stroke = null;
-      }
-    }
   }
 
   bool _near(int center, int i) =>
@@ -564,6 +530,7 @@ class _PictureGameScreenState extends State<PictureGameScreen>
 
   Widget _board() {
     final p = game.puzzle, rows = p.rows, cols = p.cols;
+    final t = AppTheme.of(context);
     return LayoutBuilder(builder: (context, box) {
       final view = box.biggest;
       final size = min(view.width / cols, view.height / rows)
@@ -587,38 +554,18 @@ class _PictureGameScreenState extends State<PictureGameScreen>
                     if (_cellAt(d.localPosition) case final i?) _tap(i);
                   },
                 ),
-                LongPressGestureRecognizer:
-                    GestureRecognizerFactoryWithHandlers<
-                        LongPressGestureRecognizer>(
-                  () => LongPressGestureRecognizer(
+                HoldGestureRecognizer:
+                    GestureRecognizerFactoryWithHandlers<HoldGestureRecognizer>(
+                  () => HoldGestureRecognizer(
                       duration: const Duration(milliseconds: 300)),
-                  (g) => g
-                    ..onLongPressStart = ((d) => _longPress(d.localPosition))
-                    ..onLongPressMoveUpdate =
-                        ((d) => _strokeTo(d.localPosition))
-                    ..onLongPressUp = (() => _stroke = null),
-                ),
-                _StrokeRecognizer:
-                    GestureRecognizerFactoryWithHandlers<_StrokeRecognizer>(
-                  _StrokeRecognizer.new,
-                  (g) => g
-                    // 확대했을 땐 열린 칸에서 시작하면 판을 움직인다.
-                    ..canStart = ((at) {
-                      final i = _cellAt(at);
-                      return !zoomed || (i != null && game.isClosed(i));
-                    })
-                    ..onStart = ((d) {
-                      _stroke = flagMode;
-                      _strokeTo(_strokeAt = d.localPosition);
-                    })
-                    ..onUpdate = ((d) => _strokeTo(d.localPosition))
-                    ..onStop = (() => _stroke = null),
+                  (g) => g.onLongPressStart =
+                      ((d) => _longPress(d.localPosition)),
                 ),
               },
               // 판을 움직이거나 시계가 갈 때 다시 그리지 않는다.
               child: RepaintBoundary(
                   child: CustomPaint(
-                      size: boardSize, painter: _BoardPainter(game, selected))),
+                      size: boardSize, painter: _BoardPainter(t, game, selected))),
             ),
           if (_denied case final d?)
             Positioned(
@@ -655,7 +602,7 @@ class _PictureGameScreenState extends State<PictureGameScreen>
                 setState(() => painted = true);
               },
               builder: (_, v, _) =>
-                  CustomPaint(size: boardSize, painter: _ArtPainter(stage, v)),
+                  CustomPaint(size: boardSize, painter: _ArtPainter(t, stage, v)),
             ),
         ]),
       );
@@ -687,7 +634,7 @@ class _PictureGameScreenState extends State<PictureGameScreen>
     } else {
       text =
           '${flagMode ? '🚩 깃발 모드 · 탭: 깃발 꽂기·빼기 · 길게 누르기: 칸 열기' : '탭: 칸 열기 · 길게 누르기: 깃발 꽂기·빼기'}\n'
-          '숫자 탭: 주변 보기 · 쭉 긋기: 여러 칸${zoomed ? ' · 두 손가락: 판 이동' : ' 한 번에'}';
+          '숫자 탭: 주변 보기${zoomed ? ' · 밀기: 판 이동' : ''}';
     }
     return Align(
       alignment: Alignment.bottomCenter,
@@ -794,14 +741,15 @@ void _drawGlyph(
 
 /// 판 전체를 한 장으로 그린다 — 49×50칸을 위젯으로 만들면 한 수마다 버벅인다.
 class _BoardPainter extends CustomPainter {
-  const _BoardPainter(this.game, this.selected);
+  const _BoardPainter(this.theme, this.game, this.selected);
+  final AppTheme theme;
   final PictureGame game;
   final int? selected;
 
   @override
   void paint(Canvas canvas, Size size) {
     final p = game.puzzle, cell = size.width / p.cols, k = _lineScale(cell);
-    final fill = Paint()..color = _line;
+    final fill = Paint()..color = theme.boardLine;
     // 칸마다 테두리를 긋는 대신 선 색 바탕에 칸을 조금 작게 얹는다(그릴 것이 반으로 준다).
     canvas.drawRect(Offset.zero & size, fill);
     for (var i = 0; i < p.length; i++) {
@@ -814,18 +762,30 @@ class _BoardPainter extends CustomPainter {
       fill.color = focus
           ? (n < 0 ? AppTheme.dangerRed : AppTheme.gold)
           : flag
-              ? _ink
+              ? theme.cellFlag
               : game.isClosed(i)
-                  ? _closed
-                  : _paper;
+                  ? theme.cellClosed
+                  : theme.cellOpen;
+      // 들여다보는 숫자의 주변 3×3은 노랗게. 어두운 화면의 깃발 칸은 이미 밝아서 더 섞는다.
+      if (selected case final s?
+          when !focus &&
+              (i % p.cols - s % p.cols).abs() <= 1 &&
+              (i ~/ p.cols - s ~/ p.cols).abs() <= 1) {
+        fill.color = Color.lerp(fill.color, const Color(0xFFFFE680),
+            !theme.dark ? 0.3 : flag ? 0.7 : 0.2)!;
+      }
       canvas.drawRRect(shape, fill);
       if (flag) {
         _drawGlyph(
             canvas,
             CupertinoIcons.flag_fill,
-            focus ? const Color(0x33000000) : const Color(0x59FFFFFF),
+            focus
+                ? const Color(0x33000000)
+                : game.showsNumber(i)
+                    ? theme.onFlag.withValues(alpha: 0.25) // 숫자가 읽히게 옅게
+                    : theme.flagIcon,
             box.center,
-            cell * 0.8);
+            cell * boardFlagScale);
       }
       // 숫자가 나오는지는 showsNumber만 본다 — 지뢰인지로 가르면 틀린 깃발이 드러난다.
       if (game.showsNumber(i)) {
@@ -835,8 +795,8 @@ class _BoardPainter extends CustomPainter {
             focus
                 ? (n < 0 ? Colors.white : Colors.black)
                 : flag
-                    ? Colors.white
-                    : minesweeperNumberColor(n, false),
+                    ? theme.onFlag
+                    : theme.number(n),
             box.center,
             cell * 0.58);
       }
@@ -849,55 +809,11 @@ class _BoardPainter extends CustomPainter {
               ..strokeWidth = 2 * k);
       }
     }
-    // 들여다보는 숫자의 주변 3×3. 판 가장자리에서는 잘린 만큼만.
-    if (selected case final s?) {
-      canvas.drawRect(
-          Rect.fromLTWH((s % p.cols - 1) * cell, (s ~/ p.cols - 1) * cell,
-                  3 * cell, 3 * cell)
-              .intersect(Offset.zero & size),
-          Paint()..color = AppTheme.gold.withValues(alpha: 0.3));
-    }
   }
 
   /// [game]은 제자리에서 바뀌므로 화면이 새로 만들어질 때마다 그린다.
   @override
   bool shouldRepaint(_BoardPainter old) => true;
-}
-
-/// 한 손가락 긋기. 두 번째 손가락이 닿으면 물러나서 확대·이동에 맡긴다.
-class _StrokeRecognizer extends PanGestureRecognizer {
-  _StrokeRecognizer() {
-    dragStartBehavior = DragStartBehavior.down;
-    gestureSettings = const DeviceGestureSettings(touchSlop: 9);
-    onEnd = (_) => onStop();
-    onCancel = () => onStop();
-  }
-
-  bool Function(Offset at) canStart = (_) => true;
-  VoidCallback onStop = () {};
-  bool _down = false;
-
-  @override
-  bool isPointerAllowed(PointerEvent event) =>
-      !_down && canStart(event.localPosition) && super.isPointerAllowed(event);
-
-  @override
-  void addAllowedPointer(PointerDownEvent event) {
-    _down = true;
-    super.addAllowedPointer(event);
-  }
-
-  @override
-  void handleNonAllowedPointer(PointerDownEvent event) {
-    onStop();
-    super.handleNonAllowedPointer(event);
-  }
-
-  @override
-  void didStopTrackingLastPointer(int pointer) {
-    _down = false;
-    super.didStopTrackingLastPointer(pointer);
-  }
 }
 
 /// 닫기 버튼 + 가운데 제목 + 오른쪽 내용.
@@ -955,9 +871,10 @@ class _TopBar extends StatelessWidget {
 }
 
 /// 완성한 그림. [progress]가 0→1로 가면 왼쪽 위부터 대각선으로 숫자가
-/// 걷히고 검은 칸과 흰 칸만 남는다. 푸는 동안 없던 칸이나 색을 더하지 않는다.
+/// 걷히고 깃발 칸과 연 칸의 두 색만 남는다. 푸는 동안 없던 칸이나 색을 더하지 않는다.
 class _ArtPainter extends CustomPainter {
-  const _ArtPainter(this.stage, [this.progress = 1]);
+  const _ArtPainter(this.theme, this.stage, [this.progress = 1]);
+  final AppTheme theme;
   final PictureStage stage;
   final double progress;
 
@@ -982,12 +899,14 @@ class _ArtPainter extends CustomPainter {
                 center: Offset((c + 0.5) * w, (r + 0.5) * h),
                 width: (w + 1) * scale,
                 height: (h + 1) * scale),
-            Paint()..color = stage.art[r][c] == '#' ? _ink : _paper);
+            Paint()..color = stage.art[r][c] == '#' ? theme.cellFlag : theme.cellOpen);
       }
     }
   }
 
   @override
   bool shouldRepaint(_ArtPainter old) =>
-      old.stage != stage || old.progress != progress;
+      old.stage != stage ||
+      old.progress != progress ||
+      old.theme.cellFlag != theme.cellFlag;
 }

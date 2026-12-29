@@ -499,7 +499,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
               borderRadius: BorderRadius.circular(8),
               border: Border.all(color: t.border),
             ),
-            child: Text(_face, style: TextStyle(fontSize: emojiSize(20))),
+            child: AppIcon(_face, 20),
           ),
         ),
         const SizedBox(width: 7),
@@ -664,7 +664,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('⏸️', style: TextStyle(fontSize: emojiSize(50))),
+          AppIcon('⏸️', 50),
           const SizedBox(height: 14),
           Text('이어서 할까요?',
               style: TextStyle(
@@ -708,7 +708,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('💥', style: TextStyle(fontSize: emojiSize(54))),
+          AppIcon('💥', 54),
           const SizedBox(height: 14),
           Text('지뢰를 밟았어요!',
               style: TextStyle(
@@ -955,7 +955,7 @@ class _BounceEmojiState extends State<_BounceEmoji>
         angle: (1 - a.value) * -0.52,
         child: Transform.scale(scale: 0.2 + 0.8 * a.value, child: child),
       ),
-      child: Text(widget.emoji, style: TextStyle(fontSize: emojiSize(54))),
+      child: AppIcon(widget.emoji, 54),
     );
   }
 }
