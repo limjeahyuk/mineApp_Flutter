@@ -82,10 +82,6 @@ flutter:
   assets:
     - assets/house_ads/
 
-  # 그림 지뢰찾기 30x30 그림의 원본(Microsoft Fluent Emoji, MIT) 저작권 표시 — 앱 NOTICES에 들어간다.
-  licenses:
-    - assets/licenses/fluent_emoji.txt
-
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

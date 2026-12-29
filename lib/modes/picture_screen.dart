@@ -69,8 +69,9 @@ class _PictureListScreenState extends State<PictureListScreen> {
       '깃발은 잘못 꽂아도 목숨이 줄지 않아요. 대신 알려 주지도 않아요.',
       '숫자나 깃발을 누르면 주변 3×3이 노래지고, 깃발을 뺀 남은 지뢰 수가 나와요.',
       '고른 숫자를 한 번 더 누르면 주변이 정리되고, 깃발이면 빠져요.',
+      '닫힌 칸에서 쭉 그으면 지나간 칸이 한 번에 처리돼요. 확대한 판은 열린 칸을 밀거나 두 손가락으로 움직여요.',
       '남은 수가 0보다 작으면 어딘가 잘못 꽂은 깃발이 있는 거예요.',
-      '안전한 칸을 다 열면 그림이 완성돼요. 찍지 않아도 끝까지 풀 수 있어요.',
+      '깃발을 꽂은 검은 칸이 그림이 돼요. 안전한 칸을 다 열면 완성이에요. 찍지 않아도 끝까지 풀 수 있어요.',
     ];
     return Container(
       padding: const EdgeInsets.all(16),
@@ -93,7 +94,7 @@ class _PictureListScreenState extends State<PictureListScreen> {
 
   Widget _row(AppTheme t, int i) {
     final s = pictureStages[i];
-    final done = LocalStore.shared.clearedPictures.contains(s.name);
+    final done = LocalStore.shared.clearedPictures.contains(s.id);
     return PlainButton(
       onTap: () => _open(i),
       child: Container(
@@ -122,8 +123,8 @@ class _PictureListScreenState extends State<PictureListScreen> {
                           fontWeight: FontWeight.bold)),
                   const SizedBox(height: 3),
                   Text(
-                      '${s.art.length}×${s.art.first.length} · 고민할 곳 ${s.thinking}군데'
-                      '${LocalStore.shared.pictureSave(s.name) == null ? '' : ' · 푸는 중'}',
+                      '${s.art.first.length}×${s.art.length}칸'
+                      '${LocalStore.shared.pictureSave(s.id) == null ? '' : ' · 푸는 중'}',
                       style: TextStyle(
                           color: t.textSecondary,
                           fontSize: 13,
@@ -139,6 +140,11 @@ class _PictureListScreenState extends State<PictureListScreen> {
     );
   }
 }
+
+/// 깃발은 검은 칸, 연 칸은 흰 칸 — 푸는 동안 보이는 것이 곧 완성 그림이다. 밝기가 뒤집히면
+/// 그림이 달라 보이므로 어두운 화면에서도 같은 색을 쓴다.
+const _ink = Color(0xFF17181A), _paper = Color(0xFFFFFFFF);
+const _closed = Color(0xFFBFC1C5), _line = Color(0xFFA3A5AA);
 
 /// 그림 지뢰찾기 한 판.
 class PictureGameScreen extends StatefulWidget {
@@ -175,6 +181,14 @@ class _PictureGameScreenState extends State<PictureGameScreen>
   /// 들여다보는 숫자(주변 3×3이 노래진다)와, 그 전에 보던 숫자.
   int? selected, _before;
 
+  /// 긋는 중이면 꽂는지(true) 여는지(false), 아니면 null. 판 위의 마지막 손가락 자리도 같이.
+  bool? _stroke;
+  Offset _strokeAt = Offset.zero;
+
+  /// 깃발이 없어서 못 꽂은 칸 — 빨간 테두리가 잠깐 빛난다. 횟수는 다시 누를 때 새로 빛나게 한다.
+  int? _denied;
+  int _denials = 0;
+
   /// 완성 애니메이션이 끝났는지 — 끝난 뒤에 그림 이름과 버튼을 보여 준다.
   bool painted = false;
 
@@ -187,7 +201,7 @@ class _PictureGameScreenState extends State<PictureGameScreen>
         vsync: this, duration: const Duration(milliseconds: 250))
       ..addListener(() => _view.value =
           _zoomTween.transform(Curves.easeInOut.transform(_zoomAnim.value)));
-    final json = LocalStore.shared.pictureSave(stage.name);
+    final json = LocalStore.shared.pictureSave(stage.id);
     if (json == null) return;
     final save = jsonDecode(json) as Map<String, dynamic>;
     if (!game.restore(save)) return;
@@ -212,7 +226,7 @@ class _PictureGameScreenState extends State<PictureGameScreen>
 
   /// 한 수 둘 때마다 저장한다 — 앱이 갑자기 꺼져도 남는다. 끝난 판은 지운다.
   void _save() => LocalStore.shared.setPictureSave(
-      stage.name,
+      stage.id,
       game.won || game.lost
           ? null
           : jsonEncode({...game.toJson(), 'seconds': _seconds}));
@@ -227,18 +241,20 @@ class _PictureGameScreenState extends State<PictureGameScreen>
 
   void _restart() => setState(() {
         game = PictureGame(stage.puzzle);
-        LocalStore.shared.setPictureSave(stage.name, null);
+        LocalStore.shared.setPictureSave(stage.id, null);
         _earlier = 0;
         _clock.reset();
         _clock.start();
         selected = _before = null;
         flagMode = true;
         painted = _focused = false;
+        _stroke = null;
+        _denied = null;
       });
 
   /// 얼굴 버튼. 오래 푼 판이 실수로 날아가지 않게 손댄 판이면 한 번 묻는다.
   Future<void> _tapFace() async {
-    if (LocalStore.shared.pictureSave(stage.name) != null) {
+    if (LocalStore.shared.pictureSave(stage.id) != null) {
       final fresh = await showAppAlert<bool>(
         context,
         title: '처음부터 다시 풀까요?',
@@ -297,7 +313,44 @@ class _PictureGameScreenState extends State<PictureGameScreen>
     }
   }
 
-  void _longPress(int i) => _act(i, flag: !game.showsNumber(i) && !flagMode);
+  void _longPress(int i) {
+    if (game.showsNumber(i)) {
+      _act(i, flag: false);
+      return;
+    }
+    // 길게 누른 채로 그으면 반대 모드로 이어서 처리한다.
+    final p = game.puzzle;
+    _stroke = !flagMode;
+    _strokeAt = Offset(i % p.cols + 0.5, i ~/ p.cols + 0.5) * _cellSize;
+    _strokeTo(_strokeAt);
+  }
+
+  int? _cellAt(Offset at) {
+    final p = game.puzzle;
+    final r = (at.dy / _cellSize).floor(), c = (at.dx / _cellSize).floor();
+    return r < 0 || r >= p.rows || c < 0 || c >= p.cols ? null : r * p.cols + c;
+  }
+
+  /// [to]까지 그으며 지나간 닫힌 칸을 모두 열거나 깃발을 꽂는다. 열린 칸과 깃발은 지나치고,
+  /// 지뢰가 터지거나 깃발이 떨어지면 거기서 멈춘다.
+  void _strokeTo(Offset to) {
+    final from = _strokeAt;
+    _strokeAt = to;
+    // 빨리 그어도 칸을 건너뛰지 않게 반 칸씩 훑는다.
+    final steps = max(1, ((to - from).distance / (_cellSize / 2)).ceil());
+    for (var k = 0; k <= steps; k++) {
+      final flag = _stroke;
+      if (flag == null) return;
+      final i = _cellAt(Offset.lerp(from, to, k / steps)!);
+      if (i == null || game.showsNumber(i)) continue;
+      final mistakes = game.mistakes;
+      _act(i, flag: flag);
+      // 그대로 닫혀 있으면 깃발이 떨어져 못 꽂은 것이다.
+      if (game.won || game.mistakes > mistakes || !game.showsNumber(i)) {
+        _stroke = null;
+      }
+    }
+  }
 
   bool _near(int center, int i) =>
       center == i || game.puzzle.neighbors[center].contains(i);
@@ -317,7 +370,10 @@ class _PictureGameScreenState extends State<PictureGameScreen>
         if (!game.lost) _toast.show('지뢰가 터졌어요 · 남은 목숨 ${game.lives}개');
       case PictureMove.outOfFlags:
         Haptics.error();
-        _toast.show('깃발이 모자라요. 잘못 꽂은 깃발이 있어요');
+        setState(() {
+          _denied = i;
+          _denials++;
+        });
         return true;
     }
     setState(() {
@@ -328,7 +384,7 @@ class _PictureGameScreenState extends State<PictureGameScreen>
     if (game.won) {
       _clock.stop();
       _toast.value = null;
-      LocalStore.shared.markPictureCleared(stage.name);
+      LocalStore.shared.markPictureCleared(stage.id);
       _zoomAnim.stop();
       _view.value = Matrix4.identity(); // 확대를 풀어 그림 전체를 보여 준다
       _syncZoom();
@@ -336,9 +392,6 @@ class _PictureGameScreenState extends State<PictureGameScreen>
       _clock.stop();
       _toast.value = null; // 앞서 뜬 '남은 목숨' 안내를 내린다
       _showLost();
-    } else if (move == PictureMove.flagged && game.flagsLeft == 0) {
-      _toast.show('깃발을 다 썼는데 그림이 안 나왔어요. 잘못 꽂은 깃발이 있어요',
-          duration: const Duration(milliseconds: 2500));
     }
     return true;
   }
@@ -372,7 +425,7 @@ class _PictureGameScreenState extends State<PictureGameScreen>
                 children: [
                   _TopBar(
                     title: '${widget.index + 1}번',
-                    subtitle: '고민할 곳 ${stage.thinking}군데',
+                    subtitle: '${stage.art.first.length}×${stage.art.length}칸',
                     trailing: _hearts(t),
                   ),
                   const SizedBox(height: 12),
@@ -485,15 +538,59 @@ class _PictureGameScreenState extends State<PictureGameScreen>
         height: size * rows,
         child: Stack(children: [
           if (!painted)
-            Column(
-              children: [
-                for (var r = 0; r < rows; r++)
-                  Row(children: [
-                    for (var c = 0; c < cols; c++) _cell(t, r * cols + c, size),
-                  ]),
-              ],
+            RawGestureDetector(
+              gestures: {
+                _StrokeRecognizer:
+                    GestureRecognizerFactoryWithHandlers<_StrokeRecognizer>(
+                  _StrokeRecognizer.new,
+                  (g) => g
+                    // 확대했을 땐 열린 칸에서 시작하면 판을 움직인다.
+                    ..canStart = ((at) {
+                      final i = _cellAt(at);
+                      return !zoomed || (i != null && !game.showsNumber(i));
+                    })
+                    ..onStart = ((d) {
+                      _stroke = flagMode;
+                      _strokeTo(_strokeAt = d.localPosition);
+                    })
+                    ..onUpdate = ((d) => _strokeTo(d.localPosition))
+                    ..onStop = (() => _stroke = null),
+                ),
+              },
+              child: Column(
+                children: [
+                  for (var r = 0; r < rows; r++)
+                    Row(children: [
+                      for (var c = 0; c < cols; c++) _cell(r * cols + c, size),
+                    ]),
+                ],
+              ),
             ),
-          if (selected case final s?) _around3x3(t, s, size),
+          if (selected case final s?) _around3x3(s, size),
+          if (_denied case final d?)
+            Positioned(
+              key: ValueKey('denied$_denials'),
+              left: d % cols * size,
+              top: d ~/ cols * size,
+              width: size,
+              height: size,
+              child: IgnorePointer(
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 1, end: 0),
+                  duration: const Duration(milliseconds: 600),
+                  curve: Curves.easeIn,
+                  onEnd: () => setState(() => _denied = null),
+                  builder: (_, v, _) => DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(2 * _lineScale(size)),
+                      border: Border.all(
+                          color: AppTheme.dangerRed.withValues(alpha: v),
+                          width: 3 * _lineScale(size)),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           if (game.won)
             TweenAnimationBuilder<double>(
               tween: Tween(begin: 0, end: 1),
@@ -531,7 +628,7 @@ class _PictureGameScreenState extends State<PictureGameScreen>
   }
 
   /// 들여다보는 숫자 주변 3×3을 옅은 노란색으로 덮는다. 판 가장자리에서는 잘린 만큼만.
-  Widget _around3x3(AppTheme t, int i, double size) {
+  Widget _around3x3(int i, double size) {
     final p = game.puzzle, r = i ~/ p.cols, c = i % p.cols;
     final left = max(c - 1, 0), top = max(r - 1, 0);
     return Positioned(
@@ -540,15 +637,14 @@ class _PictureGameScreenState extends State<PictureGameScreen>
       width: (min(c + 1, p.cols - 1) - left + 1) * size,
       height: (min(r + 1, p.rows - 1) - top + 1) * size,
       child: IgnorePointer(
-          child: ColoredBox(
-              color: AppTheme.gold.withValues(alpha: t.dark ? 0.12 : 0.22))),
+          child: ColoredBox(color: AppTheme.gold.withValues(alpha: 0.3))),
     );
   }
 
   /// 작은 칸은 확대해서 보므로 선도 그만큼 가늘게 그린다.
   double _lineScale(double size) => min(1, size / 25);
 
-  Widget _cell(AppTheme t, int i, double size) {
+  Widget _cell(int i, double size) {
     final p = game.puzzle;
     final flag = game.isFlag(i), open = game.showsNumber(i);
     final focus = i == selected;
@@ -558,26 +654,21 @@ class _PictureGameScreenState extends State<PictureGameScreen>
     final BoxDecoration box;
     if (!open) {
       box = BoxDecoration(
-        color: Color.lerp(t.cellClosedTop, t.cellClosedBottom, 0.5),
+        color: _closed,
         borderRadius: BorderRadius.circular(2 * k),
-        border: Border.all(color: t.cellClosedBottom, width: 0.5 * k),
+        border: Border.all(color: _line, width: 0.5 * k),
       );
     } else {
       box = BoxDecoration(
         color: focus
-            ? (n < 0
-                ? AppTheme.dangerRed
-                // 어두운 화면에서는 노란색이 너무 튀어서 가라앉힌다.
-                : t.dark
-                    ? Color.lerp(AppTheme.gold, Colors.black, 0.3)
-                    : AppTheme.gold)
+            ? (n < 0 ? AppTheme.dangerRed : AppTheme.gold)
             : flag
-                ? AppTheme.accentBlue
-                : t.surface,
+                ? _ink
+                : _paper,
         borderRadius: BorderRadius.circular(2 * k),
         border: game.exploded.contains(i)
             ? Border.all(color: AppTheme.dangerRed, width: 2 * k)
-            : Border.all(color: t.cellClosedBottom, width: 0.5 * k),
+            : Border.all(color: _line, width: 0.5 * k),
       );
     }
 
@@ -593,7 +684,7 @@ class _PictureGameScreenState extends State<PictureGameScreen>
                   ? (n < 0 ? Colors.white : Colors.black)
                   : flag
                       ? Colors.white
-                      : minesweeperNumberColor(n, t.dark)));
+                      : minesweeperNumberColor(n, false)));
     }
     if (flag) {
       label = Stack(alignment: Alignment.center, children: [
@@ -618,7 +709,12 @@ class _PictureGameScreenState extends State<PictureGameScreen>
             GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
           () => LongPressGestureRecognizer(
               duration: const Duration(milliseconds: 300)),
-          (g) => g.onLongPress = () => _longPress(i),
+          (g) => g
+            ..onLongPress = (() => _longPress(i))
+            ..onLongPressMoveUpdate = ((d) => _strokeTo(
+                Offset((i % p.cols) * size, (i ~/ p.cols) * size) +
+                    d.localPosition))
+            ..onLongPressUp = (() => _stroke = null),
         ),
       },
       child: Container(
@@ -643,7 +739,7 @@ class _PictureGameScreenState extends State<PictureGameScreen>
     } else {
       text =
           '${flagMode ? '🚩 깃발 모드 · 탭: 깃발 꽂기 · 길게 누르기: 칸 열기' : '탭: 칸 열기 · 길게 누르기: 깃발'}\n'
-          '숫자 탭: 주변 보기';
+          '숫자 탭: 주변 보기 · 쭉 긋기: 여러 칸${zoomed ? ' · 두 손가락: 판 이동' : ' 한 번에'}';
     }
     return Align(
       alignment: Alignment.bottomCenter,
@@ -710,6 +806,42 @@ class _PictureGameScreenState extends State<PictureGameScreen>
   }
 }
 
+/// 한 손가락 긋기. 두 번째 손가락이 닿으면 물러나서 확대·이동에 맡긴다.
+class _StrokeRecognizer extends PanGestureRecognizer {
+  _StrokeRecognizer() {
+    dragStartBehavior = DragStartBehavior.down;
+    gestureSettings = const DeviceGestureSettings(touchSlop: 9);
+    onEnd = (_) => onStop();
+    onCancel = () => onStop();
+  }
+
+  bool Function(Offset at) canStart = (_) => true;
+  VoidCallback onStop = () {};
+  bool _down = false;
+
+  @override
+  bool isPointerAllowed(PointerEvent event) =>
+      !_down && canStart(event.localPosition) && super.isPointerAllowed(event);
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    _down = true;
+    super.addAllowedPointer(event);
+  }
+
+  @override
+  void handleNonAllowedPointer(PointerDownEvent event) {
+    onStop();
+    super.handleNonAllowedPointer(event);
+  }
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {
+    _down = false;
+    super.didStopTrackingLastPointer(pointer);
+  }
+}
+
 /// 닫기 버튼 + 가운데 제목 + 오른쪽 내용.
 class _TopBar extends StatelessWidget {
   const _TopBar({required this.title, required this.subtitle, this.trailing});
@@ -764,7 +896,8 @@ class _TopBar extends StatelessWidget {
   }
 }
 
-/// 완성한 그림. [progress]가 0→1로 가면 왼쪽 위부터 대각선으로 칸이 톡톡 칠해진다.
+/// 완성한 그림. [progress]가 0→1로 가면 왼쪽 위부터 대각선으로 숫자가
+/// 걷히고 검은 칸과 흰 칸만 남는다. 푸는 동안 없던 칸이나 색을 더하지 않는다.
 class _ArtPainter extends CustomPainter {
   const _ArtPainter(this.stage, [this.progress = 1]);
   final PictureStage stage;
@@ -791,9 +924,7 @@ class _ArtPainter extends CustomPainter {
                 center: Offset((c + 0.5) * w, (r + 0.5) * h),
                 width: (w + 1) * scale,
                 height: (h + 1) * scale),
-            Paint()
-              ..color =
-                  Color(picturePalette[stage.art[r][c]] ?? stage.background));
+            Paint()..color = stage.art[r][c] == '#' ? _ink : _paper);
       }
     }
   }

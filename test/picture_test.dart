@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,13 +11,20 @@ import 'package:mine_app/modes/picture_stages.dart';
 import 'prefs_helper.dart';
 
 void main() {
-  test('모든 판은 찍지 않고 풀리고, 고민할 곳의 수가 표시와 같고 뒤로 갈수록 는다', () {
-    final counts = [for (final s in pictureStages) s.thinking];
-    expect(counts, [...counts]..sort());
+  test('모든 판은 찍지 않고 풀리고, 뒤로 갈수록 크다', () {
+    final sizes = [for (final s in pictureStages) s.puzzle.length];
+    expect(sizes, [...sizes]..sort());
     for (final s in pictureStages) {
-      final g = PictureSolver(s.puzzle).grade();
-      expect(g, isNotNull, reason: '${s.name}: 추리로 안 풀림');
-      expect(g!.thinking, s.thinking, reason: s.name);
+      expect(PictureSolver(s.puzzle).grade(), isNotNull, reason: s.name);
+    }
+  });
+
+  test('깃발 칸이 곧 그림이다 — 검은 칸과 지뢰가 한 칸도 다르지 않다', () {
+    for (final s in pictureStages) {
+      final cells = s.art.join();
+      expect(cells, matches(RegExp(r'^[#.]+$')), reason: s.name);
+      expect([for (final m in s.puzzle.isMine) m ? '#' : '.'].join(), cells,
+          reason: s.name);
     }
   });
 
@@ -129,7 +138,7 @@ void main() {
     expect(find.textContaining('실수 0번'), findsOneWidget);
     // 앱을 껐다 켜도 깬 판이 남는다.
     await LocalStore.init();
-    expect(LocalStore.shared.clearedPictures, {pictureStages.first.name});
+    expect(LocalStore.shared.clearedPictures, {pictureStages.first.id});
   });
 
   test('판 이름은 겹치지 않는다(깬 기록의 키)', () {
@@ -206,6 +215,152 @@ void main() {
     shows(number, all - 1);
   });
 
+  testWidgets('쭉 그으면 지나간 닫힌 칸이 한 번에 처리된다', (tester) async {
+    mockSavedPrefs({});
+    await LocalStore.init();
+    final stage = pictureStages.first, p = stage.puzzle, open = p.initial();
+    await tester
+        .pumpWidget(const MaterialApp(home: PictureGameScreen(index: 0)));
+    Offset at(int i) => tester.getCenter(find.byKey(ValueKey('cell$i')));
+    Map<String, dynamic> save() =>
+        jsonDecode(LocalStore.shared.pictureSave(stage.id)!)
+            as Map<String, dynamic>;
+    Future<void> restart() async {
+      await tester.pump(const Duration(seconds: 3));
+      await tester.tap(find.text('🙂'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('다시 풀기'));
+      await tester.pumpAndSettle();
+    }
+
+    final row = [for (var i = 3 * p.cols; i < 4 * p.cols; i++) i];
+    expect(row.any((i) => open[i]), isFalse);
+
+    // 깃발 모드: 한 번에 확 그어도 빠지는 칸이 없고, 되돌아가도 깃발이 빠지지 않는다.
+    final g = await tester.startGesture(at(row.first));
+    await g.moveTo(at(row.last));
+    await g.moveTo(at(row.first));
+    await g.up();
+    await tester.pump();
+    expect(save()['flags'], unorderedEquals(row));
+    expect(save()['mistakes'], 0);
+
+    // 열기: 지뢰가 터지면 거기서 멈춰 목숨은 하나만 준다.
+    await restart();
+    await tester.tap(find.bySemanticsLabel('깃발 모드 켜짐'));
+    await tester.pump();
+    await tester.dragFrom(at(row.first), at(row.last) - at(row.first));
+    await tester.pump();
+    final firstMine = row.firstWhere((i) => p.isMine[i]);
+    expect(save()['mistakes'], 1);
+    expect(save()['exploded'], [firstMine]);
+
+    // 길게 누른 채 그으면 반대 모드(여기서는 깃발).
+    await restart();
+    await tester.tap(find.bySemanticsLabel('깃발 모드 켜짐'));
+    await tester.pump();
+    final h = await tester.startGesture(at(row.first));
+    await tester.pump(const Duration(milliseconds: 400));
+    await h.moveTo(at(row[3]));
+    await h.up();
+    await tester.pump();
+    expect(save()['flags'], unorderedEquals(row.take(4)));
+  });
+
+  testWidgets('깃발을 다 쓰면 문구 없이 누른 칸의 빨간 테두리만 잠깐 빛난다', (tester) async {
+    mockSavedPrefs({});
+    await LocalStore.init();
+    final stage = pictureStages.first, p = stage.puzzle, open = p.initial();
+    await tester
+        .pumpWidget(const MaterialApp(home: PictureGameScreen(index: 0)));
+    Finder cell(int i) => find.byKey(ValueKey('cell$i'));
+    final hidden = [
+      for (var i = 0; i < p.length; i++)
+        if (!open[i]) i
+    ]..sort((a, b) => (p.isMine[a] ? 1 : 0) - (p.isMine[b] ? 1 : 0));
+    // 안전한 칸부터 꽂아서, 깃발을 다 써도 완성되지 않게 한다.
+    for (final i in hidden.take(p.totalMines)) {
+      await tester.tap(cell(i));
+      await tester.pump();
+    }
+    List<Object?> flags() =>
+        (jsonDecode(LocalStore.shared.pictureSave(stage.id)!) as Map)['flags']
+            as List;
+    final denied = find.byWidgetPredicate((w) =>
+        w.key is ValueKey<String> &&
+        (w.key! as ValueKey<String>).value.startsWith('denied'));
+    expect(flags().length, p.totalMines);
+    expect(denied, findsNothing);
+    expect(find.textContaining('잘못 꽂은 깃발'), findsNothing);
+
+    final before = flags(), extra = hidden.last;
+    for (var n = 0; n < 2; n++) {
+      await tester.tap(cell(extra));
+      await tester.pump();
+      expect(tester.getRect(denied), tester.getRect(cell(extra)));
+      expect(find.textContaining('깃발이'), findsNothing);
+    }
+    // 긋다가 깃발이 없을 때도 같다.
+    await tester.dragFrom(tester.getCenter(cell(extra)), const Offset(40, 0));
+    await tester.pump();
+    expect(denied, findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(denied, findsNothing);
+    expect(flags(), before);
+  });
+
+  testWidgets('확대한 판: 열린 칸을 밀거나 두 손가락이면 움직이고, 닫힌 칸에서 시작하면 긋는다', (tester) async {
+    mockSavedPrefs({});
+    await LocalStore.init();
+    final index = pictureStages.indexWhere((s) => s.art.length >= 30);
+    final stage = pictureStages[index], p = stage.puzzle, open = p.initial();
+    await tester.pumpWidget(MaterialApp(home: PictureGameScreen(index: index)));
+    await tester.pumpAndSettle();
+    final viewer = tester.getRect(find.byType(InteractiveViewer));
+    Offset at(int i) => tester.getCenter(find.byKey(ValueKey('cell$i')));
+    Matrix4 view() => tester
+        .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+        .transformationController!
+        .value
+        .clone();
+    String? save() => LocalStore.shared.pictureSave(stage.id);
+    // 화면 안에서 오른쪽으로 [n]칸이 이어지는 자리.
+    int runOf(int n, bool Function(int) ok) =>
+        [for (var i = 0; i < p.length; i++) i].firstWhere((i) =>
+            i % p.cols <= p.cols - n &&
+            [for (var k = 0; k < n; k++) i + k]
+                .every((x) => ok(x) && viewer.deflate(20).contains(at(x))));
+
+    final shown = runOf(1, (i) => open[i]);
+    var before = view();
+    await tester.dragFrom(at(shown), const Offset(-60, -40));
+    await tester.pumpAndSettle();
+    expect(view(), isNot(before));
+    expect(save(), isNull);
+
+    final hidden = runOf(4, (i) => !open[i]);
+    before = view();
+    await tester.dragFrom(at(hidden), at(hidden + 3) - at(hidden));
+    await tester.pumpAndSettle();
+    expect(view(), before);
+    expect((jsonDecode(save()!) as Map)['flags'],
+        [for (var k = 0; k < 4; k++) hidden + k]);
+
+    final saved = save();
+    final other = runOf(4, (i) => !open[i] && (i < hidden || i > hidden + 3));
+    final a = await tester.startGesture(at(other));
+    final b = await tester.startGesture(at(other + 2));
+    for (var k = 0; k < 6; k++) {
+      await a.moveBy(const Offset(12, 8));
+      await b.moveBy(const Offset(12, 8));
+    }
+    await a.up();
+    await b.up();
+    await tester.pumpAndSettle();
+    expect(view(), isNot(before));
+    expect(save(), saved);
+  });
+
   test('판이 바뀌었으면 옛 저장을 쓰지 않는다', () {
     final a = game('##.......#..', 4)..press(0, flag: true);
     final same = game('##.......#..', 4), other = game('##........#.', 4);
@@ -253,7 +408,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(flags, findsOneWidget);
     expect(find.byIcon(CupertinoIcons.heart_fill), findsNWidgets(3));
-    expect(LocalStore.shared.pictureSave(stage.name), isNull);
+    expect(LocalStore.shared.pictureSave(stage.id), isNull);
 
     // 얼굴: 손댄 판이면 묻고 다시 시작한다.
     await tester.tap(cell(mines.first));
@@ -275,7 +430,7 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(find.textContaining('실수 0번'), findsOneWidget);
-    expect(LocalStore.shared.pictureSave(stage.name), isNull);
+    expect(LocalStore.shared.pictureSave(stage.id), isNull);
 
     // 다 푼 판은 묻지 않고 바로 다시 시작한다.
     await tester.tap(find.text('😎'));

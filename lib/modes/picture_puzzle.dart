@@ -219,40 +219,25 @@ class PictureSolver {
   }
 }
 
-/// 판 하나 — 그림(글자=색, '.'=배경)과 그림 속 안전한 칸, 처음 열어 두는 칸.
+/// 판 하나 — 그림('#'=검은 칸=지뢰, '.'=흰 칸)과 처음 열어 두는 칸. 깃발이 곧 그림이다.
 class PictureStage {
-  const PictureStage({
-    required this.name,
-    required this.thinking,
-    required this.start,
-    required this.safe,
-    required this.background,
-    required this.art,
-  });
+  const PictureStage(
+      {required this.name, required this.start, required this.art});
 
   final String name;
-
-  /// 숫자 하나만 봐서는 안 풀리는 곳(비교·소거법)의 수 = 난이도.
-  final int thinking;
   final int start;
 
-  /// 그림 안에 있지만 지뢰가 아닌 칸 — 그림 모양만 보고 맞히지 못하게 한다. 완성되면 같이 칠해진다.
-  final List<int> safe;
-  final int background;
+  /// 진행·깬 기록에 쓰는 이름. 같은 이름의 옛 색깔 판(빌드 15까지) 기록과 섞이지 않게 한다.
+  String get id => '$name.bw';
+
   final List<String> art;
 
-  PicturePuzzle get puzzle {
-    final cells = art.join();
-    return PicturePuzzle(
-      rows: art.length,
-      cols: art.first.length,
-      isMine: [
-        for (var i = 0; i < cells.length; i++)
-          cells[i] != '.' && !safe.contains(i)
-      ],
-      start: start,
-    );
-  }
+  PicturePuzzle get puzzle => PicturePuzzle(
+        rows: art.length,
+        cols: art.first.length,
+        isMine: [for (final c in art.join().split('')) c == '#'],
+        start: start,
+      );
 }
 
 /// 한 번 눌러서 일어난 일.
