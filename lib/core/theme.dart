@@ -316,6 +316,53 @@ class _MinePainter extends CustomPainter {
   bool shouldRepaint(_MinePainter o) => o.golden != golden || o.color != color;
 }
 
+/// 앱 아이콘·스플래시의 지뢰를 제 색 그대로 그린다(홈 타이틀용). 좌표와 색은
+/// `tool/make_splash.swift`의 drawMine과 같다 — 모양을 바꾸면 같이 고칠 것.
+class AppMineIcon extends StatelessWidget {
+  const AppMineIcon(this.size, {super.key});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+      size: Size.square(size), painter: const _AppMinePainter());
+}
+
+class _AppMinePainter extends CustomPainter {
+  const _AppMinePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas
+      ..translate(size.width / 2, size.height / 2)
+      ..scale(size.width / 2 / 361); // 361 = 중심에서 심지 불꽃 위 끝까지
+    const spark = Offset(166, -306);
+    void circle(Offset c, double r, int color) =>
+        canvas.drawCircle(c, r, Paint()..color = Color(color));
+    // 어두운 배경에 묻히지 않게 조금 큰 밝은 모양을 먼저 깔고 그 위에 남색을 그린다.
+    for (final (edge, color) in const [(11.0, 0xFFE8E8EC), (0.0, 0xFF0A142B)]) {
+      final paint = Paint()..color = Color(color);
+      for (var i = 0; i < 8; i++) {
+        canvas
+          ..drawRRect(
+              RRect.fromRectAndRadius(
+                  const Rect.fromLTWH(-28, -330, 56, 85).inflate(edge),
+                  Radius.circular(28 + edge)),
+              paint)
+          ..rotate(pi / 4);
+      }
+      canvas.drawLine(
+          const Offset(70, -205), spark, paint..strokeWidth = 40 + 2 * edge);
+      circle(Offset.zero, 230 + edge, color);
+    }
+    circle(spark, 55, 0xFFFF8C2E);
+    circle(spark, 28, 0xFFF7E060);
+    circle(const Offset(-82, -102), 47, 0xFFDADCE0);
+  }
+
+  @override
+  bool shouldRepaint(_AppMinePainter o) => false;
+}
+
 // MARK: SwiftUI 모양·글꼴 맞춤
 
 /// 원본의 `design: .rounded` / `.monospaced` 글꼴. iOS 시스템 글꼴이라 안드로이드에선

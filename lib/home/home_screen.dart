@@ -279,7 +279,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _titleBlock(AppTheme t) {
     return Column(
       children: [
-        AppIcon('💣', 52),
+        const AppMineIcon(64),
         const SizedBox(height: 8),
         Text('지뢰 찾기',
             style: TextStyle(
