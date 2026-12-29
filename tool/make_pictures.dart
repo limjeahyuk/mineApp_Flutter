@@ -1,9 +1,13 @@
 // 그림 지뢰찾기 판 생성기 — `dart run tool/make_pictures.dart` → lib/modes/picture_stages.dart
 //
-// '#' = 검은 칸 = 지뢰, '.' = 흰 칸 = 안전한 칸. 그림은 절대 바꾸지 않고, 찍지 않고 끝까지 풀리는
-// 시작 칸만 찾는다. 막힌다고 하면 그림의 선을 한두 칸 다듬는다. 검정과 흰색만으로 무엇인지
-// 알아볼 수 있는 그림만 넣을 것. 작은 판부터 적는다.
+// '#' = 검은 칸 = 지뢰, '.' = 흰 칸 = 안전한 땅. 그림은 절대 바꾸지 않는다. 검정과 흰색만으로
+// 무엇인지 알아볼 수 있는 그림만 넣을 것. 작은 판부터 적는다.
+//
+// 판마다 정하는 것: 시작 칸(open)과 숫자가 나오는 지뢰(numbered). 땅 숫자는 늘 다 나온다.
+// 앞쪽 판은 지뢰 숫자를 넉넉히 주고, 뒤로 가면 하나라도 빼면 막히는 것만 남긴다.
+// 항상 찍지 않고 끝까지 풀린다. 난수 씨앗이 고정이라 다시 돌려도 같은 결과다.
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 
 import 'package:mine_app/modes/picture_puzzle.dart';
@@ -557,61 +561,123 @@ const drawings = <String, List<String>>{
   ],
 };
 
-/// 찾아볼 시작 칸 수, 처음에 열려 있어야 하는 칸 수.
-const _enough = 40, _minOpen = 10;
+/// 숫자를 바꿔 가며 풀어 보는 횟수. 큰 판은 한 번 푸는 데 오래 걸려서 적게 한다.
+int _tries(PicturePuzzle p) => p.length < 1500 ? 60000 : 40000;
 
-PictureStage? make(String name, List<String> art) {
-  final cells = [for (var i = 0; i < art.join().length; i++) i]
-    ..shuffle(Random(7));
-  PictureStage? best;
-  var found = 0, thinking = 0, open = 0;
-  for (final start in cells) {
-    final stage = PictureStage(name: name, start: start, art: art);
-    final p = stage.puzzle;
-    final n = p.initial().where((o) => o).length;
-    if (n < _minOpen) continue;
-    final g = PictureSolver(p).grade();
-    if (g == null) continue;
-    // 고민할 곳이 많은 쪽, 같으면 처음에 덜 보이는 쪽.
-    if (best == null ||
-        g.thinking > thinking ||
-        (g.thinking == thinking && n < open)) {
-      best = stage;
-      thinking = g.thinking;
-      open = n;
-    }
-    if (++found == _enough) break;
+/// [k]번째 판에서 꼭 필요하지는 않은 지뢰 숫자를 얼마나 더 보여 줄지. 첫 판은 전부, 여섯 번째부터는 없다.
+double _extra(int k) => k < 5 ? pow(0.4, k).toDouble() : 0;
+
+/// 가장 넓은 배경이 열리는 땅. 같은 곳이 열리면 가운데에 가까운 칸 — 화면이 시작 칸을 비출 때
+/// 그림의 가장자리가 같이 보인다.
+int _findStart(PicturePuzzle p) {
+  num fromCenter(int i) =>
+      (i ~/ p.cols - p.rows / 2).abs() + (i % p.cols - p.cols / 2).abs();
+  final land = [
+    for (var i = 0; i < p.length; i++)
+      if (!p.isMine[i]) i
+  ]..sort((a, b) => fromCenter(a).compareTo(fromCenter(b)));
+  int opens(int i) {
+    final opened = List.filled(p.length, false);
+    p.reveal(opened, i);
+    return opened.where((o) => o).length;
   }
-  if (best != null) {
-    stdout.writeln('$name ${art.first.length}x${art.length} · '
-        '지뢰 ${best.puzzle.totalMines} · 처음 열린 칸 $open · 고민할 곳 $thinking');
-  }
-  return best;
+
+  final sizes = {for (final i in land) i: opens(i)};
+  return land.reduce((a, b) => sizes[b]! > sizes[a]! ? b : a);
 }
 
-void main() {
+PictureStage _make(String name, List<String> art, int k) {
+  PictureStage stage(List<int> open, Iterable<int> numbered) => PictureStage(
+      name: name, open: open, numbered: [...numbered]..sort(), art: art);
+  final open = [_findStart(stage([], []).puzzle)];
+  final p = stage(open, []).puzzle, rnd = Random(7);
+  final mines = [
+    for (var i = 0; i < p.length; i++)
+      if (p.isMine[i]) i
+  ];
+  var tries = 0;
+  ({int single, int compare, int longestEasy})? grade(Set<int> numbered) {
+    tries++;
+    p.numbered
+      ..clear()
+      ..addAll(numbered);
+    return PictureSolver(p).grade();
+  }
+
+  /// [order] 차례로 숫자를 빼 보고, 빼면 막히는 것만 남긴다.
+  Set<int> trim(List<int> order) {
+    var left = order.toSet();
+    void drop(List<int> cells) {
+      final less = left.difference(cells.toSet());
+      if (grade(less) != null) {
+        left = less;
+      } else if (cells.length > 1) {
+        final half = cells.length ~/ 2;
+        drop(cells.sublist(0, half));
+        drop(cells.sublist(half));
+      }
+    }
+
+    for (var i = 0; i < order.length; i += 16) {
+      drop(order.sublist(i, min(i + 16, order.length)));
+    }
+    return left;
+  }
+
+  /// 숫자 둘을 비교할 일이 많고, 숫자 하나로 술술 풀리는 구간이 짧을수록 높다.
+  double score(Set<int> numbered) {
+    final g = grade(numbered)!;
+    return (2 * g.compare - g.longestEasy) / (g.single + g.compare);
+  }
+
+  if (grade(mines.toSet()) == null) throw StateError('$name: 풀리지 않는 그림');
+  var best = trim([...mines]..shuffle(rnd));
+  var bestScore = score(best);
+  while (tries < _tries(p)) {
+    // 한 군데에 숫자를 더 넣고, 있던 것부터 빼 본다 — 꼭 필요한 자리가 옮겨 간다.
+    final at = mines[rnd.nextInt(mines.length)], far = 1 + rnd.nextInt(4);
+    final near = mines.where((i) =>
+        !best.contains(i) &&
+        (i ~/ p.cols - at ~/ p.cols).abs() <= far &&
+        (i % p.cols - at % p.cols).abs() <= far);
+    final next =
+        trim([...best.toList()..shuffle(rnd), ...near.toList()..shuffle(rnd)]);
+    final s = score(next);
+    if (s >= bestScore) (best, bestScore) = (next, s);
+  }
+  final rest = mines.where((i) => !best.contains(i)).toList()..shuffle(rnd);
+  return stage(
+      open, {...best, ...rest.take((rest.length * _extra(k)).round())});
+}
+
+void main() async {
+  final names = [...drawings.keys];
+  final stages = await Future.wait([
+    for (final (k, name) in names.indexed)
+      Isolate.run(() => _make(name, drawings[name]!, k)),
+  ]);
   final out = StringBuffer('''
 // tool/make_pictures.dart가 만든 파일 — 직접 고치지 말고 그림을 바꾼 뒤 다시 만들 것.
 import 'picture_puzzle.dart';
 
 const pictureStages = <PictureStage>[
 ''');
-  drawings.forEach((name, art) {
-    if (art.any((r) => r.length != art.first.length)) throw '$name: 줄 길이가 다름';
-    final made = make(name, art);
-    if (made == null) {
-      stderr.writeln('$name: 찍지 않고 풀리는 시작 칸이 없음');
-      exit(1);
-    }
+  stdout.writeln('판 · 숫자가 나오는 지뢰 · 숫자 하나/둘 비교 횟수 · 가장 긴 쉬운 구간');
+  for (final s in stages) {
+    final p = s.puzzle, g = PictureSolver(p).grade()!;
+    stdout.writeln('${s.name} ${p.cols}x${p.rows} · '
+        '${s.numbered.length}/${p.totalMines} · '
+        '${g.single}/${g.compare} · ${g.longestEasy}');
     out.write('''
   PictureStage(
-    name: '$name',
-    start: ${made.start},
+    name: '${s.name}',
+    open: ${s.open},
+    numbered: ${s.numbered},
     art: [
-${[for (final r in art) "      '$r',\n"].join()}    ],
+${[for (final r in s.art) "      '$r',\n"].join()}    ],
   ),
 ''');
-  });
+  }
   out.write('];\n');
   File('lib/modes/picture_stages.dart').writeAsStringSync(out.toString());
 }

@@ -64,13 +64,14 @@ class _PictureListScreenState extends State<PictureListScreen> {
   Widget _rules(AppTheme t) {
     const lines = [
       '숫자는 모두 주변 8칸에 있는 지뢰의 수예요.',
-      '연 칸에도, 꽂은 깃발에도 숫자가 나와요.',
+      '연 땅에는 늘 숫자가 나와요. 비어 있으면 주변에 지뢰가 없는 거예요.',
+      '깃발은 몇몇에만 숫자가 나와요. 뒤 번호로 갈수록 줄어요.',
       '지뢰를 열면 목숨이 하나 줄어요.',
-      '깃발은 잘못 꽂아도 목숨이 줄지 않아요. 대신 알려 주지도 않아요.',
-      '숫자나 깃발을 누르면 주변 3×3이 노래지고, 깃발을 뺀 남은 지뢰 수가 나와요.',
-      '고른 숫자를 한 번 더 누르면 주변이 정리되고, 깃발이면 빠져요.',
-      '닫힌 칸에서 쭉 그으면 지나간 칸이 한 번에 처리돼요. 확대한 판은 열린 칸을 밀거나 두 손가락으로 움직여요.',
+      '깃발은 잘못 꽂아도 목숨이 줄지 않아요. 대신 알려 주지도 않아요. 숫자는 틀린 깃발에도 나올 수 있어요.',
+      '숫자를 누르면 주변 3×3이 노래지고, 깃발을 뺀 남은 지뢰 수가 나와요.',
+      '고른 숫자를 한 번 더 누르면 주변이 정리되고, 깃발이면 빠져요. 숫자가 없는 깃발은 깃발 모드에서 한 번에 빠져요.',
       '남은 수가 0보다 작으면 어딘가 잘못 꽂은 깃발이 있는 거예요.',
+      '닫힌 칸에서 쭉 그으면 지나간 칸이 한 번에 처리돼요. 확대한 판은 열린 칸을 밀거나 두 손가락으로 움직여요.',
       '깃발을 꽂은 검은 칸이 그림이 돼요. 안전한 칸을 다 열면 완성이에요. 찍지 않아도 끝까지 풀 수 있어요.',
     ];
     return Container(
@@ -197,6 +198,7 @@ class _PictureGameScreenState extends State<PictureGameScreen>
   @override
   void initState() {
     super.initState();
+    _view.addListener(_keepOnBoard);
     _zoomAnim = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 250))
       ..addListener(() => _view.value =
@@ -204,7 +206,10 @@ class _PictureGameScreenState extends State<PictureGameScreen>
     final json = LocalStore.shared.pictureSave(stage.id);
     if (json == null) return;
     final save = jsonDecode(json) as Map<String, dynamic>;
-    if (!game.restore(save)) return;
+    if (!game.restore(save)) {
+      LocalStore.shared.setPictureSave(stage.id, null); // 판이 바뀌어 못 쓰는 저장
+      return;
+    }
     _earlier = save['seconds'] as int;
     WidgetsBinding.instance.addPostFrameCallback((_) => _askResume());
   }
@@ -274,55 +279,60 @@ class _PictureGameScreenState extends State<PictureGameScreen>
     if (mounted && z != zoomed) setState(() => zoomed = z);
   }
 
+  /// 확대 버튼의 배율. 큰 판은 칸이 누르기 좋은 크기가 될 때까지 키운다.
+  double get _zoomIn => max(2.5, 30 / _cellSize);
+
   void _toggleZoom() {
     final p = game.puzzle;
     setState(() => zoomed = !zoomed);
     _zoomTween = Matrix4Tween(
         begin: _view.value.clone(),
         end: zoomed
-            ? _focusOn(selected ?? p.rows ~/ 2 * p.cols + p.cols ~/ 2, 2.5)
+            ? _focusOn(selected ?? p.rows ~/ 2 * p.cols + p.cols ~/ 2, _zoomIn)
             : Matrix4.identity());
     _zoomAnim.forward(from: 0);
   }
 
-  /// 숫자(깃발 포함)는 한 번 누르면 들여다보기만 하고, 한 번 더 누르면 깃발은 빼고 숫자는
-  /// 주변을 정리한다. 들여다보는 동안 3×3 안에 깃발을 꽂거나 빼면 남은 수가 바로 바뀐다.
+  /// 숫자([PictureGame.showsNumber])는 땅이든 깃발이든 한 번 누르면 들여다보기만 하고, 한 번 더
+  /// 누르면 깃발은 빼고 땅은 주변을 정리한다. 나머지는 지금 모드대로 처리한다. 들여다보는 동안
+  /// 3×3 안에 깃발을 꽂거나 빼면 남은 수가 바로 바뀐다.
   void _tap(int i) {
     if (game.won || game.lost) return;
     if (!game.showsNumber(i)) {
-      _act(i, flag: flagMode);
-      return;
-    }
-    final blank = !game.isFlag(i) && game.puzzle.mineCount[i] == 0;
-    if (selected != i && !blank) {
+      if (game.isClosed(i) || game.isFlag(i)) {
+        _press(i, flag: flagMode);
+      } else {
+        setState(() => selected = null); // 주변에 지뢰가 없는 빈 땅
+      }
+    } else if (selected != i) {
       Haptics.tap();
       setState(() {
         _before = selected;
         selected = i;
       });
-      return;
-    }
-    final unflag = game.flags.contains(i);
-    if (!_act(i, flag: unflag)) {
-      setState(() => selected = null);
-    } else if (unflag) {
+    } else if (game.flags.contains(i)) {
+      _press(i, flag: true);
       // 깃발을 빼면 보던 숫자로 돌아가 남은 수가 바뀐 걸 보여 준다.
       final b = _before;
       setState(() => selected =
           b != null && game.showsNumber(b) && _near(b, i) ? b : null);
+    } else if (!_did(game.settle(i), i)) {
+      setState(() => selected = null);
     }
   }
 
-  void _longPress(int i) {
-    if (game.showsNumber(i)) {
-      _act(i, flag: false);
-      return;
+  void _longPress(Offset at) {
+    final i = _cellAt(at);
+    if (i == null || game.won || game.lost) return;
+    if (game.isClosed(i)) {
+      // 길게 누른 채로 그으면 반대 모드로 이어서 처리한다.
+      _stroke = !flagMode;
+      _strokeTo(_strokeAt = at);
+    } else if (game.showsNumber(i)) {
+      _did(game.settle(i), i);
+    } else if (game.isFlag(i)) {
+      _press(i, flag: !flagMode);
     }
-    // 길게 누른 채로 그으면 반대 모드로 이어서 처리한다.
-    final p = game.puzzle;
-    _stroke = !flagMode;
-    _strokeAt = Offset(i % p.cols + 0.5, i ~/ p.cols + 0.5) * _cellSize;
-    _strokeTo(_strokeAt);
   }
 
   int? _cellAt(Offset at) {
@@ -342,11 +352,11 @@ class _PictureGameScreenState extends State<PictureGameScreen>
       final flag = _stroke;
       if (flag == null) return;
       final i = _cellAt(Offset.lerp(from, to, k / steps)!);
-      if (i == null || game.showsNumber(i)) continue;
+      if (i == null || !game.isClosed(i)) continue;
       final mistakes = game.mistakes;
-      _act(i, flag: flag);
+      _press(i, flag: flag);
       // 그대로 닫혀 있으면 깃발이 떨어져 못 꽂은 것이다.
-      if (game.won || game.mistakes > mistakes || !game.showsNumber(i)) {
+      if (game.won || game.mistakes > mistakes || game.isClosed(i)) {
         _stroke = null;
       }
     }
@@ -355,9 +365,15 @@ class _PictureGameScreenState extends State<PictureGameScreen>
   bool _near(int center, int i) =>
       center == i || game.puzzle.neighbors[center].contains(i);
 
-  /// 바뀐 것이 있으면 true.
-  bool _act(int i, {required bool flag}) {
-    final move = game.press(i, flag: flag);
+  void _press(int i, {required bool flag}) {
+    if (!_did(game.press(i, flag: flag), i)) return;
+    // 보던 숫자와 상관없는 칸을 건드렸으면 그만 본다.
+    final s = selected;
+    if (s != null && !_near(s, i)) setState(() => selected = null);
+  }
+
+  /// [i]를 눌러서 일어난 일을 알리고 저장한다. 바뀐 것이 있으면 true.
+  bool _did(PictureMove move, int i) {
     switch (move) {
       case PictureMove.none:
         return false;
@@ -377,8 +393,7 @@ class _PictureGameScreenState extends State<PictureGameScreen>
         return true;
     }
     setState(() {
-      final s = selected;
-      if (game.won || (s != null && !_near(s, i))) selected = null;
+      if (game.won) selected = null;
     });
     _save();
     if (game.won) {
@@ -431,7 +446,7 @@ class _PictureGameScreenState extends State<PictureGameScreen>
                   const SizedBox(height: 12),
                   _header(),
                   const SizedBox(height: 12),
-                  Expanded(child: _board(t)),
+                  Expanded(child: _board()),
                   const SizedBox(height: 12),
                   // 판이 끝나도 보드 위치가 흔들리지 않게 높이를 고정한다.
                   SizedBox(
@@ -516,30 +531,73 @@ class _PictureGameScreenState extends State<PictureGameScreen>
         ),
       );
 
-  /// [at] 칸이 가운데 오도록 [zoom]배로 확대한 화면. 판 자리 밖은 보이지 않게 막는다.
+  /// [at] 칸이 가운데 오도록 [zoom]배로 확대한 화면. 판 밖으로 나간 만큼은 [_keepOnBoard]가 되돌린다.
   Matrix4 _focusOn(int at, double zoom) {
     final p = game.puzzle;
     double shift(double view, int count, int at) =>
-        (view / 2 - zoom * (view / 2 + (at + 0.5 - count / 2) * _cellSize))
-            .clamp(view * (1 - zoom), 0);
+        view / 2 - zoom * (view / 2 + (at + 0.5 - count / 2) * _cellSize);
     return Matrix4.identity()
       ..translateByDouble(shift(_viewSize.width, p.cols, at % p.cols),
           shift(_viewSize.height, p.rows, at ~/ p.cols), 0, 1)
       ..scaleByDouble(zoom, zoom, 1, 1);
   }
 
-  Widget _board(AppTheme t) {
-    final rows = game.puzzle.rows, cols = game.puzzle.cols;
+  /// 판을 밀거나 확대할 때 판 밖의 빈 곳이 보이지 않게 잡아 둔다. 화면보다 작은 쪽은 가운데에 둔다.
+  void _keepOnBoard() {
+    if (_cellSize == 0) return;
+    final m = _view.value, zoom = m.getMaxScaleOnAxis();
+    final at = m.getTranslation();
+    double keep(double shift, double view, int count) {
+      final board = zoom * _cellSize * count;
+      final blank = (view * zoom - board) / 2;
+      final edge = board < view
+          ? (view - board) / 2
+          : (shift + blank).clamp(view - board, 0.0);
+      return edge - blank;
+    }
+
+    final x = keep(at.x, _viewSize.width, game.puzzle.cols);
+    final y = keep(at.y, _viewSize.height, game.puzzle.rows);
+    if ((x - at.x).abs() < 0.01 && (y - at.y).abs() < 0.01) return;
+    _view.value = m.clone()..setTranslationRaw(x, y, 0);
+  }
+
+  Widget _board() {
+    final p = game.puzzle, rows = p.rows, cols = p.cols;
     return LayoutBuilder(builder: (context, box) {
-      final byW = box.maxWidth / cols, byH = box.maxHeight / rows;
-      final size = (byW < byH ? byW : byH).clamp(0.0, 40.0).floorToDouble();
-      final board = SizedBox(
-        width: size * cols,
-        height: size * rows,
+      final view = box.biggest;
+      final size = min(view.width / cols, view.height / rows)
+          .clamp(1.0, 40.0)
+          .floorToDouble();
+      _viewSize = view;
+      _cellSize = size;
+      final boardSize = Size(size * cols, size * rows);
+      final board = SizedBox.fromSize(
+        key: const ValueKey('board'),
+        size: boardSize,
         child: Stack(children: [
           if (!painted)
             RawGestureDetector(
+              behavior: HitTestBehavior.opaque,
               gestures: {
+                TapGestureRecognizer:
+                    GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
+                  TapGestureRecognizer.new,
+                  (g) => g.onTapUp = (d) {
+                    if (_cellAt(d.localPosition) case final i?) _tap(i);
+                  },
+                ),
+                LongPressGestureRecognizer:
+                    GestureRecognizerFactoryWithHandlers<
+                        LongPressGestureRecognizer>(
+                  () => LongPressGestureRecognizer(
+                      duration: const Duration(milliseconds: 300)),
+                  (g) => g
+                    ..onLongPressStart = ((d) => _longPress(d.localPosition))
+                    ..onLongPressMoveUpdate =
+                        ((d) => _strokeTo(d.localPosition))
+                    ..onLongPressUp = (() => _stroke = null),
+                ),
                 _StrokeRecognizer:
                     GestureRecognizerFactoryWithHandlers<_StrokeRecognizer>(
                   _StrokeRecognizer.new,
@@ -547,7 +605,7 @@ class _PictureGameScreenState extends State<PictureGameScreen>
                     // 확대했을 땐 열린 칸에서 시작하면 판을 움직인다.
                     ..canStart = ((at) {
                       final i = _cellAt(at);
-                      return !zoomed || (i != null && !game.showsNumber(i));
+                      return !zoomed || (i != null && game.isClosed(i));
                     })
                     ..onStart = ((d) {
                       _stroke = flagMode;
@@ -557,16 +615,11 @@ class _PictureGameScreenState extends State<PictureGameScreen>
                     ..onStop = (() => _stroke = null),
                 ),
               },
-              child: Column(
-                children: [
-                  for (var r = 0; r < rows; r++)
-                    Row(children: [
-                      for (var c = 0; c < cols; c++) _cell(r * cols + c, size),
-                    ]),
-                ],
-              ),
+              // 판을 움직이거나 시계가 갈 때 다시 그리지 않는다.
+              child: RepaintBoundary(
+                  child: CustomPaint(
+                      size: boardSize, painter: _BoardPainter(game, selected))),
             ),
-          if (selected case final s?) _around3x3(s, size),
           if (_denied case final d?)
             Positioned(
               key: ValueKey('denied$_denials'),
@@ -601,131 +654,26 @@ class _PictureGameScreenState extends State<PictureGameScreen>
                 Haptics.success();
                 setState(() => painted = true);
               },
-              builder: (_, v, _) => CustomPaint(
-                  size: Size(size * cols, size * rows),
-                  painter: _ArtPainter(stage, v)),
+              builder: (_, v, _) =>
+                  CustomPaint(size: boardSize, painter: _ArtPainter(stage, v)),
             ),
         ]),
       );
       if (!_focused) {
         _focused = true;
-        _viewSize = box.biggest;
-        _cellSize = size;
         // 칸이 작은 큰 판은 시작 칸 둘레를 누르기 좋은 크기로 확대해서 연다.
-        _view.value = _focusOn(game.puzzle.start, size < 20 ? 30 / size : 1);
+        _view.value = _focusOn(p.open.first, size < 20 ? 30 / size : 1);
         WidgetsBinding.instance.addPostFrameCallback((_) => _syncZoom());
       }
       // 큰 판은 칸이 작아서 두 손가락으로 확대할 수 있게 한다.
       return InteractiveViewer(
         transformationController: _view,
-        maxScale: 4,
+        maxScale: max(4, 44 / size),
         onInteractionStart: (_) => _zoomAnim.stop(),
         onInteractionEnd: (_) => _syncZoom(),
-        child:
-            SizedBox.fromSize(size: box.biggest, child: Center(child: board)),
+        child: SizedBox.fromSize(size: view, child: Center(child: board)),
       );
     });
-  }
-
-  /// 들여다보는 숫자 주변 3×3을 옅은 노란색으로 덮는다. 판 가장자리에서는 잘린 만큼만.
-  Widget _around3x3(int i, double size) {
-    final p = game.puzzle, r = i ~/ p.cols, c = i % p.cols;
-    final left = max(c - 1, 0), top = max(r - 1, 0);
-    return Positioned(
-      left: left * size,
-      top: top * size,
-      width: (min(c + 1, p.cols - 1) - left + 1) * size,
-      height: (min(r + 1, p.rows - 1) - top + 1) * size,
-      child: IgnorePointer(
-          child: ColoredBox(color: AppTheme.gold.withValues(alpha: 0.3))),
-    );
-  }
-
-  /// 작은 칸은 확대해서 보므로 선도 그만큼 가늘게 그린다.
-  double _lineScale(double size) => min(1, size / 25);
-
-  Widget _cell(int i, double size) {
-    final p = game.puzzle;
-    final flag = game.isFlag(i), open = game.showsNumber(i);
-    final focus = i == selected;
-    final k = _lineScale(size);
-    final n = focus ? game.remaining(i) : p.mineCount[i];
-
-    final BoxDecoration box;
-    if (!open) {
-      box = BoxDecoration(
-        color: _closed,
-        borderRadius: BorderRadius.circular(2 * k),
-        border: Border.all(color: _line, width: 0.5 * k),
-      );
-    } else {
-      box = BoxDecoration(
-        color: focus
-            ? (n < 0 ? AppTheme.dangerRed : AppTheme.gold)
-            : flag
-                ? _ink
-                : _paper,
-        borderRadius: BorderRadius.circular(2 * k),
-        border: game.exploded.contains(i)
-            ? Border.all(color: AppTheme.dangerRed, width: 2 * k)
-            : Border.all(color: _line, width: 0.5 * k),
-      );
-    }
-
-    Widget? label;
-    if (flag || focus || (open && n > 0)) {
-      label = Text('$n',
-          style: TextStyle(
-              fontSize: size * 0.58,
-              height: 1,
-              fontWeight: FontWeight.w800,
-              fontFamily: roundedFont,
-              color: focus
-                  ? (n < 0 ? Colors.white : Colors.black)
-                  : flag
-                      ? Colors.white
-                      : minesweeperNumberColor(n, false)));
-    }
-    if (flag) {
-      label = Stack(alignment: Alignment.center, children: [
-        SfIcon(
-            CupertinoIcons.flag_fill,
-            size * 0.66,
-            (focus ? Colors.black : Colors.white)
-                .withValues(alpha: focus ? 0.2 : 0.35)),
-        label!,
-      ]);
-    }
-
-    return RawGestureDetector(
-      behavior: HitTestBehavior.opaque,
-      gestures: {
-        TapGestureRecognizer:
-            GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
-          TapGestureRecognizer.new,
-          (g) => g.onTap = () => _tap(i),
-        ),
-        LongPressGestureRecognizer:
-            GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
-          () => LongPressGestureRecognizer(
-              duration: const Duration(milliseconds: 300)),
-          (g) => g
-            ..onLongPress = (() => _longPress(i))
-            ..onLongPressMoveUpdate = ((d) => _strokeTo(
-                Offset((i % p.cols) * size, (i ~/ p.cols) * size) +
-                    d.localPosition))
-            ..onLongPressUp = (() => _stroke = null),
-        ),
-      },
-      child: Container(
-        key: ValueKey('cell$i'),
-        width: size,
-        height: size,
-        alignment: Alignment.center,
-        decoration: box,
-        child: label,
-      ),
-    );
   }
 
   /// 아래 두 줄 안내 — 들여다보는 숫자가 있으면 그 셈을 보여 준다.
@@ -738,7 +686,7 @@ class _PictureGameScreenState extends State<PictureGameScreen>
           '${game.flags.contains(s) ? '한 번 더 탭: 깃발 빼기 · 길게 누르기: 주변 정리' : '한 번 더 탭: 주변 정리'}';
     } else {
       text =
-          '${flagMode ? '🚩 깃발 모드 · 탭: 깃발 꽂기 · 길게 누르기: 칸 열기' : '탭: 칸 열기 · 길게 누르기: 깃발'}\n'
+          '${flagMode ? '🚩 깃발 모드 · 탭: 깃발 꽂기·빼기 · 길게 누르기: 칸 열기' : '탭: 칸 열기 · 길게 누르기: 깃발 꽂기·빼기'}\n'
           '숫자 탭: 주변 보기 · 쭉 긋기: 여러 칸${zoomed ? ' · 두 손가락: 판 이동' : ' 한 번에'}';
     }
     return Align(
@@ -804,6 +752,116 @@ class _PictureGameScreenState extends State<PictureGameScreen>
       ],
     );
   }
+}
+
+/// 작은 칸은 확대해서 보므로 선도 그만큼 가늘게 그린다.
+double _lineScale(double cell) => min(1, cell / 25);
+
+/// 글자 모양은 한 번만 만들어 두고 크기만 바꿔 그린다 — 큰 판을 움직일 때마다 새로 만들지 않게.
+final _glyphs = <(Object, Color), TextPainter>{};
+
+/// [what]은 숫자(int)나 아이콘(IconData).
+void _drawGlyph(
+    Canvas canvas, Object what, Color color, Offset center, double fontSize) {
+  const base = 32.0;
+  final glyph = _glyphs[(what, color)] ??= TextPainter(
+    textDirection: TextDirection.ltr,
+    text: what is IconData
+        ? TextSpan(
+            text: String.fromCharCode(what.codePoint),
+            style: TextStyle(
+                fontSize: base,
+                height: 1,
+                fontFamily: what.fontFamily,
+                package: what.fontPackage,
+                color: color))
+        : TextSpan(
+            text: '$what',
+            style: TextStyle(
+                fontSize: base,
+                height: 1,
+                fontWeight: FontWeight.w800,
+                fontFamily: roundedFont,
+                color: color)),
+  )..layout();
+  canvas
+    ..save()
+    ..translate(center.dx, center.dy)
+    ..scale(fontSize / base);
+  glyph.paint(canvas, Offset(-glyph.width / 2, -glyph.height / 2));
+  canvas.restore();
+}
+
+/// 판 전체를 한 장으로 그린다 — 49×50칸을 위젯으로 만들면 한 수마다 버벅인다.
+class _BoardPainter extends CustomPainter {
+  const _BoardPainter(this.game, this.selected);
+  final PictureGame game;
+  final int? selected;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = game.puzzle, cell = size.width / p.cols, k = _lineScale(cell);
+    final fill = Paint()..color = _line;
+    // 칸마다 테두리를 긋는 대신 선 색 바탕에 칸을 조금 작게 얹는다(그릴 것이 반으로 준다).
+    canvas.drawRect(Offset.zero & size, fill);
+    for (var i = 0; i < p.length; i++) {
+      final box =
+          Rect.fromLTWH(i % p.cols * cell, i ~/ p.cols * cell, cell, cell);
+      final shape =
+          RRect.fromRectAndRadius(box.deflate(0.4 * k), Radius.circular(2 * k));
+      final flag = game.isFlag(i), focus = i == selected;
+      final n = focus ? game.remaining(i) : p.mineCount[i];
+      fill.color = focus
+          ? (n < 0 ? AppTheme.dangerRed : AppTheme.gold)
+          : flag
+              ? _ink
+              : game.isClosed(i)
+                  ? _closed
+                  : _paper;
+      canvas.drawRRect(shape, fill);
+      if (flag) {
+        _drawGlyph(
+            canvas,
+            CupertinoIcons.flag_fill,
+            focus ? const Color(0x33000000) : const Color(0x59FFFFFF),
+            box.center,
+            cell * 0.8);
+      }
+      // 숫자가 나오는지는 showsNumber만 본다 — 지뢰인지로 가르면 틀린 깃발이 드러난다.
+      if (game.showsNumber(i)) {
+        _drawGlyph(
+            canvas,
+            n,
+            focus
+                ? (n < 0 ? Colors.white : Colors.black)
+                : flag
+                    ? Colors.white
+                    : minesweeperNumberColor(n, false),
+            box.center,
+            cell * 0.58);
+      }
+      if (game.exploded.contains(i)) {
+        canvas.drawRRect(
+            shape.deflate(0.75 * k),
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..color = AppTheme.dangerRed
+              ..strokeWidth = 2 * k);
+      }
+    }
+    // 들여다보는 숫자의 주변 3×3. 판 가장자리에서는 잘린 만큼만.
+    if (selected case final s?) {
+      canvas.drawRect(
+          Rect.fromLTWH((s % p.cols - 1) * cell, (s ~/ p.cols - 1) * cell,
+                  3 * cell, 3 * cell)
+              .intersect(Offset.zero & size),
+          Paint()..color = AppTheme.gold.withValues(alpha: 0.3));
+    }
+  }
+
+  /// [game]은 제자리에서 바뀌므로 화면이 새로 만들어질 때마다 그린다.
+  @override
+  bool shouldRepaint(_BoardPainter old) => true;
 }
 
 /// 한 손가락 긋기. 두 번째 손가락이 닿으면 물러나서 확대·이동에 맡긴다.
