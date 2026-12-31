@@ -190,7 +190,11 @@ class _CoopScreenState extends State<CoopScreen> {
             RaceModeKind.join => '방에 입장 중…',
             _ => '함께할 사람을 찾는 중…',
           };
-    return MatchSearchingView(title: title, detail: detail, onCancel: _close);
+    return MatchSearchingView(
+        title: title,
+        detail: detail,
+        random: widget.mode.kind == RaceModeKind.quick,
+        onCancel: _close);
   }
 
   // MARK: 플레이

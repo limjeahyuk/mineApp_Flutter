@@ -162,7 +162,11 @@ class _TreasureScreenState extends State<TreasureScreen> {
             RaceModeKind.join => '방에 입장 중…',
             _ => '상대를 찾는 중…',
           };
-    return MatchSearchingView(title: title, detail: detail, onCancel: _close);
+    return MatchSearchingView(
+        title: title,
+        detail: detail,
+        random: widget.mode.kind == RaceModeKind.quick,
+        onCancel: _close);
   }
 
   // MARK: 레이스

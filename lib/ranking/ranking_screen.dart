@@ -8,6 +8,7 @@ import '../core/theme.dart';
 import '../core/ui.dart';
 import '../game/game_header.dart';
 import '../progression/title.dart';
+import '../shop/rewarded_ads.dart';
 import 'ranking_service.dart';
 
 /// 랭킹 화면 — Swift RankingView 이식.
@@ -86,6 +87,7 @@ class _RankingScreenState extends State<RankingScreen> {
     final t = AppTheme.of(context);
     return PageScaffold(
       title: '랭킹',
+      banner: true,
       child: Column(
         children: [
           const SizedBox(height: 12),
@@ -98,8 +100,8 @@ class _RankingScreenState extends State<RankingScreen> {
   }
 
   /// 목록은 화면 끝까지 흐르고, 마지막 줄만 홈 막대 위로 올린다.
-  EdgeInsets get _listPadding => EdgeInsets.fromLTRB(
-      18, 4, 18, 24 + MediaQuery.viewPaddingOf(context).bottom);
+  EdgeInsets get _listPadding => EdgeInsets.fromLTRB(18, 4, 18,
+      24 + (BannerAdSlot.enabled ? 0 : MediaQuery.viewPaddingOf(context).bottom));
 
   Widget _segment(AppTheme t) {
     Widget btn(bool solo, String label) {

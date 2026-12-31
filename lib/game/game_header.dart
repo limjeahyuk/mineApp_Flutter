@@ -5,6 +5,7 @@ import '../core/haptics.dart';
 import '../core/local_store.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
+import '../shop/rewarded_ads.dart';
 
 /// 상점·업적·랭킹·내 정보·설정·공지사항·선물함·가이드·연습 보드가 같이 쓰는 전체 화면 틀:
 /// 맨 위 `<` · 가운데 제목 · 오른쪽 코인(있는 화면만), 그 아래 [child].
@@ -15,15 +16,17 @@ class PageScaffold extends StatelessWidget {
       required this.title,
       required this.child,
       this.trailing,
+      this.banner = false,
       this.onBack});
   final String title;
   final Widget child;
   final Widget? trailing;
+  final bool banner; // 맨 아래에 광고 띠
   final VoidCallback? onBack; // 없으면 화면을 닫는다
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: AppTheme.of(context).bg,
       resizeToAvoidBottomInset: false,
       body: SafeArea(
@@ -64,6 +67,7 @@ class PageScaffold extends StatelessWidget {
         ),
       ),
     );
+    return banner ? BannerFrame(child: page) : page;
   }
 }
 

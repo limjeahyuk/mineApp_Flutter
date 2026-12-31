@@ -36,6 +36,7 @@ import 'package:mine_app/notice/notice.dart';
 import 'package:mine_app/notice/notice_popup.dart';
 import 'package:mine_app/progression/achievements_screen.dart';
 import 'package:mine_app/ranking/ranking_service.dart';
+import 'package:mine_app/shop/rewarded_ads.dart';
 
 import 'prefs_helper.dart';
 
@@ -349,12 +350,13 @@ void main() {
       await tester.pump();
       expect(find.text('K7MPQ2'), findsOneWidget);
       expect(board, findsNothing);
-      // 남은 내용은 '취소' 위 자리의 가운데에 온다.
-      final area = tester.getRect(find.byType(Expanded).first);
+      // 배너 띠와 '취소' 사이를 띄우고, 남은 내용은 띠 위 자리의 가운데에 온다.
+      expect(tester.getRect(find.byType(BannerAdSlot)).bottom, 874);
+      expect(tester.getBottomLeft(find.text('취소')).dy, 874 - 58 - 57);
       final top = tester.getRect(find.byWidgetPredicate(
           (w) => w is SfText && w.text.contains('기다리는 중'))).top;
       final bottom = tester.getRect(said('친구에게 코드를')).bottom;
-      expect((top + bottom) / 2, closeTo(area.center.dy, 2));
+      expect((top + bottom) / 2, closeTo((874 - 58) / 2, 3));
 
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(MaterialApp(

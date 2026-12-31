@@ -43,7 +43,8 @@ class _NoticeScreenState extends State<NoticeScreen> {
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
-    return PageScaffold(title: '공지사항', child: _content(t));
+    return PageScaffold(
+        title: '공지사항', banner: true, child: _content(t));
   }
 
   Widget _content(AppTheme t) {

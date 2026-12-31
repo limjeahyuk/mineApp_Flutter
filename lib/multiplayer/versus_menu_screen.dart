@@ -11,6 +11,7 @@ import '../guide/practice.dart';
 import '../modes/coop_screen.dart';
 import '../modes/treasure_screen.dart';
 import '../modes/treasure_solo_screen.dart';
+import '../shop/rewarded_ads.dart';
 import 'multiplayer.dart';
 import 'versus_screen.dart';
 
@@ -94,7 +95,8 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
-    return Scaffold(
+    return BannerFrame(
+        child: Scaffold(
       backgroundColor: t.bg,
       body: SafeArea(
         child: Column(
@@ -102,7 +104,7 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
             _navBar(),
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 30),
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 30),
                 child: Center(
                   child: ConstrainedBox(
                     constraints:
@@ -110,7 +112,7 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
                     child: Column(
                       children: [
                         _gameSwitcher(t),
-                        const SizedBox(height: 22),
+                        const SizedBox(height: 16),
                         AnimatedSwitcher(
                           duration: const Duration(milliseconds: 220),
                           child: KeyedSubtree(
@@ -131,7 +133,7 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
           ],
         ),
       ),
-    );
+    ));
   }
 
   // MARK: 상단 바 — 솔로와 같은 모양
@@ -220,9 +222,9 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _setupCard(t),
-        const SizedBox(height: 18),
+        const SizedBox(height: 12),
         _sectionLabel(t, '대전 방식', GameType.mine.accent),
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
         _actionRow(t,
             icon: CupertinoIcons.bolt_fill,
             title: '랜덤 매칭',
@@ -231,21 +233,21 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
                 : '실시간으로 상대를 찾아 대전',
             color: _raceColor,
             onTap: () => _open(VersusScreen(mode: RaceMode.quick(difficulty, rule)))),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         _actionRow(t,
             icon: Icons.memory,
             title: rule == RaceRule.coop ? '봇과 함께' : '봇과 대전',
             subtitle: '오프라인에서 연습',
             color: _botColor,
             onTap: () => _open(VersusScreen(mode: RaceMode.bot(difficulty, rule)))),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         _actionRow(t,
             icon: CupertinoIcons.person_badge_plus,
             title: '방 만들기',
             subtitle: '이 설정으로 코드를 발급해 초대',
             color: _friendAccent,
             onTap: () => _open(VersusScreen(mode: RaceMode.host(difficulty, rule)))),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         _joinRow(t,
             onJoin: () =>
                 _open(VersusScreen(mode: RaceMode.join(_normalizedCode)))),

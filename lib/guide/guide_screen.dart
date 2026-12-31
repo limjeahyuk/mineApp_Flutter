@@ -6,6 +6,7 @@ import '../core/theme.dart';
 import '../core/ui.dart';
 import '../game/game_header.dart';
 import '../modes/picture_screen.dart' show showPictureTrial;
+import '../shop/rewarded_ads.dart';
 import 'practice.dart';
 
 /// 가이드 화면 — Swift TutorialView 이식. 상단 탭 3개:
@@ -45,6 +46,7 @@ class _GuideScreenState extends State<GuideScreen> {
     final t = AppTheme.of(context);
     return PageScaffold(
       title: '가이드',
+      banner: true,
       child: Column(
         children: [
           _tabBar(t),
@@ -94,7 +96,13 @@ class _GuideScreenState extends State<GuideScreen> {
 
   Widget _tabPage(Widget content) => SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
-            18, 0, 18, 28 + MediaQuery.viewPaddingOf(context).bottom),
+            18,
+            0,
+            18,
+            28 +
+                (BannerAdSlot.enabled
+                    ? 0
+                    : MediaQuery.viewPaddingOf(context).bottom)),
         child: content,
       );
 

@@ -128,7 +128,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
-    return Scaffold(
+    return BannerFrame(
+        child: Scaffold(
       backgroundColor: t.bg,
       body: ListenableBuilder(
         listenable: _s,
@@ -166,12 +167,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-              const BannerAdSlot(),
             ],
           ),
         ),
       ),
-    );
+    ));
   }
 
   // MARK: 상단 바

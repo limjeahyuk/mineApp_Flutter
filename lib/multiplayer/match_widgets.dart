@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../core/haptics.dart';
@@ -9,6 +10,7 @@ import '../core/ui.dart';
 import '../game/result_popup.dart';
 import '../game/game_header.dart';
 import '../progression/title.dart';
+import '../shop/rewarded_ads.dart';
 import 'multiplayer.dart';
 import 'waiting_board.dart';
 
@@ -201,59 +203,116 @@ class RaceProgressRow extends StatelessWidget {
   }
 }
 
-/// 상대 검색 화면(제목 + 설명/방 코드 + 움직이는 땅 + 취소).
-class MatchSearchingView extends StatelessWidget {
+/// 상대 검색 화면(제목 + 설명/방 코드 + 움직이는 땅 또는 큰 광고 + 취소).
+class MatchSearchingView extends StatefulWidget {
   const MatchSearchingView({
     super.key,
     required this.title,
     required this.detail,
+    this.random = false,
     required this.onCancel,
   });
 
   final String title;
   final Widget detail;
+  final bool random; // 랜덤 매칭 — 두 번에 한 번 땅 자리에 광고가 나온다
   final VoidCallback onCancel;
+
+  @override
+  State<MatchSearchingView> createState() => _MatchSearchingViewState();
+}
+
+class _MatchSearchingViewState extends State<MatchSearchingView> {
+  BannerAd? _ad;
+  bool _asked = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 찾기 시작할 때 한 번만 정한다 — 도중에 바뀌면 잘못 누른다.
+    if (_asked) return;
+    _asked = true;
+    if (widget.random) {
+      _ad = SearchingAd.shared
+          .take(fits: MediaQuery.sizeOf(context).height >= 500);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ad?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
-    final detail = this.detail;
+    final detail = widget.detail, ad = _ad;
     final hasCode = detail is RoomCodeBlock && detail.code != null;
-    return Column(
-      children: [
-        Expanded(
-          child: Center(
-            child: SingleChildScrollView(
-              clipBehavior: Clip.none, // 땅 밖으로 퍼지는 불꽃이 잘리지 않게
-              child: Column(children: [
-                SfText(title,
-                    style: TextStyle(
-                        color: t.text,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600)),
-                SizedBox(height: hasCode ? 18 : 5),
-                detail,
-                // 방 코드가 보일 때만 움직이는 땅을 뺀다.
-                if (!hasCode) ...const [SizedBox(height: 29), WaitingBoard()],
-              ]),
+    // 배너가 있으면 '취소'를 배너에서 띄우고, 글은 제자리에 둔다(낮은 화면은 자리가 없어 붙인다).
+    final lift = hasCode &&
+        BannerAdSlot.enabled &&
+        MediaQuery.sizeOf(context).height >= 600;
+    return BannerFrame(
+      show: hasCode,
+      child: Column(
+        children: [
+          SizedBox(height: lift ? 91 : 0),
+          Expanded(
+            child: Center(
+              child: SingleChildScrollView(
+                clipBehavior: Clip.none, // 땅 밖으로 퍼지는 불꽃이 잘리지 않게
+                child: Column(children: [
+                  SfText(widget.title,
+                      style: TextStyle(
+                          color: t.text,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600)),
+                  SizedBox(height: hasCode ? 18 : 5),
+                  detail,
+                  // 방 코드가 보일 때만 움직이는 땅을 뺀다.
+                  if (ad != null)
+                    _bigAd(t, ad)
+                  else if (!hasCode) ...const [
+                    SizedBox(height: 29),
+                    WaitingBoard()
+                  ],
+                ]),
+              ),
             ),
           ),
-        ),
-        PlainButton(
-          onTap: onCancel,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 16, 8, 0),
-            child: Text('취소',
-                style: TextStyle(
-                    color: t.textSecondary,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500)),
+          PlainButton(
+            onTap: widget.onCancel,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 16, 8, 0),
+              child: Text('취소',
+                  style: TextStyle(
+                      color: t.textSecondary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500)),
+            ),
           ),
-        ),
-        const SizedBox(height: 24),
-      ],
+          SizedBox(height: lift ? 57 : 24),
+        ],
+      ),
     );
   }
+
+  Widget _bigAd(AppTheme t, BannerAd ad) => Padding(
+        padding: const EdgeInsets.only(top: 27, bottom: 19),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('광고',
+                style: TextStyle(
+                    color: t.textTertiary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500)),
+            const SizedBox(height: 4),
+            SizedBox(width: 300, height: 250, child: AdWidget(ad: ad)),
+          ],
+        ),
+      );
 }
 
 /// 검색 화면 아래 한 줄 설명.

@@ -10,6 +10,7 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/local_store.dart';
+import '../core/theme.dart';
 
 /// 보상형 광고(AdMob) — Swift RewardedAdManager 이식.
 /// 시작 시 SDK 초기화 + 미리 로드, 실패하면 지수 백오프로 재시도, 로드 55분 지나면 만료 취급.
@@ -199,7 +200,59 @@ class InterstitialAdManager {
   }
 }
 
-/// 하단 320x50 배너 — '광고 제거' 구매자에겐 안 보인다. 로드 전·실패 시엔 자리를 차지하지 않는다.
+/// 화면 맨 아래에 붙는 배너 띠 — [child](Scaffold 등)는 띠 위까지만 차지한다.
+/// '광고 제거' 구매자이거나 [show]가 false면 띠째 없고 [child]가 화면을 다 쓴다.
+class BannerFrame extends StatelessWidget {
+  const BannerFrame({super.key, this.show = true, required this.child});
+  final bool show;
+  final Widget child;
+
+  /// 토스트의 아래 여백 — 배너가 있으면 띠 위 18, 없으면 화면 맨 아래에서 [fromEdge] 위.
+  static double toastBottom(BuildContext context, double fromEdge) =>
+      BannerAdSlot.enabled
+          ? 18
+          : max(0, fromEdge - MediaQuery.paddingOf(context).bottom);
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: LocalStore.shared,
+        builder: (context, _) {
+          final on = show && BannerAdSlot.enabled;
+          final t = AppTheme.of(context);
+          final mq = MediaQuery.of(context);
+          final band = 58 + mq.viewPadding.bottom; // 선 1 + 여백 7 + 배너 50
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+            Expanded(
+              child: MediaQuery(
+                // 홈 막대 자리는 띠가 맡는다. 자판은 띠를 덮고 올라온다.
+                data: !on
+                    ? mq
+                    : mq.removePadding(removeBottom: true).copyWith(
+                        viewPadding: mq.viewPadding.copyWith(bottom: 0),
+                        viewInsets: mq.viewInsets.copyWith(
+                            bottom: max(0, mq.viewInsets.bottom - band))),
+                child: child,
+              ),
+            ),
+            if (on)
+              Container(
+                height: band,
+                alignment: Alignment.topCenter,
+                padding: const EdgeInsets.only(top: 7),
+                decoration: BoxDecoration(
+                    color: t.bg,
+                    border: Border(top: BorderSide(color: t.fillElevated))),
+                child: const BannerAdSlot(),
+              ),
+          ]);
+        },
+      );
+}
+
+/// 320x50 배너 — [BannerFrame] 안에서만 쓴다. 못 받으면 우리둘 자체 배너.
+/// 게임 등 다른 화면이 위에 덮인 동안에는 새로 요청하지 않는다.
 class BannerAdSlot extends StatefulWidget {
   const BannerAdSlot({super.key});
 
@@ -222,28 +275,55 @@ class _BannerAdSlotState extends State<BannerAdSlot> {
   BannerAd? _ad;
   bool _loaded = false;
   bool _failed = false;
-  Timer? _retry;
+  bool _covered = false;
+  Timer? _retry, _drop;
 
   @override
   void initState() {
     super.initState();
-    RewardedAdManager.shared.ready.future.then((_) => _load());
+    final ready = RewardedAdManager.shared.ready;
+    ready.isCompleted ? _load() : ready.future.then((_) => _load());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 다른 화면이 완전히 덮으면 꺼진다(시트·팝업은 아니다).
+    final covered = !TickerMode.valuesOf(context).enabled;
+    if (covered == _covered) return;
+    _covered = covered;
+    _drop?.cancel();
+    if (!covered) return _load();
+    // 배너는 놔두면 스스로 새로 받는다 — 금방 돌아오면 그대로 쓰고, 오래 덮이면 버린다.
+    _drop = Timer(const Duration(seconds: 30), () {
+      _ad?.dispose();
+      setState(() {
+        _ad = null;
+        _loaded = false;
+      });
+    });
   }
 
   void _load() {
-    if (!mounted || !BannerAdSlot.enabled) return;
+    if (!mounted ||
+        _covered ||
+        _ad != null ||
+        !RewardedAdManager.shared.ready.isCompleted) {
+      return;
+    }
+    _retry?.cancel();
     _ad = BannerAd(
       adUnitId: BannerAdSlot._unitId,
       size: AdSize.banner, // 320x50
       request: const AdRequest(),
       listener: BannerAdListener(
-        onAdLoaded: (_) {
-          if (mounted) setState(() => _loaded = true);
+        onAdLoaded: (ad) {
+          if (mounted && ad == _ad) setState(() => _loaded = true);
         },
         // 첫 로드뿐 아니라 자동 새로고침이 실패해도 불린다 — 버린 광고를 다시 그리면 오류 화면이 뜬다.
         onAdFailedToLoad: (ad, _) {
+          if (!mounted || ad != _ad) return; // 이미 버린 광고
           ad.dispose();
-          if (!mounted) return;
           setState(() {
             _ad = null;
             _loaded = false;
@@ -258,28 +338,86 @@ class _BannerAdSlotState extends State<BannerAdSlot> {
   @override
   void dispose() {
     _retry?.cancel();
+    _drop?.cancel();
     _ad?.dispose();
     super.dispose();
   }
 
   @override
-  // const로 쓰여 부모가 다시 그려도 안 바뀌므로 '광고 제거' 구매를 직접 구독한다.
-  Widget build(BuildContext context) => ListenableBuilder(
-        listenable: LocalStore.shared,
-        builder: (_, _) {
-          final ad = _ad;
-          if (!BannerAdSlot.enabled) return const SizedBox.shrink();
-          // 자리는 처음부터 잡아 둔다 — 광고가 뜰 때 위 카드가 밀려 올라가지 않게.
-          return SizedBox(
-              width: 320,
-              height: 50,
-              child: ad != null && _loaded
-                  ? AdWidget(ad: ad)
-                  : _failed && HouseAd.enabled
-                      ? const HouseBanner()
-                      : null);
+  Widget build(BuildContext context) {
+    final ad = _ad;
+    return SizedBox(
+        width: 320,
+        height: 50,
+        child: ad != null && _loaded
+            ? AdWidget(key: ObjectKey(ad), ad: ad)
+            : _failed && HouseAd.enabled
+                ? const HouseBanner()
+                : null);
+  }
+}
+
+/// 랜덤 매칭으로 찾는 동안의 300x250 광고 — 세 게임을 합쳐 두 번에 한 번.
+/// 앱을 켠 뒤 첫 번째는 애니메이션, 두 번째는 광고. 미리 받아 둔 것이 없으면
+/// 그번은 애니메이션이고 광고 차례는 다음번으로 넘어간다.
+class SearchingAd {
+  SearchingAd._();
+  static final shared = SearchingAd._();
+
+  // 지금은 하단 배너와 같은 광고 단위를 쓴다. 따로 만들면 여기만 바꾼다.
+  static const _iosTest = BannerAdSlot._iosTest;
+  static const _androidTest = BannerAdSlot._androidTest;
+  static const _iosLive = BannerAdSlot._iosLive;
+  static const _androidLive = BannerAdSlot._androidLive;
+  static String get _unitId => Platform.isAndroid
+      ? (kDebugMode ? _androidTest : _androidLive)
+      : (kDebugMode ? _iosTest : _iosLive);
+
+  BannerAd? _ad;
+  DateTime? _loadedAt; // 없으면 아직 받는 중
+  bool _adTurn = false;
+
+  /// 찾기 시작할 때 한 번 부른다. 광고를 받으면 부른 쪽이 dispose까지 맡고, null이면 애니메이션.
+  /// [fits]는 광고가 들어갈 만큼 화면이 높은지 — 아니면 차례를 넘긴다.
+  BannerAd? take({bool fits = true}) {
+    if (LocalStore.shared.adsRemoved) return null;
+    if (_adTurn && !fits) return null;
+    final loadedAt = _loadedAt;
+    if (loadedAt != null &&
+        DateTime.now().difference(loadedAt) > const Duration(minutes: 55)) {
+      _ad?.dispose();
+      _ad = _loadedAt = null;
+    }
+    if (!_adTurn || _loadedAt == null) {
+      _adTurn = true;
+      _load();
+      return null;
+    }
+    final ad = _ad;
+    _adTurn = false;
+    _ad = _loadedAt = null;
+    return ad;
+  }
+
+  void _load() {
+    if (_ad != null || !RewardedAdManager.shared.ready.isCompleted) return;
+    _ad = BannerAd(
+      adUnitId: _unitId,
+      size: AdSize.mediumRectangle, // 300x250
+      request: const AdRequest(),
+      listener: BannerAdListener(
+        onAdLoaded: (ad) {
+          if (ad == _ad) _loadedAt = DateTime.now();
         },
-      );
+        // 이미 내준 광고가 새로고침에 실패한 것이면 보이던 것을 그대로 둔다.
+        onAdFailedToLoad: (ad, _) {
+          if (ad != _ad) return;
+          ad.dispose();
+          _ad = _loadedAt = null;
+        },
+      ),
+    )..load();
+  }
 }
 
 /// 우리둘 자체 광고 — AdMob 배너·전면을 못 받았을 때 대신 보여 주고, 누르면 스토어로 보낸다.

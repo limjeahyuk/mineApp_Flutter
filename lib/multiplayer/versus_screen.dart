@@ -221,7 +221,10 @@ class _VersusScreenState extends State<VersusScreen>
           _isCoopLaunch ? '같은 보드를 둘이서 함께 풀어요' : '같은 보드로 동시에 겨뤄요');
     }
     return MatchSearchingView(
-        title: _searchingTitle, detail: detail, onCancel: _close);
+        title: _searchingTitle,
+        detail: detail,
+        random: widget.mode.kind == RaceModeKind.quick,
+        onCancel: _close);
   }
 
   String get _searchingTitle {

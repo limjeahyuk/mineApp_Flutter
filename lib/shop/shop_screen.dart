@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -80,10 +79,9 @@ class _ShopScreenState extends State<ShopScreen>
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
-    // 토스트는 화면 맨 아래에서 47 위.
-    final toastBottom = max(0.0, 47 - MediaQuery.paddingOf(context).bottom);
     return PageScaffold(
       title: '상점',
+      banner: true,
       // 뽑기 탭에서 누르면 충전 탭으로 간다.
       trailing: CoinChip(onTap: _tab == 1 ? null : () => _select(1)),
       child: Stack(
@@ -120,10 +118,14 @@ class _ShopScreenState extends State<ShopScreen>
               ),
             ),
           ),
-          ToastOverlay(
-              controller: _toast,
-              padding: EdgeInsets.fromLTRB(16, 0, 16, toastBottom),
-              fontSize: 14),
+          ListenableBuilder(
+            listenable: _s,
+            builder: (context, _) => ToastOverlay(
+                controller: _toast,
+                padding: EdgeInsets.fromLTRB(
+                    16, 0, 16, BannerFrame.toastBottom(context, 47)),
+                fontSize: 14),
+          ),
         ],
       ),
     );

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart' hide Title;
@@ -9,6 +8,7 @@ import '../core/local_store.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
 import '../game/game_header.dart';
+import '../shop/rewarded_ads.dart';
 import '../shop/shop_screen.dart';
 import 'daily.dart';
 import 'title.dart';
@@ -52,10 +52,9 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
-    // 토스트는 화면 맨 아래에서 74 위.
-    final toastBottom = max(0.0, 74 - MediaQuery.paddingOf(context).bottom);
     return PageScaffold(
       title: '업적',
+      banner: true,
       trailing: CoinChip(
           onTap: () => presentFullScreen(
               context, (_) => const ShopScreen(initialTab: 1))),
@@ -81,7 +80,8 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                       key: ValueKey(_tab), // 탭마다 맨 위에서 시작
                       physics: _KeepPlace(() => _justBought != null),
                       // 끝까지 내리면 마지막 글이 토스트 바로 위에서 끝난다.
-                      padding: const EdgeInsets.only(bottom: 122),
+                      padding: EdgeInsets.only(
+                          bottom: BannerAdSlot.enabled ? 66 : 122),
                       child: _tab == _Tab.challenges
                           ? _challengesSection(t)
                           : _titlesSection(t),
@@ -91,9 +91,13 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               ),
             ),
           ),
-          ToastOverlay(
-              controller: _toast,
-              padding: EdgeInsets.fromLTRB(16, 0, 16, toastBottom)),
+          ListenableBuilder(
+            listenable: _s,
+            builder: (context, _) => ToastOverlay(
+                controller: _toast,
+                padding: EdgeInsets.fromLTRB(
+                    16, 0, 16, BannerFrame.toastBottom(context, 74))),
+          ),
         ],
       ),
     );

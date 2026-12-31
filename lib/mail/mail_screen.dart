@@ -53,6 +53,7 @@ class _MailScreenState extends State<MailScreen> {
     final t = AppTheme.of(context);
     return PageScaffold(
       title: '선물함',
+      banner: true,
       child: !_loaded && _gifts.isEmpty
           ? Center(child: CupertinoActivityIndicator(color: t.textSecondary))
           : _gifts.isEmpty

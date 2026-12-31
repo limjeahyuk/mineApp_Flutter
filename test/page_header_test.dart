@@ -166,10 +166,10 @@ void main() {
     final toast = tester.getRect(find.byType(CapsuleToast));
     expect(tester.widget<CapsuleToast>(find.byType(CapsuleToast)).message,
         coinShortMessage(1500));
-    expect(toast.bottom, 874 - 74);
+    expect(toast.bottom, 782 - 18); // 배너 띠(782부터) 위
     final last = tester.getRect(
         find.byWidgetPredicate((w) => w is SfText && w.text.startsWith('도전과제를 깨거나')));
-    expect(last.bottom, 874 - 122);
+    expect(last.bottom, 782 - 66);
     await tester.pump(const Duration(seconds: 3));
   });
 
