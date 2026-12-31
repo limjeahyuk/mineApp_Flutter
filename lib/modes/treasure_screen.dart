@@ -1,23 +1,27 @@
-import 'package:flutter/cupertino.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../core/local_store.dart';
 import '../core/theme.dart';
 import '../core/types.dart';
-import '../core/ui.dart';
 import '../game/item_dock.dart';
+import '../game/result_popup.dart';
 import '../multiplayer/firebase_match_service.dart';
 import '../multiplayer/match_widgets.dart';
 import '../multiplayer/multiplayer.dart';
 import '../shop/rewarded_ads.dart' show InterstitialAdManager;
+import 'stun.dart';
 import 'treasure_board.dart';
 import 'treasure_controller.dart';
 import 'treasure_model.dart';
 
 /// 보물찾기 온라인 레이스 — Swift TreasureMultiplayerView 이식: 상대 검색 → 같은 보드 레이스 → 결과.
 class TreasureScreen extends StatefulWidget {
-  const TreasureScreen({super.key, required this.mode});
+  const TreasureScreen(
+      {super.key, required this.mode, @visibleForTesting this.service});
   final RaceMode mode;
+  final MatchService? service;
 
   @override
   State<TreasureScreen> createState() => _TreasureScreenState();
@@ -25,10 +29,11 @@ class TreasureScreen extends StatefulWidget {
 
 class _TreasureScreenState extends State<TreasureScreen> {
   late final TreasureController vm =
-      TreasureController(FirebaseMatchService(kind: 'treasure'));
+      TreasureController(
+          widget.service ?? FirebaseMatchService(kind: 'treasure'));
   bool flagMode = true;
   bool probing = false; // 자동깃발 아이템 발동 대기
-  bool reviewing = false; // 결과창 대신 보드로 복기 중
+  bool reviewing = false; // 결과 시트를 닫고 판을 보는 중
   TreasureFlow _lastFlow = TreasureFlow.searching;
   bool _lastStunned = false;
   bool _closed = false;
@@ -51,7 +56,10 @@ class _TreasureScreenState extends State<TreasureScreen> {
   void _onVm() {
     if (vm.flow != _lastFlow) {
       _lastFlow = vm.flow;
-      if (vm.flow == TreasureFlow.finished) InterstitialAdManager.shared.gameFinished();
+      if (vm.flow == TreasureFlow.finished) {
+        InterstitialAdManager.shared.gameFinished();
+        scheduleMicrotask(_showResult);
+      }
       if (vm.flow != TreasureFlow.racing) probing = false;
       if (vm.flow == TreasureFlow.racing) reviewing = false;
     }
@@ -65,7 +73,17 @@ class _TreasureScreenState extends State<TreasureScreen> {
     if (_closed) return;
     _closed = true;
     InterstitialAdManager.shared.maybeShow(context);
-    Navigator.of(context).pop();
+    closeMatchScreen(context);
+  }
+
+  /// X·뒤로 가기 — 판이 끝나기 전이면 묻는다.
+  Future<void> _tryClose() async {
+    if (vm.flow == TreasureFlow.racing) {
+      if (!await confirmLeaveMatch(context, '나가면 상대가 이겨요.')) return;
+      // 묻는 사이 판이 끝났으면 결과는 이미 정해졌다.
+      if (mounted && vm.flow == TreasureFlow.racing) vm.leave();
+    }
+    if (mounted) _close();
   }
 
   @override
@@ -74,7 +92,7 @@ class _TreasureScreenState extends State<TreasureScreen> {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _close();
+        if (!didPop) _tryClose();
       },
       child: Scaffold(
         backgroundColor: t.bg,
@@ -95,22 +113,23 @@ class _TreasureScreenState extends State<TreasureScreen> {
                     child: Stack(children: [
                       ItemDock(
                         tickets: g.autoFlagTickets,
+                        ticketCap: GachaItem.flag.perGameCap,
+                        ticketsUsed: g.flagsUsed,
                         isPlaying:
                             g.state == GameState.playing && !g.stunned,
                         probing: probing,
                         onProbingChanged: (v) => setState(() => probing = v),
-                        drawerBottomPadding: 40,
+                        drawerBottomPadding: 100, // 보물 표시 위
                       ),
                     ]),
                   ),
-                if (vm.flow == TreasureFlow.finished &&
-                    vm.result != null &&
-                    !reviewing)
-                  _resultOverlay(vm.result!),
                 if (vm.flow == TreasureFlow.finished && reviewing)
-                  _reviewBar(),
-                if (vm.flow == TreasureFlow.racing && g.stunned)
-                  SafeArea(child: _stunBanner()),
+                  ReviewBar(color: kRaceMe, onTap: _showResult),
+                if (vm.flow == TreasureFlow.racing)
+                  StunBanner(
+                      show: g.stunned,
+                      tail:
+                          '(${g.minesHit}/${TreasureModel.maxMineHits})'),
               ],
             );
           },
@@ -118,27 +137,6 @@ class _TreasureScreenState extends State<TreasureScreen> {
       ),
     );
   }
-
-  Widget _stunBanner() => Align(
-        alignment: Alignment.topCenter,
-        child: Container(
-          margin: const EdgeInsets.only(top: 10),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          decoration: SmoothBox(
-              color: Colors.red.withValues(alpha: 0.85),
-              borderRadius: BorderRadius.circular(14)),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            AppIcon('💥', 18, color: Colors.white),
-            const SizedBox(width: 8),
-            Text(
-                '지뢰! 잠깐 멈춤… (${vm.game.minesHit}/${TreasureModel.maxMineHits})',
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold)),
-          ]),
-        ),
-      );
 
   // MARK: 검색 중
 
@@ -171,148 +169,70 @@ class _TreasureScreenState extends State<TreasureScreen> {
 
   Widget _raceView(AppTheme t) {
     final g = vm.game;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              CircleIconButton(icon: CupertinoIcons.xmark, onTap: _close),
-              const Spacer(),
-              ValueListenableBuilder<int>(
-                valueListenable: g.tick,
-                builder: (_, _, _) => Text(timeLabel(g.elapsed),
-                    style: TextStyle(
-                        color: t.textSecondary,
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        fontFamily: monoFont,
-                        fontFamilyFallback: monoFallback)),
-              ),
-              const Spacer(),
-              CircleFlagToggle(
-                  on: flagMode,
-                  onTap: () => setState(() => flagMode = !flagMode)),
-            ],
-          ),
-          const SizedBox(height: 8),
-          RaceProgressRow(
-              label: '나',
-              title: LocalStore.shared.equippedTitleName,
-              value: g.progress,
-              color: kRaceMe,
-              labelWidth: 74),
-          const SizedBox(height: 8),
-          RaceProgressRow(
-              label: vm.opponentName,
-              title: vm.opponentTitle,
-              value: g.opponentProgress,
-              color: kRaceOpp,
-              labelWidth: 74),
-          const SizedBox(height: 10),
-          Expanded(
-            child: TreasureBoard(
-              game: g,
-              flagMode: flagMode,
-              // 게스트(우하단 출발)는 뒤집어 그려 '내 출발점=좌상단'으로 통일한다.
-              flipped: g.myStart != (0, 0),
-              probing: probing,
-              onProbe: (r, c) {
-                g.useAutoFlag(r, c);
-                setState(() => probing = false);
-              },
-              reviewing: reviewing,
+    return Column(
+      children: [
+        RaceTopBar(
+            title: '보물찾기',
+            onBack: _tryClose,
+            flagMode: flagMode,
+            onFlag: () => setState(() => flagMode = !flagMode)),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            child: Column(
+              children: [
+                RaceProgressRow(
+                    label: '나',
+                    title: LocalStore.shared.equippedTitleName,
+                    value: g.progress,
+                    color: kRaceMe,
+                    labelWidth: 74),
+                const SizedBox(height: 5),
+                RaceProgressRow(
+                    label: vm.opponentName,
+                    title: vm.opponentTitle,
+                    value: vm.opponentProgress,
+                    color: kRaceOpp,
+                    labelWidth: 74),
+                const SizedBox(height: 10),
+                Expanded(
+                  child: TreasureBoard(
+                    game: g,
+                    flagMode: flagMode,
+                    // 게스트(우하단 출발)는 뒤집어 그려 '내 출발점=좌상단'으로 통일한다.
+                    flipped: g.myStart != (0, 0),
+                    probing: probing,
+                    onProbe: (r, c) {
+                      g.useAutoFlag(r, c);
+                      setState(() => probing = false);
+                    },
+                    reviewing: reviewing,
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
   // MARK: 결과
 
-  String _resultSubtitle(RaceResult r) {
-    if (vm.opponentLeft) return '상대가 나가서 승리했어요';
-    if (r == RaceResult.win) {
-      return vm.opponentFailedByMines ? '상대가 지뢰를 너무 많이 밟았어요' : '보물을 먼저 찾았어요!';
-    }
-    return vm.game.failedByMines
-        ? '지뢰를 ${TreasureModel.maxMineHits}번 밟아 패배했어요'
-        : '상대가 먼저 보물을 찾았어요';
+  Future<void> _showResult() async {
+    final r = vm.result;
+    if (!mounted || _closed || r == null) return;
+    setState(() => reviewing = false);
+    final won = r == RaceResult.win;
+    final again = await showMatchResult(context,
+        won: won,
+        emoji: won ? '🏆' : '💥',
+        title: won ? '승리!' : '패배',
+        coins: vm.earnedCoins,
+        againLabel: '다시 매칭');
+    if (!mounted) return;
+    if (again == false) return _close();
+    setState(() => again == null ? reviewing = true : flagMode = true);
+    if (again != null) vm.rematch();
   }
-
-  Widget _resultOverlay(RaceResult r) {
-    return ResultOverlay(
-      emoji: r == RaceResult.win ? '🏆' : '💎',
-      title: r == RaceResult.win ? '승리!' : '패배',
-      subtitle: _resultSubtitle(r),
-      coins: vm.earnedCoins,
-      children: [
-        PlainButton(
-          onTap: () => setState(() => reviewing = true),
-          child: Container(
-            height: 46,
-            decoration: SmoothBox(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                  color: kRaceMe.withValues(alpha: 0.6), width: 1.5),
-            ),
-            child: const Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                SfIcon(CupertinoIcons.map_fill, 16, kRaceMe),
-                SizedBox(width: 6),
-                Text('보드 보기',
-                    style: TextStyle(
-                        color: kRaceMe,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600)),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        FilledWideButton(
-            label: '다시 매칭',
-            onTap: () {
-              setState(() => flagMode = true);
-              vm.rematch();
-            }),
-        TextLinkButton(label: '나가기', onTap: _close),
-      ],
-    );
-  }
-
-  Widget _reviewBar() => Align(
-        alignment: Alignment.bottomCenter,
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 34),
-          child: PlainButton(
-            onTap: () => setState(() => reviewing = false),
-            child: Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
-              decoration: SmoothBox(
-                color: kRaceMe,
-                borderRadius: BorderRadius.circular(100),
-                boxShadow: [
-                  BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.25),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3))
-                ],
-              ),
-              child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                SfIcon(CupertinoIcons.rosette, 15, Colors.white),
-                SizedBox(width: 6),
-                Text('결과 보기',
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600)),
-              ]),
-            ),
-          ),
-        ),
-      );
 }

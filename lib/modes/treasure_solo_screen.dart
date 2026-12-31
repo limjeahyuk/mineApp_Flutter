@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../core/haptics.dart';
@@ -7,6 +6,8 @@ import '../core/theme.dart';
 import '../core/types.dart';
 import '../core/ui.dart';
 import '../game/item_dock.dart';
+import '../game/result_popup.dart';
+import '../multiplayer/match_widgets.dart';
 import 'treasure_board.dart';
 import 'treasure_model.dart';
 
@@ -24,8 +25,6 @@ class _TreasureSoloScreenState extends State<TreasureSoloScreen> {
   bool probing = false;
   bool reviewing = false;
   GameState _lastState = GameState.playing;
-
-  static const _gold = AppTheme.gold;
 
   @override
   void initState() {
@@ -56,6 +55,7 @@ class _TreasureSoloScreenState extends State<TreasureSoloScreen> {
         if (game.state != GameState.playing) probing = false;
         if (game.state == GameState.playing) reviewing = false;
       });
+      if (game.won) _showResult();
     }
   }
 
@@ -69,291 +69,81 @@ class _TreasureSoloScreenState extends State<TreasureSoloScreen> {
         builder: (context, _) => Stack(
           fit: StackFit.expand,
           children: [
-            SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                child: Column(
-                  children: [
-                    _topBar(t),
-                    const SizedBox(height: 10),
-                    SfText(
-                        flagMode
-                            ? '🚩 깃발 모드 · 탭=깃발 · 길게=열기 · 숫자 탭=주변 열기'
-                            : '탭=열기 · 길게=깃발 · 숫자 탭=주변 열기 · 가운데 💎까지',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            color: t.textTertiary,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500)),
-                    const SizedBox(height: 10),
-                    Expanded(
-                      child: TreasureBoard(
-                        game: game,
-                        flagMode: flagMode,
-                        probing: probing,
-                        onProbe: (r, c) {
-                          game.useAutoFlag(r, c);
-                          setState(() => probing = false);
-                        },
-                        reviewing: reviewing,
-                      ),
-                    ),
-                    if (!reviewing) ...[
-                      const SizedBox(height: 10),
-                      _bottomBar(t),
-                    ],
-                  ],
-                ),
-              ),
-            ),
+            SafeArea(child: _raceView()),
             if (game.state == GameState.playing)
               SafeArea(
                 child: Stack(children: [
                   ItemDock(
                     tickets: game.autoFlagTickets,
+                    ticketCap: GachaItem.flag.perGameCap,
+                    ticketsUsed: game.flagsUsed,
                     isPlaying: game.state == GameState.playing,
                     probing: probing,
                     onProbingChanged: (v) => setState(() => probing = v),
-                    drawerBottomPadding: 110,
+                    drawerBottomPadding: 100, // 보물 표시 위
                   ),
                 ]),
               ),
-            if (game.won && !reviewing) _winOverlay(t),
-            if (game.won && reviewing) _reviewBar(),
+            if (game.won && reviewing)
+              ReviewBar(color: kRaceMe, onTap: _showResult),
           ],
         ),
       ),
     );
   }
 
-  Widget _topBar(AppTheme t) {
-    return Row(
-      children: [
-        PlainButton(
-          onTap: () => Navigator.of(context).pop(),
-          child: Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(color: t.fill, shape: BoxShape.circle),
-            child: SfIcon(CupertinoIcons.xmark, 15, t.textSecondary, bold: true),
-          ),
-        ),
-        const Spacer(),
-        Column(children: [
-          SfText('💎 보물찾기',
-              style: TextStyle(
-                  color: t.text, fontSize: 17, fontWeight: FontWeight.w800, fontFamily: roundedFont)),
-          const SizedBox(height: 1),
-          Text('혼자 연습',
-              style: TextStyle(
-                  color: t.textTertiary,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600)),
-        ]),
-        const Spacer(),
-        SizedBox(
-          width: 56,
-          child: ValueListenableBuilder<int>(
-            valueListenable: game.tick,
-            builder: (_, _, _) => Text(timeLabel(game.elapsed),
-                textAlign: TextAlign.right,
-                style: TextStyle(
-                    color: t.textSecondary,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    fontFamily: monoFont,
-                    fontFamilyFallback: monoFallback)),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _bottomBar(AppTheme t) {
-    Widget stat(String icon, String label, String value) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppIcon(icon, 14),
-            const SizedBox(width: 6),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(value,
-                    style: TextStyle(
-                        color: t.text,
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold)),
-                Text(label,
-                    style: TextStyle(
-                        color: t.textTertiary,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w600)),
-              ],
-            ),
-          ],
-        );
-    Widget square(Widget icon, Color fill, VoidCallback onTap) => PlainButton(
-          onTap: () {
-            Haptics.tap();
-            onTap();
-          },
-          child: Container(
-            width: 46,
-            height: 40,
-            decoration: SmoothBox(
-                color: fill, borderRadius: BorderRadius.circular(11)),
-            child: icon,
-          ),
-        );
-    return Row(
-      children: [
-        stat('💥', '지뢰 밟음', '${game.minesHit}'),
-        const SizedBox(width: 10),
-        stat('🚩', '깃발', '${game.flagCount}'),
-        const Spacer(),
-        square(
-            SfIcon(CupertinoIcons.flag_fill, 16, flagMode ? Colors.white : t.textSecondary),
-            flagMode ? AppTheme.dangerRed : t.fill,
-            () => setState(() => flagMode = !flagMode)),
-        const SizedBox(width: 10),
-        square(SfIcon(CupertinoIcons.arrow_clockwise, 16, t.textSecondary, bold: true), t.fill,
-            game.newGame),
-      ],
-    );
-  }
-
-  Widget _winOverlay(AppTheme t) {
-    return Container(
-      color: Colors.black.withValues(alpha: 0.6),
-      alignment: Alignment.center,
-      padding: MediaQuery.viewPaddingOf(context),
-      child: Container(
-        padding: const EdgeInsets.all(28),
-        decoration: SmoothBox(
-            color: t.surface, borderRadius: BorderRadius.circular(22)),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppIcon('🏆', 54),
-            const SizedBox(height: 14),
-            Text('보물 발견!',
-                style: TextStyle(
-                    color: t.text,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800, fontFamily: roundedFont)),
-            const SizedBox(height: 14),
-            Text('${timeLabel(game.elapsed)} · 지뢰 ${game.minesHit}번 밟음',
-                style: TextStyle(
-                    color: t.textSecondary,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500)),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: 230,
-              child: PlainButton(
-                onTap: () {
-                  Haptics.tap();
-                  setState(() => reviewing = true);
-                },
-                child: Container(
-                  height: 44,
-                  decoration: SmoothBox(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                        color: _gold.withValues(alpha: 0.6), width: 1.5),
+  // 위쪽 줄·막대·판의 자리는 대전(treasure_screen)과 같다. 상대 줄만 없다.
+  Widget _raceView() => Column(
+        children: [
+          RaceTopBar(
+              title: '보물찾기',
+              onBack: _close,
+              flagMode: flagMode,
+              onFlag: () => setState(() => flagMode = !flagMode)),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: Column(
+                children: [
+                  RaceProgressRow(
+                      label: '나',
+                      title: LocalStore.shared.equippedTitleName,
+                      value: game.progress,
+                      color: kRaceMe,
+                      labelWidth: 74),
+                  const SizedBox(height: 10),
+                  Expanded(
+                    child: TreasureBoard(
+                      game: game,
+                      flagMode: flagMode,
+                      probing: probing,
+                      onProbe: (r, c) {
+                        game.useAutoFlag(r, c);
+                        setState(() => probing = false);
+                      },
+                      reviewing: reviewing,
+                    ),
                   ),
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      SfIcon(CupertinoIcons.map_fill, 15, _gold),
-                      SizedBox(width: 6),
-                      Text('보드 보기',
-                          style: TextStyle(
-                              color: _gold,
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold)),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                PlainButton(
-                  onTap: () {
-                    Haptics.tap();
-                    game.newGame();
-                  },
-                  child: Container(
-                    width: 110,
-                    height: 48,
-                    alignment: Alignment.center,
-                    decoration: SmoothBox(
-                        color: _gold, borderRadius: BorderRadius.circular(12)),
-                    child: const Text('다시',
-                        style: TextStyle(
-                            color: Colors.black,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold)),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                PlainButton(
-                  onTap: () => Navigator.of(context).pop(),
-                  child: Container(
-                    width: 110,
-                    height: 48,
-                    alignment: Alignment.center,
-                    decoration: SmoothBox(
-                        color: const Color.fromRGBO(56, 56, 56, 1),
-                        borderRadius: BorderRadius.circular(12)),
-                    child: const Text('닫기',
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold)),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _reviewBar() => Align(
-        alignment: Alignment.bottomCenter,
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 24),
-          child: PlainButton(
-            onTap: () => setState(() => reviewing = false),
-            child: Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
-              decoration: SmoothBox(
-                color: _gold,
-                borderRadius: BorderRadius.circular(100),
-                boxShadow: [
-                  BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.25),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3))
                 ],
               ),
-              child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                SfIcon(CupertinoIcons.rosette, 15, Colors.black),
-                SizedBox(width: 6),
-                Text('결과 보기',
-                    style: TextStyle(
-                        color: Colors.black,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600)),
-              ]),
             ),
           ),
-        ),
+        ],
       );
+
+  void _close() => Navigator.of(context).pop();
+
+  Future<void> _showResult() async {
+    setState(() => reviewing = false);
+    final again = await showMatchResult(context,
+        won: true,
+        emoji: '🏆',
+        title: '보물 발견!',
+        note: '${timeLabel(game.elapsed)} · 지뢰 ${game.minesHit}번 밟음',
+        againLabel: '한 번 더');
+    if (!mounted) return;
+    if (again == false) return _close();
+    setState(() => again == null ? reviewing = true : flagMode = true);
+    if (again != null) game.newGame();
+  }
 }

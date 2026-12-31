@@ -18,7 +18,7 @@ class TrCell {
   int adjacent = 0;
   bool isTreasure = false;
   bool onPath = false; // 보장된 안전 통로(지뢰 배치/재배치에서 제외)
-  FlagOwner? owner;
+  bool trail = false; // 대결: 상대가 지나간 흔적 — 내 판에서는 그대로 닫힌 칸이다
 }
 
 class TreasureModel extends ChangeNotifier {
@@ -51,10 +51,12 @@ class TreasureModel extends ChangeNotifier {
   static const int maxMineHits = 5; // 공유 보드에서 이만큼 밟으면 즉시 패배
   int revealedCount = 0;
   int autoFlagTickets = 0;
+  int flagsUsed = 0; // 이 판에서 쓴 횟수 — 서랍 표시용
   final Set<int> _goldenAwarded = {};
   List<Blast> blasts = [];
 
   Timer? _timer;
+  Timer? _stunTimer;
   int _blastId = 0;
   final Random _localRng = Random();
 
@@ -74,6 +76,7 @@ class TreasureModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    _stunTimer?.cancel();
     tick.dispose();
     super.dispose();
   }
@@ -95,17 +98,14 @@ class TreasureModel extends ChangeNotifier {
     return n;
   }
 
-  double get progress => _progressFor(FlagOwner.me);
-  double get opponentProgress => _progressFor(FlagOwner.opponent);
-
-  double _progressFor(FlagOwner owner) {
+  double get progress {
     final cd = center.toDouble();
     final maxDist = sqrt(cd * cd * 2);
     if (maxDist <= 0) return 0;
     var minDist = maxDist;
     for (var r = 0; r < size; r++) {
       for (var c = 0; c < size; c++) {
-        if (grid[r][c].isRevealed && grid[r][c].owner == owner) {
+        if (grid[r][c].isRevealed) {
           final d = sqrt(pow(r - center, 2) + pow(c - center, 2));
           if (d < minDist) minDist = d.toDouble();
         }
@@ -138,14 +138,16 @@ class TreasureModel extends ChangeNotifier {
     minesHit = 0;
     failedByMines = false;
     revealedCount = 0;
+    flagsUsed = 0;
     autoFlagTickets = min(autoFlagSupplier(), GachaItem.flag.perGameCap);
     _goldenAwarded.clear();
     blasts = [];
+    _stunTimer?.cancel(); // 지난 판의 타이머가 새 판의 멈춤을 풀지 않게
     stunned = false;
     _pendingSafe.clear();
     _pendingExploded.clear();
     state = GameState.playing;
-    _revealFlood(myStart.$1, myStart.$2, FlagOwner.me);
+    _revealFlood(myStart.$1, myStart.$2);
     _flushPush();
     _startTimer();
     notifyListeners();
@@ -259,12 +261,7 @@ class TreasureModel extends ChangeNotifier {
     for (final o in _neighbors) {
       final nr = r + o[0], nc = c + o[1];
       if (!inBounds(nr, nc)) continue;
-      final n = grid[nr][nc];
-      if (shared) {
-        if (n.isRevealed && n.owner == FlagOwner.me) return true;
-      } else if (n.isRevealed) {
-        return true;
-      }
+      if (grid[nr][nc].isRevealed) return true;
     }
     return false;
   }
@@ -291,7 +288,7 @@ class TreasureModel extends ChangeNotifier {
       _pendingSafe.clear();
       _pendingExploded.clear();
     }
-    _revealFlood(r, c, FlagOwner.me);
+    _revealFlood(r, c);
     if (shared) _flushPush();
     Haptics.tap();
     if (_treasureRevealedByMe) _winGame();
@@ -339,6 +336,7 @@ class TreasureModel extends ChangeNotifier {
     if (toFlag.isEmpty) return false;
 
     autoFlagTickets--;
+    flagsUsed++;
     onConsumeAutoFlag?.call();
     for (final p in toFlag) {
       grid[p.$1][p.$2].isFlagged = true;
@@ -404,7 +402,7 @@ class TreasureModel extends ChangeNotifier {
           _penaltyReset(p.$1, p.$2);
         }
       } else {
-        _revealFlood(p.$1, p.$2, FlagOwner.me);
+        _revealFlood(p.$1, p.$2);
       }
     }
     if (hitMine) _clearFlagsAround(r, c);
@@ -434,11 +432,7 @@ class TreasureModel extends ChangeNotifier {
     for (var r = center - 1; r <= center + 1; r++) {
       for (var c = center - 1; c <= center + 1; c++) {
         if (!inBounds(r, c)) continue;
-        if (grid[r][c].isTreasure &&
-            grid[r][c].isRevealed &&
-            grid[r][c].owner == FlagOwner.me) {
-          return true;
-        }
+        if (grid[r][c].isTreasure && grid[r][c].isRevealed) return true;
       }
     }
     return false;
@@ -446,7 +440,7 @@ class TreasureModel extends ChangeNotifier {
 
   // MARK: - 열기(플러드)
 
-  void _revealFlood(int r, int c, FlagOwner owner) {
+  void _revealFlood(int r, int c) {
     final stack = [
       [r, c]
     ];
@@ -457,9 +451,8 @@ class TreasureModel extends ChangeNotifier {
       final cell = grid[cr][cc];
       if (cell.isRevealed || cell.isMine || cell.isFlagged) continue;
       cell.isRevealed = true;
-      cell.owner = owner;
       revealedCount++;
-      if (shared && owner == FlagOwner.me) _pendingSafe.add(cr * size + cc);
+      if (shared) _pendingSafe.add(cr * size + cc);
       if (cell.adjacent == 0 && !cell.isTreasure) {
         for (final o in _neighbors) {
           stack.add([cr + o[0], cc + o[1]]);
@@ -481,7 +474,6 @@ class TreasureModel extends ChangeNotifier {
   void _markExplodedShared(int r, int c) {
     grid[r][c].isRevealed = true;
     grid[r][c].exploded = true;
-    grid[r][c].owner = FlagOwner.me;
     _pendingExploded.add(r * size + c);
   }
 
@@ -497,8 +489,8 @@ class TreasureModel extends ChangeNotifier {
     Haptics.error();
     stunned = true;
     notifyListeners();
-    Future.delayed(const Duration(milliseconds: 1500), () {
-      if (_disposed) return;
+    _stunTimer?.cancel();
+    _stunTimer = Timer(stunDuration, () {
       stunned = false;
       notifyListeners();
     });
@@ -511,26 +503,17 @@ class TreasureModel extends ChangeNotifier {
     _pendingExploded.clear();
   }
 
+  /// 상대가 연 칸은 흔적만 남긴다. `reveal`에는 누가 열었는지가 없지만, 내가 연 칸은
+  /// 보내기 전에 이미 열려 있으니 닫혀 있는 것이 상대 칸이다.
+  /// 상대가 밟은 지뢰는 자리를 알려 주게 되므로 보이지 않는다.
   void applyRemote(SharedBoardState s) {
     if (!shared) return;
     var oppHitTreasure = false;
     for (final idx in s.revealed) {
       final r = idx ~/ size, c = idx % size;
       if (!inBounds(r, c) || grid[r][c].isRevealed) continue;
-      grid[r][c].isRevealed = true;
-      grid[r][c].owner = FlagOwner.opponent;
-      grid[r][c].isFlagged = false;
-      revealedCount++;
-      if (grid[r][c].isTreasure) {
-        oppHitTreasure = true;
-      }
-    }
-    for (final idx in s.exploded) {
-      final r = idx ~/ size, c = idx % size;
-      if (!inBounds(r, c) || grid[r][c].isRevealed) continue;
-      grid[r][c].isRevealed = true;
-      grid[r][c].exploded = true;
-      grid[r][c].owner = FlagOwner.opponent;
+      grid[r][c].trail = true;
+      if (grid[r][c].isTreasure) oppHitTreasure = true;
     }
     if (oppHitTreasure && state == GameState.playing) {
       state = GameState.lost;
@@ -615,10 +598,7 @@ class TreasureModel extends ChangeNotifier {
   void _winGame() {
     for (var r = 0; r < size; r++) {
       for (var c = 0; c < size; c++) {
-        if (grid[r][c].isTreasure) {
-          grid[r][c].isRevealed = true;
-          grid[r][c].owner = FlagOwner.me;
-        }
+        if (grid[r][c].isTreasure) grid[r][c].isRevealed = true;
       }
     }
     state = GameState.won;

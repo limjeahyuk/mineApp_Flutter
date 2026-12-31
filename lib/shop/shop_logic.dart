@@ -3,8 +3,9 @@ import 'dart:math';
 import '../core/local_store.dart';
 import '../core/types.dart';
 import '../progression/daily.dart';
+import '../progression/title.dart';
 
-/// 가챠(뽑기) 로직 — Swift RankingStore.draw/drawTriple 이식.
+/// 상점 로직 — 룰렛(한 번에 3개)과 아이템 구매.
 /// 코인 차감·아이템 지급은 LocalStore에 위임. 확률은 균등(각 1/3).
 class ShopLogic {
   ShopLogic({Random? rng}) : _rng = rng ?? Random();
@@ -34,41 +35,42 @@ class ShopLogic {
     }
   }
 
-  /// 단일 뽑기 — 코인 부족이면 null.
-  GachaItem? draw() {
-    if (!_s.spendCoins(LocalStore.drawCost)) return null;
-    final item = _weightedRandom();
+  /// 아이템 하나를 산다. 코인 부족이면 false. 뽑기 횟수·도전과제에는 세지 않는다.
+  bool buy(GachaItem item) {
+    if (!_s.spendCoins(LocalStore.itemCost)) return false;
     _grant(item);
-    _s.addGachaDraws(1);
-    Daily.bump(DailyKind.draws);
-    _s.refreshAchievements();
-    return item;
+    return true;
   }
 
-  /// ×3 뽑기 — 3개 결과 + 잭팟(3개 일치 시 모든 아이템 3개씩 추가). 코인 부족이면 null.
-  TripleDrawResult? drawTriple() {
-    if (!_s.spendCoins(LocalStore.tripleDrawCost)) return null;
+  /// 룰렛 — 3개를 뽑고, 셋이 같으면(잭팟) 대신 모든 아이템을 3개씩 준다. 코인 부족이면 null.
+  /// 코인·아이템·기록은 여기서 바로 저장된다(도는 중에 나가도 받은 것은 남는다).
+  SpinResult? spin() {
+    if (!_s.spendCoins(LocalStore.spinCost)) return null;
     final reels = [_weightedRandom(), _weightedRandom(), _weightedRandom()];
-    final jackpot = reels.every((r) => r == reels.first);
-    if (jackpot) {
-      for (final it in GachaItem.values) {
-        _grant(it, count: 3);
-      }
-      _s.addJackpot();
-    } else {
-      for (final it in reels) {
-        _grant(it);
-      }
-    }
+    final result = SpinResult(reels);
+    result.gained.forEach((item, n) => _grant(item, count: n));
+    if (result.jackpot) _s.addJackpot();
     _s.addGachaDraws(3);
     Daily.bump(DailyKind.draws, by: 3);
-    _s.refreshAchievements();
-    return TripleDrawResult(reels, jackpot);
+    // 칭호 배너는 화면이 다 멈춘 뒤에 띄운다 — 먼저 뜨면 잭팟인지 미리 보인다.
+    result.unlocked = _s.refreshAchievements(announce: false);
+    return result;
   }
 }
 
-class TripleDrawResult {
-  TripleDrawResult(this.reels, this.jackpot);
+class SpinResult {
+  SpinResult(this.reels);
   final List<GachaItem> reels;
-  final bool jackpot;
+  List<Title> unlocked = const [];
+
+  bool get jackpot => reels.every((r) => r == reels.first);
+
+  /// 실제로 받은 개수.
+  Map<GachaItem, int> get gained => {
+        for (final item in GachaItem.values)
+          if (jackpot)
+            item: 3
+          else if (reels.contains(item))
+            item: reels.where((r) => r == item).length
+      };
 }

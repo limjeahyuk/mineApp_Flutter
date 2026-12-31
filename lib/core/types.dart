@@ -9,7 +9,7 @@ enum FlagOwner { me, opponent }
 /// 대전 승리 규칙.
 enum RaceRule {
   speed, // 같은 보드를 더 빨리 클리어한 사람 승 (기본)
-  score, // 보드가 끝났을 때 지뢰를 더 많이 찾은 사람 승 (지뢰 대결)
+  score, // 보드가 끝났을 때 점수가 높은 사람 승 (지뢰 대결)
   coop, // 둘이 함께 풀어 클리어. 누구든 지뢰를 밟으면 함께 패배.
 }
 
@@ -19,23 +19,32 @@ class SharedBoardState {
   SharedBoardState({
     List<int>? revealed,
     List<int>? exploded,
+    List<int>? myExploded,
     List<int>? myFlags,
     List<int>? oppFlags,
+    List<int>? myRemoved,
+    List<int>? oppRemoved,
   }) : revealed = revealed ?? [],
        exploded = exploded ?? [],
+       myExploded = myExploded ?? [],
        myFlags = myFlags ?? [],
-       oppFlags = oppFlags ?? [];
+       oppFlags = oppFlags ?? [],
+       myRemoved = myRemoved ?? [],
+       oppRemoved = oppRemoved ?? [];
   final List<int> revealed; // 열린 안전 칸(공유)
   final List<int> exploded; // 실수로 열린 지뢰 칸(공유)
+  final List<int> myExploded; // 그중 내가 터뜨린 칸(나머지는 상대가 터뜨림)
   final List<int> myFlags; // 내가 꽂은 깃발
   final List<int> oppFlags; // 상대가 꽂은 깃발
+  final List<int> myRemoved; // 내가 뺀 상대 깃발(지뢰 대결) — 뺄 때마다 하나씩 쌓인다
+  final List<int> oppRemoved; // 상대가 뺀 내 깃발
 }
 
 /// 가챠 아이템 — 한 판 상한(perGameCap) + 상점 표시용 메타.
 enum GachaItem {
-  flag(3, '자동깃발', '🚩', '숫자칸 주변 지뢰에 자동으로 깃발을 꽂아요'),
-  megaphone(2, '확성기', '📣', '내 위치를 파트너에게 알려요 · ‘너에게 닿기를’ 전용'),
-  radar(3, '레이더', '📡', '남은 숫자칸을 랜덤으로 3칸 열어요 · 솔로·대전 전용');
+  flag(3, '자동깃발', '🚩', '숫자 주변 지뢰에 깃발을 꽂아요'),
+  megaphone(2, '확성기', '📣', '너에게 닿기를에서 내 위치를 알려요'),
+  radar(3, '레이더', '📡', '솔로·지뢰찾기 대전에서 숫자칸 3개를 열어요');
 
   const GachaItem(this.perGameCap, this.itemName, this.emoji, this.blurb);
   final int perGameCap;
@@ -46,3 +55,6 @@ enum GachaItem {
   /// 균등 분포 뽑기 확률(%). 합이 100이 되도록 case 수로 나눈다.
   double get drawPercent => 100.0 / GachaItem.values.length;
 }
+
+/// 지뢰를 밟고 멈춘 시간 — 보물찾기 대전·너에게 닿기를 공통. 문구의 '3초'와 같아야 한다.
+const stunDuration = Duration(seconds: 3);

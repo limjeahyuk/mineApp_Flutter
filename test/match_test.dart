@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mine_app/core/board.dart';
 import 'package:mine_app/multiplayer/firebase_match_service.dart';
@@ -145,6 +148,252 @@ void main() {
     await f;
     expect((await fs.collection('matches').get()).docs, isEmpty);
   });
+
+  group('끊기거나 끝내고 나간 상대', () {
+    late FakeFirebaseFirestore fs;
+    late _FakeRtdb db;
+    late FirebaseMatchService h, g;
+    late List<String> seen; // 게스트가 받은 신호
+
+    Future<void> settle() => Future.delayed(const Duration(milliseconds: 60));
+
+    setUp(() async {
+      fs = FakeFirebaseFirestore();
+      db = _FakeRtdb();
+      FirebaseMatchService make(String id) => FirebaseMatchService(
+            deviceIdOverride: id,
+            firestore: fs,
+            database: db,
+            myName: id,
+            myTitle: '',
+            signIn: () async {},
+            disconnectGrace: const Duration(milliseconds: 30),
+          );
+      h = make('h');
+      g = make('g');
+      final hosted = h.find(Difficulty.beginner, RaceRule.speed);
+      await settle();
+      await g.find(Difficulty.beginner, RaceRule.speed);
+      await hosted;
+      seen = [];
+      g.onOpponent = (s) => seen.add(s.phase.key);
+      g.onOpponentLeft = () => seen.add('left');
+      h.beginRace();
+      await settle();
+    });
+    tearDown(() {
+      h.leave();
+      g.leave();
+    });
+
+    test('이기고 나간 상대는 나감보다 승리가 먼저 온다', () async {
+      h.report(progress: 1, phase: RacerPhase.won, elapsed: 9, score: 0);
+      h.leave();
+      await settle();
+      g.beginRace(); // 그동안 신호를 못 받았다
+      await settle();
+      expect(seen, ['won', 'left']);
+    });
+
+    test('겨루다 나간 상대는 나감만 온다', () async {
+      g.beginRace();
+      await settle();
+      seen.clear();
+      h.leave();
+      await settle();
+      expect(seen, ['left']);
+    });
+
+    test('내가 오래 끊겨 상대가 이기고 방을 지웠으면 승리로 온다', () async {
+      g.beginRace();
+      await settle();
+      seen.clear();
+      db.drop('g');
+      await settle();
+      h.leave();
+      await settle();
+      expect(seen, ['won', 'left']);
+    });
+
+    test('스피드: 지뢰를 밟고 지켜보는 상대가 있으면 나가도 방을 지우지 않는다', () async {
+      g.beginRace();
+      await settle();
+      g.report(progress: .3, phase: RacerPhase.lost, elapsed: 5, score: 0);
+      await settle();
+      seen.clear();
+      h.leave();
+      await settle();
+      expect(seen, ['left'], reason: '진 것(won)으로 오면 안 된다');
+      g.leave(); // 마지막 사람이 치운다
+      await settle();
+      expect((await fs.collection('matches').get()).docs, isEmpty);
+    });
+
+    test('스피드: 밟고 지켜보는 동안 상대가 끊긴 것도 안다', () async {
+      g.beginRace();
+      await settle();
+      g.report(progress: .3, phase: RacerPhase.lost, elapsed: 5, score: 0);
+      await settle();
+      seen.clear();
+      db.drop('h');
+      await settle();
+      expect(seen, ['left']);
+    });
+
+    test('스피드: 결과를 알리고 바로 나가도 지켜보던 상대가 그 결과를 받는다', () async {
+      h.report(progress: .3, phase: RacerPhase.lost, elapsed: 5, score: 0);
+      await settle();
+      g.beginRace();
+      await settle();
+      final got = <(String, double)>[];
+      h.onOpponent = (s) => got.add((s.phase.key, s.progress));
+      g.report(progress: .25, phase: RacerPhase.lost, elapsed: 9, score: 0);
+      g.leave();
+      await settle();
+      expect(got.last, ('lost', .25));
+    });
+
+    for (final waitFirst in [true, false]) {
+      test('앱이 꺼진 상대와는 다시 하기를 기다리지 않는다(기다리는 중=$waitFirst)', () async {
+        g.beginRace();
+        await settle();
+        if (!waitFirst) {
+          db.drop('g');
+          await settle();
+        }
+        final again = expectLater(
+            h.rematch().timeout(const Duration(seconds: 1)),
+            throwsA(MatchError.opponentLeft));
+        if (waitFirst) {
+          await settle();
+          db.drop('g');
+        }
+        await again;
+      });
+    }
+
+    test('터진 지뢰는 누가 터뜨렸는지 함께 간다(예전 앱의 true는 상대 것)', () async {
+      g.leave();
+      h.leave();
+      final code = Completer<String>();
+      h.onRoomCode = code.complete;
+      final hosted = h.createRoom(Difficulty.beginner, RaceRule.score);
+      await g.joinRoom(await code.future);
+      await hosted;
+      SharedBoardState? hb, gb;
+      h.onRemoteBoard = (b) => hb = b;
+      g.onRemoteBoard = (b) => gb = b;
+      h.beginRace();
+      g.beginRace();
+      await settle();
+      h.pushReveal([], [3]);
+      g.pushReveal([], [4]);
+      await settle();
+      expect([hb!.exploded, hb!.myExploded], [[3, 4], [3]]);
+      expect([gb!.exploded, gb!.myExploded], [[3, 4], [4]]);
+      // 깃발 빼기: 깃발과 점수 기록이 한 번에 간다.
+      final path = db.values.keys.firstWhere(RegExp(r'/r\d+$').hasMatch);
+      db.put(path, {'flags': {'9': 'g'}});
+      await settle();
+      expect([hb!.oppFlags, gb!.myFlags], [[9], [9]]);
+      h.pushFlagRemoval(9);
+      h.pushFlagRemoval(9);
+      await settle();
+      expect([hb!.oppFlags, hb!.myRemoved, hb!.oppRemoved], [isEmpty, [9, 9], isEmpty]);
+      expect([gb!.myFlags, gb!.myRemoved, gb!.oppRemoved], [isEmpty, isEmpty, [9, 9]]);
+      db.put(path, {'exploded': {'5': true}});
+      await settle();
+      expect([hb!.exploded, hb!.myExploded], [[5], isEmpty]);
+    });
+
+    test('접속해 있는 상대와는 다시 하기가 된다', () async {
+      g.beginRace();
+      await settle();
+      final a = h.rematch();
+      await settle();
+      final b = g.rematch();
+      expect((await a).seed, (await b).seed);
+    });
+  });
+}
+
+/// 접속 표시(presence)와 보드 묶음 쓰기만 흉내 내는 RTDB — 값은 경로별로 하나씩.
+class _FakeRtdb extends Fake implements FirebaseDatabase {
+  final values = <String, Object?>{'.info/connected': true};
+  final changes = StreamController<String>.broadcast(sync: true);
+  int pushes = 0;
+
+  void put(String path, Object? v) {
+    values[path] = v;
+    changes.add(path);
+  }
+
+  /// [id]의 앱이 꺼졌다 — 서버가 onDisconnect 값을 쓴다.
+  void drop(String id) =>
+      put(values.keys.firstWhere((k) => k.endsWith('presence/$id')), false);
+
+  @override
+  DatabaseReference ref([String? path]) => _FakeRef(this, path!);
+}
+
+class _FakeRef extends Fake implements DatabaseReference {
+  _FakeRef(this.db, this.path);
+  final _FakeRtdb db;
+  @override
+  final String path;
+
+  @override
+  DatabaseReference child(String p) => _FakeRef(db, '$path/$p');
+  @override
+  DatabaseReference push() => child('k${db.pushes++}');
+  @override
+  String get key => path.split('/').last;
+  @override
+  Stream<DatabaseEvent> get onValue async* {
+    yield _FakeEvent(db.values[path]);
+    yield* db.changes.stream
+        .where((p) => p == path)
+        .map((p) => _FakeEvent(db.values[p]));
+  }
+
+  @override
+  Stream<DatabaseEvent> get onChildAdded => const Stream.empty();
+  @override
+  OnDisconnect onDisconnect() => _FakeOnDisconnect();
+  @override
+  Future<void> set(Object? value) async => db.put(path, value);
+  @override
+  Future<void> update(Map<String, Object?> value) async {
+    final root = {...?db.values[path] as Map?};
+    for (final e in value.entries) {
+      final [node, idx] = e.key.split('/');
+      root[node] = {...?root[node] as Map?, idx: e.value};
+    }
+    db.put(path, root);
+  }
+
+  @override
+  Future<void> remove() async => db.put(path, null);
+}
+
+class _FakeOnDisconnect extends Fake implements OnDisconnect {
+  @override
+  Future<void> set(Object? value) async {}
+  @override
+  Future<void> cancel() async {}
+}
+
+class _FakeEvent extends Fake implements DatabaseEvent {
+  _FakeEvent(this.value);
+  final Object? value;
+  @override
+  DataSnapshot get snapshot => _FakeSnapshot(value);
+}
+
+class _FakeSnapshot extends Fake implements DataSnapshot {
+  _FakeSnapshot(this.value);
+  @override
+  final Object? value;
 }
 
 // 나가기로 끝나는 대기(MatchError.cancelled)는 무시한다.

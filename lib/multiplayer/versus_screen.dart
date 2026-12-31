@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -8,7 +10,9 @@ import '../core/theme.dart';
 import '../core/types.dart';
 import '../core/ui.dart';
 import '../game/board_widget.dart';
+import '../game/game_header.dart';
 import '../game/item_dock.dart';
+import '../game/result_popup.dart';
 import '../progression/title.dart' show TitleBadge;
 import '../shop/rewarded_ads.dart' show InterstitialAdManager;
 import 'bot_match_service.dart';
@@ -20,8 +24,10 @@ import 'race_controller.dart';
 /// 멀티플레이(레이스) 전체 화면 — Swift MultiplayerView 이식: 상대 검색 → 카운트다운 → 레이스 → 결과.
 /// 스피드·지뢰 대결·합동(공유 보드 협동) 공용. 자리비움 경고/항복, 아이템 도크 포함.
 class VersusScreen extends StatefulWidget {
-  const VersusScreen({super.key, required this.mode});
+  const VersusScreen(
+      {super.key, required this.mode, @visibleForTesting this.service});
   final RaceMode mode;
+  final MatchService? service;
 
   @override
   State<VersusScreen> createState() => _VersusScreenState();
@@ -29,13 +35,14 @@ class VersusScreen extends StatefulWidget {
 
 class _VersusScreenState extends State<VersusScreen>
     with WidgetsBindingObserver {
-  late final RaceController vm = RaceController(
-      widget.mode.kind == RaceModeKind.bot
+  late final RaceController vm = RaceController(widget.service ??
+      (widget.mode.kind == RaceModeKind.bot
           ? BotMatchService(rule: widget.mode.rule)
-          : FirebaseMatchService(kind: 'mine'));
+          : FirebaseMatchService(kind: 'mine')));
   // 대전은 시작 시 첫 칸이 이미 열려 있으므로 깃발 모드를 기본값으로 둔다.
   bool flagMode = true;
   bool probing = false;
+  bool reviewing = false; // 결과 시트를 닫고 판을 보는 중
   RaceFlow _lastFlow = RaceFlow.searching;
   Difficulty? _lastDiff;
   bool _closed = false;
@@ -69,9 +76,14 @@ class _VersusScreenState extends State<VersusScreen>
   void _onVm() {
     if (vm.flow != _lastFlow) {
       _lastFlow = vm.flow;
-      if (vm.flow == RaceFlow.finished) InterstitialAdManager.shared.gameFinished();
+      if (vm.flow == RaceFlow.finished) {
+        InterstitialAdManager.shared.gameFinished();
+        scheduleMicrotask(_showResult); // 나가면서 끝난 판이면 화면이 먼저 닫힌다
+      }
       if (vm.flow != RaceFlow.racing) probing = false;
+      if (vm.flow != RaceFlow.finished) reviewing = false;
     }
+    if (vm.watching) probing = false; // 지뢰를 밟아 더 둘 수 없다
     final d = vm.match?.difficulty;
     if (d != null && d != _lastDiff) {
       _lastDiff = d;
@@ -80,11 +92,31 @@ class _VersusScreenState extends State<VersusScreen>
     if (vm.shouldExit) _close();
   }
 
+  /// 화면 어디든 만지면 자리에 있는 것 — 판을 밀거나 확대하기만 해도 다시 센다.
+  void _touched(PointerDownEvent _) {
+    if (vm.afkWarning) Haptics.tap();
+    vm.stayActive();
+  }
+
   void _close() {
     if (_closed) return;
     _closed = true;
     InterstitialAdManager.shared.maybeShow(context);
-    Navigator.of(context).pop();
+    closeMatchScreen(context);
+  }
+
+  /// X·뒤로 가기 — 겨루는 중이면 묻고, 나가면 패배로 남긴다.
+  Future<void> _tryClose() async {
+    if (!vm.isRacing) return _close();
+    final leave = await confirmLeaveMatch(
+        context,
+        _isCoop
+            ? '파트너도 함께 나가져요.'
+            : '지금 나가면 패배로 기록돼요.');
+    if (!mounted) return;
+    if (!leave) return vm.stayActive(); // 묻는 창을 누른 것도 움직인 것
+    // 묻는 사이 판이 끝났으면 기록은 이미 남았다 — 그대로 닫는다.
+    vm.isRacing ? vm.forfeit() : _close();
   }
 
   RaceRule? get _modeRule =>
@@ -99,7 +131,7 @@ class _VersusScreenState extends State<VersusScreen>
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _close();
+        if (!didPop) _tryClose();
       },
       child: Scaffold(
         backgroundColor: t.bg,
@@ -107,7 +139,9 @@ class _VersusScreenState extends State<VersusScreen>
           listenable: vm,
           builder: (context, _) {
             final g = vm.game;
-            return Stack(
+            return Listener(
+              onPointerDown: _touched,
+              child: Stack(
               fit: StackFit.expand,
               children: [
                 SafeArea(
@@ -117,30 +151,50 @@ class _VersusScreenState extends State<VersusScreen>
                     _ => _raceView(t),
                   },
                 ),
-                if (vm.flow == RaceFlow.racing)
+                if (vm.flow == RaceFlow.racing && !vm.watching) ...[
                   SafeArea(
+                    child: Align(
+                      alignment: Alignment.bottomRight,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(0, 0, 20, 12),
+                        child: CircleFlagToggle(
+                            floating: true,
+                            on: flagMode,
+                            onTap: () =>
+                                setState(() => flagMode = !flagMode)),
+                      ),
+                    ),
+                  ),
+                  // 깃발 버튼보다 나중에 그려, 끌어 내려 겹치면 서랍이 위로 온다.
+                  SafeArea(
+                    right: false, // 손잡이는 화면 끝에 붙인다
                     child: Stack(children: [
                       ItemDock(
                         tickets: g.autoFlagTickets,
+                        ticketCap: GachaItem.flag.perGameCap,
+                        ticketsUsed: g.flagsUsed,
                         isPlaying: g.state == GameState.playing,
                         probing: probing,
                         onProbingChanged: (v) => setState(() => probing = v),
-                        drawerBottomPadding:
-                            g.difficulty.prefersLandscape ? 40 : 96,
+                        drawerBottomPadding: 147, // 깃발 버튼 위
                         radarTickets: g.radarTickets,
+                        radarCap: g.difficulty.radarCap,
+                        radarsUsed: g.radarsUsed,
                         onRadar: g.useRadar,
                       ),
                     ]),
                   ),
-                if (vm.flow == RaceFlow.finished && vm.result != null)
-                  _resultOverlay(vm.result!),
+                ],
+                if (vm.flow == RaceFlow.finished && reviewing)
+                  ReviewBar(
+                      color: _isCoop ? kRaceCoop : kRaceMe, onTap: _showResult),
                 if (vm.flow == RaceFlow.racing && vm.afkWarning)
                   SafeArea(
                     child: AfkWarningBanner(
                         remaining: vm.afkRemaining, onStay: vm.stayActive),
                   ),
               ],
-            );
+            ));
           },
         ),
       ),
@@ -164,7 +218,7 @@ class _VersusScreenState extends State<VersusScreen>
       );
     } else {
       detail = MatchDetailText(
-          _isCoopLaunch ? '같은 보드를 둘이서 함께 푸는 협동' : '같은 보드로 동시에 겨루는 레이스');
+          _isCoopLaunch ? '같은 보드를 둘이서 함께 풀어요' : '같은 보드로 동시에 겨뤄요');
     }
     return MatchSearchingView(
         title: _searchingTitle, detail: detail, onCancel: _close);
@@ -191,31 +245,85 @@ class _VersusScreenState extends State<VersusScreen>
         opponentName: vm.match?.opponentName ?? (_isCoop ? '파트너' : '상대'),
         opponentTitle: vm.match?.opponentTitle ?? '',
         countdown: vm.startCountdown,
-        footer: _isCoop ? '잠시 후 함께 시작합니다' : '잠시 후 시작합니다',
-        icon: _isCoop ? CupertinoIcons.person_2_fill : CupertinoIcons.person_fill,
-        iconColor: _isCoop ? kRaceCoop : kRaceOpp,
+        footer: _isCoop ? '잠시 후 함께 시작해요' : '잠시 후 시작해요',
         numberColor: _isCoop ? kRaceCoop : kRaceMe,
       );
 
   // MARK: 레이스
 
   Widget _raceView(AppTheme t) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
-      child: Column(
-        children: [
-          _raceTopBar(t),
-          const SizedBox(height: 10),
-          Expanded(
-            child: BoardWidget(
-              game: vm.game,
-              flagMode: flagMode,
-              probing: probing,
-              onProbe: _handleProbe,
+    final sudden = vm.suddenLeft;
+    // 남은 지뢰 — 꽂힌 깃발과 이미 터진 지뢰를 뺀 수.
+    final mines = vm.game.minesRemaining - vm.game.explodedMines;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 5),
+          child: TopBar(
+            title: vm.game.rule.title,
+            backLabel: '나가기',
+            onBack: _tryClose,
+            trailing: Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Semantics(
+                label: '남은 지뢰 $mines개',
+                excludeSemantics: true,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    MineIcon(16.5, color: t.text),
+                    const SizedBox(width: 4),
+                    Text('$mines',
+                        style: TextStyle(
+                            color: t.text,
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            fontFeatures: const [
+                              FontFeature.tabularFigures()
+                            ])),
+                  ],
+                ),
+              ),
             ),
           ),
-        ],
-      ),
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+            child: Column(
+              children: [
+                _progress(t),
+                const SizedBox(height: 10),
+                Expanded(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      BoardWidget(
+                        game: vm.game,
+                        flagMode: flagMode,
+                        probing: probing,
+                        onProbe: _handleProbe,
+                        locked: vm.flow == RaceFlow.finished,
+                      ),
+                      if (sudden != null)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          top: LocalStore.shared.equippedTitleName.isEmpty
+                              ? 17
+                              : 2,
+                          child: Center(
+                              child: _SuddenCapsule(
+                                  watching: vm.watching, seconds: sudden)),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -229,42 +337,19 @@ class _VersusScreenState extends State<VersusScreen>
     }
   }
 
-  Widget _raceTopBar(AppTheme t) {
+  Widget _progress(AppTheme t) {
     return Column(
       children: [
-        Row(
-          children: [
-            CircleIconButton(icon: CupertinoIcons.xmark, onTap: _close),
-            const Spacer(),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: SmoothBox(
-                  color: Colors.black, borderRadius: BorderRadius.circular(6)),
-              child: Text(vm.game.difficulty.formatTimer(vm.game.elapsed),
-                  style: const TextStyle(
-                      color: AppTheme.ledRed,
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      fontFamily: monoFont,
-                      fontFamilyFallback: monoFallback,
-                      fontFeatures: [FontFeature.tabularFigures()])),
-            ),
-            const Spacer(),
-            CircleFlagToggle(
-                on: flagMode, onTap: () => setState(() => flagMode = !flagMode)),
-          ],
-        ),
-        const SizedBox(height: 8),
         if (_isCoop) ...[
           // 합동: 한 보드를 공유하므로 진행바는 하나(공동 진행도) + 파트너 표시.
           RaceProgressRow(
               label: '함께', value: vm.myBarProgress, color: kRaceCoop),
-          const SizedBox(height: 8),
+          const SizedBox(height: 5),
           Row(children: [
             const SfIcon(CupertinoIcons.person_2_fill, 11, kRaceCoop),
             const SizedBox(width: 6),
             Flexible(
-              child: Text('${vm.match?.opponentName ?? '파트너'}와 함께 푸는 중',
+              child: Text('${withWa(vm.match?.opponentName ?? '파트너')} 함께 푸는 중',
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                       color: t.textSecondary,
@@ -280,49 +365,22 @@ class _VersusScreenState extends State<VersusScreen>
             title: LocalStore.shared.equippedTitleName,
             value: vm.myBarProgress,
             color: kRaceMe,
-            score: _isScoreMode ? vm.myScore : null,
+            score: _isScoreMode ? vm.myShownScore : null,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 5),
           RaceProgressRow(
             label: vm.match?.opponentName ?? '상대',
             title: vm.match?.opponentTitle ?? '',
             value: vm.opponentBarProgress,
             color: kRaceOpp,
-            score: _isScoreMode ? vm.opponentScore : null,
+            score: _isScoreMode ? vm.opponentShownScore : null,
           ),
-          // 스피드: 상대가 지뢰를 밟아도 판은 안 끝난다 — 끝까지 풀면 이긴다는 걸 알려 준다.
-          if (!_isScoreMode && vm.opponent.phase == RacerPhase.lost) ...[
-            const SizedBox(height: 6),
-            SfText('💥 상대가 지뢰를 밟았어요 · 끝까지 풀면 승리!',
-                style: TextStyle(
-                    color: t.textSecondary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600)),
-          ],
         ],
       ],
     );
   }
 
   // MARK: 결과
-
-  String _resultSubtitle(RaceResult r) {
-    if (_isCoop) {
-      if (vm.opponentLeft) return '파트너가 나가서 게임이 끝났어요';
-      return r == RaceResult.win ? '둘이서 보드를 모두 풀었어요!' : '지뢰를 밟아 함께 실패했어요';
-    }
-    if (vm.opponentLeft) return '상대가 나가서 승리했어요';
-    if (_isScoreMode) {
-      final me = vm.myScore, opp = vm.opponentScore;
-      return switch (r) {
-        RaceResult.win => '지뢰를 더 많이 찾았어요 ($me : $opp)',
-        RaceResult.lose => '상대가 더 많이 찾았어요 ($me : $opp)',
-        RaceResult.draw => '같은 수를 찾았어요 ($me : $opp)',
-      };
-    }
-    if (r == RaceResult.win) return '상대보다 먼저 클리어했어요';
-    return vm.game.state == GameState.lost ? '지뢰를 밟았어요' : '상대가 먼저 끝냈어요';
-  }
 
   String _resultEmoji(RaceResult r) {
     if (_isCoop) {
@@ -339,7 +397,7 @@ class _VersusScreenState extends State<VersusScreen>
   String _resultTitle(RaceResult r) {
     if (_isCoop) {
       if (vm.opponentLeft) return '게임 종료';
-      return r == RaceResult.win ? '함께 클리어!' : '함께 실패';
+      return r == RaceResult.win ? '클리어!' : '실패';
     }
     return switch (r) {
       RaceResult.win => '승리!',
@@ -348,20 +406,62 @@ class _VersusScreenState extends State<VersusScreen>
     };
   }
 
-  Widget _resultOverlay(RaceResult r) => ResultOverlay(
+  Future<void> _showResult() async {
+    final r = vm.result;
+    if (!mounted || _closed || r == null) return;
+    setState(() => reviewing = false);
+    final again = await showMatchResult(context,
+        won: r == RaceResult.win,
         emoji: _resultEmoji(r),
         title: _resultTitle(r),
-        subtitle: _resultSubtitle(r),
         coins: vm.earnedCoins,
-        children: [
-          FilledWideButton(
-            label: _isCoop ? '다시 하기' : '다시 매칭',
-            onTap: () {
-              setState(() => flagMode = true);
-              vm.rematch();
-            },
+        note: _isCoop && vm.opponentLeft ? '파트너가 나갔어요' : null,
+        againLabel: _isCoop ? '다시 하기' : '다시 매칭');
+    if (!mounted) return;
+    if (again == false) return _close();
+    setState(() => again == null ? reviewing = true : flagMode = true);
+    if (again != null) vm.rematch();
+  }
+}
+
+/// 스피드에서 한 사람이 지뢰를 밟은 뒤의 안내 — 판 위에 떠 있기만 하고 누름을 막지 않는다.
+class _SuddenCapsule extends StatelessWidget {
+  const _SuddenCapsule({required this.watching, required this.seconds});
+  final bool watching;
+  final int seconds;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 24),
+            padding: const EdgeInsets.fromLTRB(12, 3, 11, 3),
+            decoration: SmoothBox(
+                color: Colors.black.withValues(alpha: 0.82),
+                borderRadius: BorderRadius.circular(100)),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SfText(
+                    watching
+                        ? '지뢰를 밟았어요 · 상대를 지켜보는 중'
+                        : '상대가 지뢰를 밟았어요 · 조금만 힘내요!',
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold)),
+                const SizedBox(width: 8),
+                Text('$seconds초',
+                    style: const TextStyle(
+                        color: AppTheme.gold,
+                        fontSize: 14,
+                        height: 18 / 14,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: [FontFeature.tabularFigures()])),
+              ],
+            ),
           ),
-          TextLinkButton(label: '나가기', onTap: _close),
-        ],
+        ),
       );
 }

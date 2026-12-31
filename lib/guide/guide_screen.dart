@@ -4,10 +4,13 @@ import 'package:flutter/material.dart';
 import '../core/haptics.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
+import '../game/game_header.dart';
+import '../modes/picture_screen.dart' show showPictureTrial;
+import 'practice.dart';
 
 /// 가이드 화면 — Swift TutorialView 이식. 상단 탭 3개:
-/// 튜토리얼(기초 조작·화면 버튼) / 공략(자주 나오는 패턴) / 멀티(대전·협동 규칙).
-/// 순수 정적 콘텐츠(로직 없음). 스와이프로도 탭 전환.
+/// 튜토리얼(3단계·조작·버튼·아이템) / 공략(판 그림과 결론) / 멀티(대전·협동 규칙).
+/// 정적 콘텐츠 + 게임별 '연습해 보기' 버튼. 스와이프로도 탭 전환.
 class GuideScreen extends StatefulWidget {
   const GuideScreen({super.key});
 
@@ -40,23 +43,20 @@ class _GuideScreenState extends State<GuideScreen> {
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
-    return SheetScaffold(
+    return PageScaffold(
       title: '가이드',
       child: Column(
         children: [
           _tabBar(t),
           Expanded(
-            child: SafeArea(
-              top: false,
-              child: PageView(
-                controller: _page,
-                onPageChanged: (i) => setState(() => _tab = i),
-                children: [
-                  _tabPage(_basicsTab(t)),
-                  _tabPage(_patternsTab(t)),
-                  _tabPage(_multiTab(t)),
-                ],
-              ),
+            child: PageView(
+              controller: _page,
+              onPageChanged: (i) => setState(() => _tab = i),
+              children: [
+                _tabPage(_basicsTab(t)),
+                _tabPage(_patternsTab(t)),
+                _tabPage(_multiTab(t)),
+              ],
             ),
           ),
         ],
@@ -93,7 +93,8 @@ class _GuideScreenState extends State<GuideScreen> {
       );
 
   Widget _tabPage(Widget content) => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+        padding: EdgeInsets.fromLTRB(
+            18, 0, 18, 28 + MediaQuery.viewPaddingOf(context).bottom),
         child: content,
       );
 
@@ -101,48 +102,79 @@ class _GuideScreenState extends State<GuideScreen> {
 
   Widget _basicsTab(AppTheme t) => Column(
         children: [
-          _objectiveCard(t),
-          const SizedBox(height: 14),
-          _sectionHeader(t, '🕹️ 기본 조작'),
-          for (final g in _controls) ...[
-            const SizedBox(height: 14),
-            _guideRow(t, g, t.fill)
+          // 버튼은 28로 보이지만 누르는 자리가 44라 줄 높이도 44다.
+          Row(children: [
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text('지뢰찾기가 처음이라면',
+                    style: TextStyle(
+                        color: t.text,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        fontFamily: roundedFont)),
+              ),
+            ),
+            const SizedBox(width: 8),
+            _practiceButton('솔로', OnboardKind.solo),
+          ]),
+          const SizedBox(height: 2),
+          for (final (i, s) in _steps.indexed) ...[
+            if (i > 0) const SizedBox(height: 8),
+            _stepCard(t, i + 1, s),
           ],
-          const SizedBox(height: 14),
-          _sectionHeader(t, '🔘 화면 버튼·표시'),
-          for (final g in _buttons) ...[
-            const SizedBox(height: 14),
-            _guideRow(t, g, t.fill)
-          ],
+          ..._section(t, '🕹️ 기본 조작', _controls),
+          ..._section(t, '🔘 화면 버튼', _buttons),
+          ..._section(t, '아이템', _items, sub: '오른쪽 손잡이를 누르면 나와요'),
+          // 홈에 게임 카드가 보이는 빌드에서만.
+          if (showPictureTrial)
+            ..._section(
+                t,
+                '지뢰 그림찾기',
+                const [
+                  _GuideItem(_GuideIcon.number(3), '깃발에 적힌 숫자',
+                      '그 깃발을 뺀 둘레 8칸의 지뢰 수예요.'),
+                ],
+                icon: CupertinoIcons.photo),
         ],
       );
 
-  Widget _objectiveCard(AppTheme t) => Container(
-        padding: const EdgeInsets.all(16),
-        decoration: SmoothBox(
-          color: t.fill,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: _gold.withValues(alpha: 0.5)),
-        ),
+  /// 처음 배우는 순서 하나 — 작은 판과 두 줄 설명.
+  Widget _stepCard(AppTheme t, int n, _Step s) => Container(
+        padding: const EdgeInsets.all(12),
+        decoration:
+            SmoothBox(color: t.fill, borderRadius: BorderRadius.circular(16)),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            AppIcon('🎯', 26),
-            const SizedBox(width: 12),
+            SizedBox.square(
+                dimension: 100, child: FittedBox(child: _TutoBoard(board: s.board))),
+            const SizedBox(width: 16),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('게임 목표',
+                  Text.rich(
+                      TextSpan(children: [
+                        TextSpan(
+                            text: '$n  ',
+                            style: TextStyle(
+                                color: t.dark
+                                    ? _accent
+                                    : const Color(0xFF2A6FD0))),
+                        TextSpan(text: s.title),
+                      ]),
                       style: TextStyle(
                           color: t.text,
                           fontSize: 16,
+                          height: 20 / 16,
                           fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 4),
-                  SfText(
-                      '지뢰가 숨은 칸을 피해, 지뢰가 없는 칸을 모두 열면 승리예요. 지뢰를 열면 그 판은 끝나요. '
-                      '숫자를 단서로 지뢰 위치를 추리하는 게 핵심이에요.',
-                      style: TextStyle(color: t.textSecondary, fontSize: 13)),
+                  const SizedBox(height: 5),
+                  SfText(s.detail,
+                      style: TextStyle(
+                          color: Color.lerp(t.textSecondary, t.text, .37),
+                          fontSize: 14,
+                          height: 19 / 14)),
                 ],
               ),
             ),
@@ -150,33 +182,59 @@ class _GuideScreenState extends State<GuideScreen> {
         ),
       );
 
+  /// 88×28 캡슐. 누르는 자리만 세로 44로 넓다.
+  Widget _practiceButton(String game, OnboardKind kind) => Semantics(
+        container: true,
+        button: true,
+        label: '$game 연습해 보기',
+        child: PlainButton(
+          onTap: () {
+            Haptics.tap();
+            openPractice(context, kind);
+          },
+          child: ExcludeSemantics(
+            child: SizedBox(
+              width: 88,
+              height: 44,
+              child: Center(
+                child: Container(
+                  width: 88,
+                  height: 28,
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  decoration: SmoothBox(
+                      color: _accent, borderRadius: BorderRadius.circular(100)),
+                  child: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('연습해 보기',
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
   // ── 공략 탭 ──
 
   Widget _patternsTab(AppTheme t) => Column(
         children: [
-          _centerIntro(t, '🧠 지뢰찾기 공식', '자주 나오는 패턴을 익히면 찍지 않고도 풀 수 있어요.'),
-          const SizedBox(height: 14),
+          const SizedBox(height: 8),
           _legend(t),
-          for (final l in _lessons) ...[
-            const SizedBox(height: 14),
+          for (final l in _basicLessons) ...[
+            const SizedBox(height: 8),
+            _lessonCard(t, l)
+          ],
+          _sectionHeader(t, '자주 나오는 모양', sub: '닫힌 칸이 한쪽에만 있을 때'),
+          for (final (i, l) in _patternLessons.indexed) ...[
+            if (i > 0) const SizedBox(height: 8),
             _lessonCard(t, l)
           ],
         ],
-      );
-
-  Widget _centerIntro(AppTheme t, String title, String sub) => Padding(
-        padding: const EdgeInsets.only(top: 4, bottom: 2),
-        child: Column(
-          children: [
-            SfText(title,
-                style: TextStyle(
-                    color: t.text, fontSize: 17, fontWeight: FontWeight.w800, fontFamily: roundedFont)),
-            const SizedBox(height: 6),
-            SfText(sub,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: t.textSecondary, fontSize: 13)),
-          ],
-        ),
       );
 
   Widget _legend(AppTheme t) => Container(
@@ -186,9 +244,9 @@ class _GuideScreenState extends State<GuideScreen> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            _legendItem(t, _mineRed, '지뢰 확정'),
+            _legendItem(t, _mineRed, '지뢰'),
             const SizedBox(width: 16),
-            _legendItem(t, _safeGreen, '안전 확정'),
+            _legendItem(t, _safeGreen, '안전'),
           ],
         ),
       );
@@ -212,56 +270,45 @@ class _GuideScreenState extends State<GuideScreen> {
       );
 
   Widget _lessonCard(AppTheme t, _Lesson l) => Container(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         decoration: SmoothBox(
             color: t.fill, borderRadius: BorderRadius.circular(16)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
+          spacing: 16,
           children: [
-            Row(
-              children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                  decoration: SmoothBox(
-                      color: _gold, borderRadius: BorderRadius.circular(20)),
-                  child: Text(l.badge,
-                      style: const TextStyle(
-                          color: Colors.black,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800, fontFamily: roundedFont)),
-                ),
-                const SizedBox(width: 10),
-                Text(l.title,
-                    style: TextStyle(
-                        color: t.text,
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold)),
-              ],
-            ),
-            const SizedBox(height: 12),
-            SfText(l.detail,
-                style: TextStyle(color: t.textSecondary, fontSize: 13)),
-            const SizedBox(height: 12),
-            Center(child: _TutoBoard(board: l.board)),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              width: double.infinity,
-              decoration: SmoothBox(
-                  color: t.bg, borderRadius: BorderRadius.circular(10)),
-              child: Row(
+            // 402 폭에서 판 자리 166, 글 자리 156. 좁으면 판이 줄어든다.
+            Expanded(
+                flex: 166,
+                child: FittedBox(
+                    fit: BoxFit.scaleDown, child: _TutoBoard(board: l.board))),
+            Expanded(
+              flex: 156,
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 8,
                 children: [
-                  const SfIcon(CupertinoIcons.lightbulb_fill, 12, _gold),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: SfText(l.conclusion,
-                        style: TextStyle(
-                            color: t.text,
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold)),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Container(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                      decoration: SmoothBox(
+                          color: _gold, borderRadius: BorderRadius.circular(13)),
+                      child: Text(l.badge,
+                          style: const TextStyle(
+                              color: Colors.black,
+                              fontSize: 13,
+                              height: 16 / 13,
+                              fontWeight: FontWeight.w800,
+                              fontFamily: roundedFont)),
+                    ),
                   ),
+                  SfText(l.conclusion,
+                      style: TextStyle(
+                          color: t.text,
+                          fontSize: 15,
+                          height: 21 / 15,
+                          fontWeight: FontWeight.bold)),
                 ],
               ),
             ),
@@ -273,25 +320,17 @@ class _GuideScreenState extends State<GuideScreen> {
 
   Widget _multiTab(AppTheme t) => Column(
         children: [
-          _centerIntro(t, '🏁 멀티 플레이',
-              '세 가지 게임을 친구나 랜덤 상대와 함께 즐겨요. 같은 방에 들어가면 똑같은 보드에서 겨뤄요.'),
-          const SizedBox(height: 14),
-          _sectionHeader(t, '🚀 시작 방법'),
-          for (final g in _startMethods) ...[
-            const SizedBox(height: 14),
-            _guideRow(t, g, t.fill)
-          ],
-          const SizedBox(height: 14),
+          ..._section(t, '🚀 시작 방법', _startMethods),
           _sectionHeader(t, '🎮 게임별 규칙'),
           for (final g in _games) ...[
-            const SizedBox(height: 14),
+            if (g != _games.first) const SizedBox(height: 8),
             _multiGameCard(t, g)
           ],
         ],
       );
 
   Widget _multiGameCard(AppTheme t, _MultiGame game) => Container(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         decoration: SmoothBox(
             color: t.fill, borderRadius: BorderRadius.circular(16)),
         child: Column(
@@ -313,42 +352,29 @@ class _GuideScreenState extends State<GuideScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(game.title,
-                          style: TextStyle(
-                              color: t.text,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800, fontFamily: roundedFont)),
-                      Text(game.tagline,
-                          style: TextStyle(
-                              color: game.accent,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600)),
+                      // 좁은 화면(320)에서는 버튼에 닿지 않게 조금 줄인다.
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(game.title,
+                            style: TextStyle(
+                                color: t.text,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800, fontFamily: roundedFont)),
+                      ),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(game.tagline,
+                            style: TextStyle(
+                                color: t.readable(game.accent),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600)),
+                      ),
                     ],
                   ),
                 ),
+                const SizedBox(width: 6),
+                _practiceButton(game.title, game.practice),
               ],
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              width: double.infinity,
-              decoration: SmoothBox(
-                  color: game.accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10)),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SfIcon(sfTrophy, 12, game.accent),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: SfText(game.goal,
-                        style: TextStyle(
-                            color: t.text,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600)),
-                  ),
-                ],
-              ),
             ),
             const SizedBox(height: 12),
             for (final r in game.rules) ...[
@@ -361,20 +387,51 @@ class _GuideScreenState extends State<GuideScreen> {
 
   // ── 공용 ──
 
-  Widget _sectionHeader(AppTheme t, String text) => Row(
-        children: [
-          SfText(text,
-              style: TextStyle(
-                  color: t.text, fontSize: 15, fontWeight: FontWeight.w800, fontFamily: roundedFont)),
+  List<Widget> _section(AppTheme t, String title, List<_GuideItem> rows,
+          {String? sub, IconData? icon}) =>
+      [
+        _sectionHeader(t, title, sub: sub, icon: icon),
+        for (final (i, g) in rows.indexed) ...[
+          if (i > 0) const SizedBox(height: 8),
+          _guideRow(t, g, t.fill),
         ],
+      ];
+
+  Widget _sectionHeader(AppTheme t, String text,
+          {String? sub, IconData? icon}) =>
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.only(top: 20, bottom: 10),
+        child: Wrap(
+          spacing: 5,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (icon != null) SfIcon(icon, 14, t.text, bold: true),
+            SfText(text,
+                style: TextStyle(
+                    color: t.text,
+                    fontSize: 15,
+                    height: 18 / 15,
+                    fontWeight: FontWeight.w800,
+                    fontFamily: roundedFont)),
+            if (sub != null)
+              SfText(sub,
+                  style: TextStyle(
+                      color: t.textSecondary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500)),
+          ],
+        ),
       );
 
   Widget _guideRow(AppTheme t, _GuideItem item, Color bg) => Container(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(12),
         decoration:
             SmoothBox(color: bg, borderRadius: BorderRadius.circular(14)),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: item.scores.isEmpty
+              ? CrossAxisAlignment.center
+              : CrossAxisAlignment.start,
           children: [
             _guideBadge(t, item.icon),
             const SizedBox(width: 12),
@@ -386,10 +443,21 @@ class _GuideScreenState extends State<GuideScreen> {
                       style: TextStyle(
                           color: t.text,
                           fontSize: 15,
+                          height: 18 / 15,
                           fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 2),
                   SfText(item.detail,
-                      style: TextStyle(color: t.textSecondary, fontSize: 13)),
+                      style: TextStyle(
+                          color: t.textSecondary,
+                          fontSize: 13,
+                          height: 17 / 13)),
+                  if (item.scores.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Container(height: 1, color: t.fill),
+                    const SizedBox(height: 6),
+                    for (final (what, point) in item.scores)
+                      _scoreRow(t, what, point),
+                  ],
                 ],
               ),
             ),
@@ -397,27 +465,53 @@ class _GuideScreenState extends State<GuideScreen> {
         ),
       );
 
+  Widget _scoreRow(AppTheme t, String what, int point) {
+    final style = TextStyle(color: t.text, fontSize: 13, height: 22 / 13);
+    return MergeSemantics(
+      child: Row(children: [
+        Expanded(child: SfText(what, style: style)),
+        const SizedBox(width: 8),
+        Text(point > 0 ? '+$point' : '−${-point}',
+            style: style.copyWith(
+                color: point > 0
+                    ? (t.dark ? _safeGreen : const Color(0xFF1F7A4D))
+                    : (t.dark ? _mineRed : const Color(0xFFC2382B)),
+                fontWeight: FontWeight.bold)),
+      ]),
+    );
+  }
+
   Widget _guideBadge(AppTheme t, _GuideIcon icon) => Container(
-        width: 44,
-        height: 44,
+        width: 36,
+        height: 36,
         alignment: Alignment.center,
         decoration: SmoothBox(
-            color: t.fillElevated, borderRadius: BorderRadius.circular(11)),
-        child: icon.emoji != null
-            ? AppIcon(icon.emoji!, 22)
-            : SfIcon(icon.iconData!, 19, icon.color!),
+            color: icon.number != null ? t.cellFlag : t.fillElevated,
+            borderRadius: BorderRadius.circular(9)),
+        child: icon.number != null
+            ? Text('${icon.number}',
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(
+                    color: t.onFlag,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    fontFamily: roundedFont))
+            : icon.emoji != null
+                ? AppIcon(icon.emoji!, 18)
+                : SfIcon(icon.iconData!, 15.5, icon.color!),
       );
 }
 
 // ── 미니보드 렌더러 ──
 
-enum _Kind { hidden, empty, number, flag, mine, safe, wall }
+enum _Kind { hidden, around, empty, number, flag, mine, safe, wall }
 
 class _TC {
   const _TC(this.kind, [this.n = 0]);
   final _Kind kind;
   final int n;
   static const hidden = _TC(_Kind.hidden);
+  static const around = _TC(_Kind.around); // 숫자가 세는 둘레 칸
   static const empty = _TC(_Kind.empty);
   static const flag = _TC(_Kind.flag);
   static const mine = _TC(_Kind.mine);
@@ -477,6 +571,11 @@ class _TutoBoard extends StatelessWidget {
             color: t.cellOpen,
             borderRadius: BorderRadius.circular(2),
             border: Border.all(color: t.boardLine, width: 0.8));
+      case _Kind.around:
+        return SmoothBox(
+            color: t.cellClosed,
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(color: _mineBlue, width: 1.5));
       case _Kind.mine:
         return SmoothBox(
             color: _mineRed.withValues(alpha: 0.22),
@@ -513,48 +612,67 @@ class _TutoBoard extends StatelessWidget {
         return SfIcon(CupertinoIcons.checkmark, _cell * 0.4, _safeGreen, bold: true);
       case _Kind.empty:
       case _Kind.hidden:
+      case _Kind.around:
       case _Kind.wall:
         return null;
     }
   }
 }
 
-// ── 콘텐츠 데이터 (Swift TutorialView 콘텐츠 그대로) ──
+// ── 콘텐츠 데이터 ──
 
 class _GuideIcon {
   const _GuideIcon.emoji(this.emoji)
       : iconData = null,
+        color = null,
+        number = null;
+  const _GuideIcon.symbol(this.iconData, this.color)
+      : emoji = null,
+        number = null;
+
+  /// 깃발 칸에 적힌 숫자.
+  const _GuideIcon.number(this.number)
+      : emoji = null,
+        iconData = null,
         color = null;
-  const _GuideIcon.symbol(this.iconData, this.color) : emoji = null;
+  final int? number;
   final String? emoji;
   final IconData? iconData;
   final Color? color;
 }
 
 class _GuideItem {
-  const _GuideItem(this.icon, this.title, this.detail);
+  const _GuideItem(this.icon, this.title, this.detail, [this.scores = const []]);
   final _GuideIcon icon;
   final String title;
   final String detail;
+
+  /// 점수표(하는 일, 점수).
+  final List<(String, int)> scores;
 }
 
-class _Lesson {
-  const _Lesson(this.badge, this.title, this.detail, this.board, this.conclusion);
-  final String badge;
+class _Step {
+  const _Step(this.title, this.detail, this.board);
   final String title;
   final String detail;
   final List<List<_TC>> board;
+}
+
+class _Lesson {
+  const _Lesson(this.badge, this.conclusion, this.board);
+  final String badge;
   final String conclusion;
+  final List<List<_TC>> board;
 }
 
 class _MultiGame {
-  const _MultiGame(this.emoji, this.title, this.tagline, this.accent, this.goal,
-      this.rules);
+  const _MultiGame(this.emoji, this.title, this.tagline, this.accent,
+      this.practice, this.rules);
   final String emoji;
   final String title;
   final String tagline;
   final Color accent;
-  final String goal;
+  final OnboardKind practice;
   final List<_GuideItem> rules;
 }
 
@@ -565,148 +683,114 @@ const _mineBlue = Color(0xFF408CF2); // (0.25,0.55,0.95)
 const _treasureGold = Color(0xFFF2BD3D); // (0.95,0.74,0.24)
 const _touchGreen = Color(0xFF66B38C); // (0.40,0.70,0.55)
 
+final _steps = <_Step>[
+  const _Step('지뢰를 피해 열기', '지뢰가 없는 칸을 모두 열면 이겨요. 지뢰를 열면 져요.', [
+    [_TC.mine, _TC.hidden, _TC.mine],
+    [_TC.hidden, _TC.hidden, _TC.hidden],
+    [_TC.hidden, _TC.hidden, _TC.hidden],
+  ]),
+  _Step('숫자는 지뢰 수', '둘레 8칸에 숨은 지뢰가 몇 개인지 알려 줘요. 2면 지뢰가 2개, 빈칸이면 없어요.', [
+    [_TC.around, _TC.around, _TC.around],
+    [_TC.around, _TC.num(2), _TC.around],
+    [_TC.around, _TC.around, _TC.around],
+  ]),
+  _Step('지뢰에는 깃발', '가운데 2 둘레에 닫힌 칸이 2개뿐이면 둘\u00A0다 지뢰! 깃발로 표시해요.', [
+    [_TC.flag, _TC.num(2), _TC.flag],
+    [_TC.num(1), _TC.num(2), _TC.num(1)],
+    [_TC.empty, _TC.empty, _TC.empty],
+  ]),
+];
+
 const _controls = <_GuideItem>[
-  _GuideItem(_GuideIcon.emoji('👆'), '칸 열기 — 탭',
-      '첫 칸은 가볍게 탭해서 열어요. 그 칸과 둘레는 절대 지뢰가 아니니, 안심하고 아무 데나 시작하세요. 첫 칸을 열면 깃발 모드로 바뀌어서, 그 뒤로는 길게 눌러야 열려요.'),
-  _GuideItem(_GuideIcon.emoji('🚩'), '깃발 꽂기 — 탭',
-      '첫 칸을 연 뒤에는 지뢰라고 생각되는 칸을 탭하면 깃발이 꽂혀요. 실수로 열지 않게 표시해 두는 용도이고, 다시 탭하면 빠져요.'),
-  _GuideItem(_GuideIcon.emoji('🔢'), '숫자의 뜻',
-      "열린 숫자는 그 칸과 맞닿은 8칸 안에 숨은 지뢰의 개수예요. '3'이면 둘레에 지뢰가 정확히 3개라는 뜻이에요."),
-  _GuideItem(_GuideIcon.symbol(sfHandTap, _itemPurple), '숫자 탭 = 주변 한꺼번에 열기',
-      '숫자 둘레에 그 숫자만큼 깃발을 다 꽂았다면, 그 숫자를 한 번 더 탭해 남은 칸을 한꺼번에 열 수 있어요. 빠르게 푸는 핵심이에요. 단, 깃발이 틀렸으면 지뢰가 열려 지니 깃발이 확실할 때만 쓰세요.'),
+  _GuideItem(_GuideIcon.emoji('👆'), '칸 열기',
+      '첫 칸은 탭, 그다음부터는 길게 눌러요. 첫 칸은 지뢰가 아니니 아무 데나 여세요.'),
+  _GuideItem(_GuideIcon.emoji('🚩'), '깃발 꽂기', '지뢰 같은 칸을 탭해요. 다시 탭하면 빠져요.'),
+  _GuideItem(_GuideIcon.symbol(sfHandTap, _itemPurple), '한꺼번에 열기',
+      '깃발을 숫자만큼 꽂고 그 숫자를 탭하면 나머지 칸이 열려요.'),
 ];
 
 const _buttons = <_GuideItem>[
-  _GuideItem(_GuideIcon.emoji('🙂'), '얼굴 버튼 — 다시 시작',
-      '가운데 표정을 누르면 같은 판을 처음부터 다시 시작해요. 진행 중엔 🙂, 이기면 😎, 지면 😵 로 표정이 바뀌어요.'),
-  _GuideItem(_GuideIcon.symbol(CupertinoIcons.flag_fill, _flagRed), '깃발 모드 버튼',
-      '첫 칸을 열면 저절로 켜져요. 켜져 있으면 탭=깃발, 길게=칸 열기이고, 끄면 탭=칸 열기, 길게=깃발로 반대가 돼요.'),
-  _GuideItem(_GuideIcon.symbol(CupertinoIcons.zoom_in, _zoomBlue), '확대 버튼',
-      '보드를 크게 키워서 보고 드래그로 움직일 수 있어요. 칸이 작은 고급·최고급에서 특히 유용해요.'),
-  _GuideItem(_GuideIcon.emoji('💣'), '왼쪽 숫자판 — 남은 지뢰',
-      '전체 지뢰 수에서 꽂은 깃발 수를 뺀 값이에요. 깃발을 꽂을수록 줄어들어, 0이 되면 깃발을 다 꽂은 거예요.'),
-  _GuideItem(_GuideIcon.emoji('⏱️'), '오른쪽 숫자판 — 시간',
-      '시작부터 흐른 시간(초)이에요. 최고 기록과 랭킹은 이 시간으로 매겨져요.'),
-  _GuideItem(_GuideIcon.symbol(CupertinoIcons.wand_rays, _itemPurple), '자동깃발 아이템',
-      '확실한 지뢰 칸에 깃발을 자동으로 꽂아주는 도우미예요. 아이템을 켜고 숫자칸을 고르면 그 둘레 지뢰에 깃발이 꽂혀요. (초급·중급은 우측 하단, 고급·최고급은 우측 가장자리 손잡이)'),
-  _GuideItem(_GuideIcon.symbol(CupertinoIcons.ellipsis, Color(0xFF999999)), '⋯ 메뉴 — 판 코드',
-      '지금 판의 코드를 복사·공유할 수 있어요. 친구가 같은 코드를 입력하면 똑같은 판으로 대결할 수 있어요.'),
+  _GuideItem(_GuideIcon.emoji('🙂'), '얼굴', '새 판을 시작해요.'),
+  _GuideItem(_GuideIcon.symbol(CupertinoIcons.flag_fill, _flagRed), '깃발',
+      '탭할 때 깃발을 꽂을지, 칸을 열지 바꿔요.'),
+  _GuideItem(_GuideIcon.symbol(CupertinoIcons.zoom_in, _zoomBlue), '확대',
+      '판을 크게 보고, 밀어서 움직여요.'),
+  _GuideItem(_GuideIcon.symbol(CupertinoIcons.ellipsis, Color(0xFF999999)),
+      '지뢰찾기 시드', '친구가 이 시드를 넣으면 같은 판을 풀어요.'),
 ];
 
-final _lessons = <_Lesson>[
-  _Lesson(
-    '①',
-    '숫자의 의미',
-    "열린 숫자는 그 칸과 맞닿은 8칸 안에 있는 지뢰의 개수예요. 아래 '2'는 주변 닫힌 칸 중 정확히 2개가 지뢰라는 뜻이에요.",
-    [
-      [_TC.hidden, _TC.hidden, _TC.hidden],
-      [_TC.hidden, _TC.num(2), _TC.hidden],
-      [_TC.empty, _TC.empty, _TC.empty],
-    ],
-    '숫자 = 인접한 8칸 속 지뢰 수',
-  ),
-  _Lesson(
-    '②',
-    '전부 지뢰일 때',
-    "숫자와 맞닿은 '닫힌 칸 수'가 그 숫자와 같다면, 그 닫힌 칸은 모두 지뢰예요. 여기 '3'에 닫힌 칸이 딱 3개뿐이라, 셋 다 지뢰로 확정돼요.",
-    [
-      [_TC.mine, _TC.mine, _TC.mine],
-      [_TC.empty, _TC.num(3), _TC.empty],
-      [_TC.empty, _TC.empty, _TC.empty],
-    ],
-    '닫힌 칸 수 = 숫자 → 전부 지뢰(깃발)',
-  ),
-  _Lesson(
-    '③',
-    '전부 안전할 때',
-    "이미 꽂은 깃발 수가 숫자와 같다면, 그 숫자 주변의 남은 닫힌 칸은 모두 안전해요. '1' 옆 깃발이 1개라 나머지 칸은 안심하고 열 수 있어요.",
-    [
-      [_TC.flag, _TC.safe, _TC.safe],
-      [_TC.empty, _TC.num(1), _TC.safe],
-      [_TC.empty, _TC.empty, _TC.safe],
-    ],
-    '깃발 수 = 숫자 → 나머지는 모두 안전',
-  ),
-  _Lesson(
-    '1·2·1',
-    '1-2-1 패턴',
-    '한 줄로 1-2-1이 나오고 한쪽이 트여 있으면, 양쪽 1 끝의 칸이 지뢰, 가운데 2 위의 칸은 안전이에요. 가장 자주 나오는 공식이에요.',
-    [
-      [_TC.mine, _TC.safe, _TC.mine],
-      [_TC.num(1), _TC.num(2), _TC.num(1)],
-      [_TC.empty, _TC.empty, _TC.empty],
-    ],
-    '양 끝(1) = 지뢰, 가운데(2) = 안전',
-  ),
-  _Lesson(
-    '1·2·2·1',
-    '1-2-2-1 패턴',
-    '1-2-2-1이 한 줄로 늘어서면 가운데 두 칸(2 위)이 지뢰, 양 끝(1 위)이 안전이에요. 1-2-1과 짝꿍처럼 외워두면 좋아요.',
-    [
-      [_TC.safe, _TC.mine, _TC.mine, _TC.safe],
-      [_TC.num(1), _TC.num(2), _TC.num(2), _TC.num(1)],
-      [_TC.empty, _TC.empty, _TC.empty, _TC.empty],
-    ],
-    '가운데 둘(2·2) = 지뢰, 양 끝(1·1) = 안전',
-  ),
-  _Lesson(
-    '1·1',
-    '1-1 패턴',
-    '벽을 따라 1-1이 이어질 때, 왼쪽 1이 보는 칸이 오른쪽 1이 보는 칸에 포함되면 그 바깥쪽 칸은 안전해요. 지뢰 위치는 아직 몰라도 안전칸부터 열 수 있어요.',
-    [
-      [_TC.hidden, _TC.hidden, _TC.safe],
-      [_TC.num(1), _TC.num(1), _TC.empty],
-      [_TC.wall, _TC.wall, _TC.empty],
-    ],
-    '겹치는 칸 바깥(▢)은 안전 — 먼저 열기',
-  ),
+const _items = <_GuideItem>[
+  _GuideItem(_GuideIcon.symbol(CupertinoIcons.wand_rays, _itemPurple), '자동깃발',
+      '고른 숫자 둘레의 지뢰에 깃발을 꽂아요.'),
+  _GuideItem(_GuideIcon.emoji('📡'), '레이더', '안전한 칸 3개를 열어요.'),
+];
+
+final _basicLessons = <_Lesson>[
+  _Lesson('전부 지뢰', '닫힌 칸 수가\n숫자와 같을 때', [
+    [_TC.mine, _TC.mine, _TC.mine],
+    [_TC.empty, _TC.num(3), _TC.empty],
+    [_TC.empty, _TC.empty, _TC.empty],
+  ]),
+  _Lesson('나머지는 안전', '깃발 수가\n숫자와 같을 때', [
+    [_TC.flag, _TC.safe, _TC.safe],
+    [_TC.empty, _TC.num(1), _TC.safe],
+    [_TC.empty, _TC.empty, _TC.safe],
+  ]),
+];
+
+final _patternLessons = <_Lesson>[
+  _Lesson('1·2·1', '1 앞은 지뢰\n2 앞은 안전', [
+    [_TC.mine, _TC.safe, _TC.mine],
+    [_TC.num(1), _TC.num(2), _TC.num(1)],
+    [_TC.empty, _TC.empty, _TC.empty],
+  ]),
+  _Lesson('1·2·2·1', '2 앞은 지뢰\n1 앞은 안전', [
+    [_TC.safe, _TC.mine, _TC.mine, _TC.safe],
+    [_TC.num(1), _TC.num(2), _TC.num(2), _TC.num(1)],
+    [_TC.empty, _TC.empty, _TC.empty, _TC.empty],
+  ]),
+  _Lesson('1·1', '벽에서 시작하면\n세 번째 칸은 안전', [
+    [_TC.hidden, _TC.hidden, _TC.safe],
+    [_TC.num(1), _TC.num(1), _TC.empty],
+    [_TC.wall, _TC.wall, _TC.empty],
+  ]),
 ];
 
 const _startMethods = <_GuideItem>[
-  _GuideItem(_GuideIcon.emoji('🎲'), '랜덤 매칭',
-      '비슷한 때 접속한 다른 사람과 자동으로 짝지어 같은 보드에서 시작해요. 혼자 눌러도 상대를 찾아줘요.'),
-  _GuideItem(_GuideIcon.emoji('🔑'), '방 만들기 · 코드로 참가',
-      '방을 만들면 6자리 코드가 나와요. 친구가 그 코드를 입력하면 둘이 같은 방, 똑같은 보드에서 대결해요. (지뢰찾기는 방을 만든 사람이 종류·난이도를 정해요.)'),
-  _GuideItem(_GuideIcon.emoji('🤖'), '봇과 대전 · 혼자 연습',
-      '인터넷 없이도 연습할 수 있어요. 지뢰찾기는 봇과 대전, 보물찾기는 혼자 연습으로 들어가요.'),
+  _GuideItem(_GuideIcon.emoji('🎲'), '랜덤 매칭', '접속한 사람과 바로 시작해요.'),
+  _GuideItem(
+      _GuideIcon.emoji('🔑'), '친구와 하기', '방을 만들고 6자리 코드를 알려 주세요.'),
+  _GuideItem(_GuideIcon.emoji('🤖'), '봇 · 혼자 연습', '인터넷 없이도 할 수 있어요.'),
 ];
 
 const _games = <_MultiGame>[
-  _MultiGame('💣', '지뢰찾기', '같은 보드, 세 가지 승부', _mineBlue,
-      '같은 지뢰판을 두 사람이 함께 풀어요. 고른 종류에 따라 이기는 방법이 달라져요.', [
+  _MultiGame('💣', '지뢰찾기', '세 가지 방식으로 겨뤄요', _mineBlue, OnboardKind.mine, [
     _GuideItem(_GuideIcon.emoji('🏃'), '스피드',
-        '같은 보드를 각자 풀어, 안전한 칸을 먼저 다 연 사람이 승리해요. 상대 진행도가 화면 위에 막대로 보여요.'),
-    _GuideItem(_GuideIcon.emoji('⚔️'), '지뢰 대결',
-        '한 보드를 실시간으로 함께 봐요. 보드가 끝났을 때 깃발로 지뢰를 더 많이 맞힌 사람이 승리예요(맞힌 깃발 +1, 틀린 깃발 −1). 밟아 터진 지뢰는 누구의 점수도 아니에요.'),
-    _GuideItem(_GuideIcon.emoji('🤝'), '합동',
-        '한 보드를 둘이 함께 풀어 안전한 칸을 모두 열면 같이 승리해요. 단, 둘 중 누구든 지뢰를 밟으면 함께 패배하니 호흡이 중요해요.'),
-    _GuideItem(_GuideIcon.symbol(CupertinoIcons.slider_horizontal_3, _mineBlue), '난이도·상대 고르기',
-        '초급부터 최고급까지 난이도를 고르고, 실시간 매칭·봇·친구 방 중에서 상대를 정할 수 있어요.'),
+        '먼저 다 열면 이겨요. 상대가 지뢰를 밟으면 15초 안에 더 많이 열어야 해요.'),
+    _GuideItem(_GuideIcon.emoji('⚔️'), '지뢰 대결', '점수가 높으면 이겨요.', [
+      ('지뢰에 깃발', 1),
+      ('틀린 깃발', -1),
+      ('상대의 틀린 깃발 빼기', 2),
+      ('상대의 맞는 깃발 빼기', -3),
+      ('상대가 지뢰를 밟으면', 1),
+    ]),
+    _GuideItem(_GuideIcon.emoji('🤝'), '협동',
+        '둘이 함께 모두 열어요. 한 명이라도 지뢰를 밟으면 져요.'),
   ]),
-  _MultiGame('💎', '보물찾기', '가운데 보물까지 먼저!', _treasureGold,
-      '같은 보드에서 각자 구석에서 출발해, 가운데 보물 칸을 먼저 연 사람이 승리해요.', [
-    _GuideItem(_GuideIcon.emoji('🧭'), '반대편 구석에서 출발',
-        '방을 만든 사람은 왼쪽 위, 참가한 사람은 오른쪽 아래에서 시작해요. 둘 다 가운데를 향해 길을 뚫어요.'),
-    _GuideItem(_GuideIcon.emoji('🧱'), '길 이어 파기',
-        '이미 연 칸 근처만 열 수 있어요. 출발 구석에서 중앙까지 한 칸씩 길을 이어 나가야 해요.'),
-    _GuideItem(_GuideIcon.emoji('💥'), '지뢰는 함정 (안 죽어요)',
-        '밟아도 게임오버는 아니에요. 대신 주변 5×5 칸이 도로 닫히고 잠깐 멈춰요(그 안 지뢰도 다시 섞여요). 그만큼 시간을 잃죠.'),
-    _GuideItem(_GuideIcon.emoji('🌶️'), '중앙일수록 빽빽',
-        '가운데로 갈수록 지뢰가 촘촘해져요. 보물 코앞이 가장 어려운 구간이에요.'),
-    _GuideItem(_GuideIcon.symbol(CupertinoIcons.person_fill, _treasureGold), '혼자 연습',
-        '상대 없이 같은 규칙으로 길 뚫기를 연습할 수 있어요.'),
+  _MultiGame('💎', '보물찾기', '가운데 보물을 먼저 열면 승리', _treasureGold,
+      OnboardKind.treasure, [
+    _GuideItem(_GuideIcon.emoji('🧱'), '길 파기',
+        '내가 연 칸 옆만 열 수 있어요. 분홍색은 상대가 지나간 길이에요.'),
+    _GuideItem(_GuideIcon.emoji('💥'), '지뢰를 밟으면', '3초 멈춰요. 5번 밟으면 져요.'),
+    _GuideItem(_GuideIcon.symbol(CupertinoIcons.person_fill, _treasureGold),
+        '혼자 연습', '지뢰를 밟아도 지지 않고, 주변 칸만 다시 닫혀요.'),
   ]),
-  _MultiGame('🤝', '너에게 닿기를', '길 뚫어 서로 만나기 · 협동', _touchGreen,
-      '80×80 큰 보드 양 끝에서 시작한 두 사람이 서로를 향해 길을 파, 두 사람이 연 칸이 맞닿으면 둘 다 성공! 만나기까지 걸린 시간이 협동 랭킹에 올라가요.', [
-    _GuideItem(_GuideIcon.emoji('🌫️'), '안개 — 내 주변만 보여요',
-        "내가 연 칸 둘레 3칸까지만 보여요. 상대가 가까이 오면 상대 칸·깃발이 내 안개 안에 나타나 '근처에 왔다'를 알 수 있어요."),
-    _GuideItem(_GuideIcon.emoji('🧱'), '길 이어 파기',
-        '지뢰찾기처럼 이미 연 칸 옆만 열 수 있어요. 상대가 있을 방향으로 한 줄씩 길을 이어가세요.'),
-    _GuideItem(_GuideIcon.emoji('💣'), '지뢰 밟으면 둘 다 손해',
-        '1.5초 동안 멈추고, 게다가 파트너가 꽂아둔 깃발 1개가 무작위로 빠져요. 협동이라 내 실수가 파트너에게도 영향을 줘요.'),
-    _GuideItem(_GuideIcon.emoji('📣'), '확성기 5개',
-        "보드에 숨은 확성기 칸을 열면 파트너 화면에 '여기서 울렸어요' 방향 화살표가 잠깐 떠요. 만날 방향을 잡는 데 도움이 돼요."),
-    _GuideItem(_GuideIcon.symbol(CupertinoIcons.flag_fill, _touchGreen), '깃발은 서로의 신호',
-        "꽂은 깃발은 파트너 안개에도 보여서 '여기 지뢰 있어'라고 알려주는 신호가 돼요."),
+  _MultiGame('🤝', '너에게 닿기를', '두 사람의 길이 만나면 성공', _touchGreen,
+      OnboardKind.touch, [
+    _GuideItem(_GuideIcon.emoji('🌫️'), '안개', '내가 연 칸 둘레만 보여요.'),
+    _GuideItem(_GuideIcon.emoji('🧱'), '길 파기', '내가 연 칸 옆만 열 수 있어요.'),
+    _GuideItem(_GuideIcon.emoji('💣'), '지뢰를 밟으면', '3초 멈추고, 파트너의 깃발이 1개 빠져요.'),
+    _GuideItem(_GuideIcon.emoji('📣'), '확성기',
+        '파트너에게 내 방향을 알려요. 판에 숨은 것을 찾거나 아이템으로 써요.'),
   ]),
 ];

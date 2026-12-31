@@ -26,8 +26,8 @@ class DailyChallenge {
     DailyChallenge(DailyKind.clears, '아무 난이도나 3판 클리어', 3, 20, sfFlagCheckered),
     DailyChallenge(DailyKind.raceWins, '대전에서 1승 하기', 1, 25, CupertinoIcons.bolt_fill),
     DailyChallenge(DailyKind.golden, '황금지뢰 5개 발견하기', 5, 20, sfSeal),
-    DailyChallenge(DailyKind.draws, '뽑기 1회 돌리기', 1, 15, CupertinoIcons.gift_fill),
-    DailyChallenge(DailyKind.touch, '‘너에게 닿기를’ 1회 성공', 1, 25, Icons.sign_language),
+    DailyChallenge(DailyKind.draws, '룰렛 1회 돌리기', 1, 15, CupertinoIcons.gift_fill),
+    DailyChallenge(DailyKind.touch, '‘너에게 닿기를’ 1회 성공', 1, 25, Icons.handshake_rounded),
   ];
 
   static const dailyCount = 3;

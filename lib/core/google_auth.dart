@@ -41,7 +41,7 @@ class GoogleAuth {
       final account =
           await GoogleSignIn.instance.authenticate(scopeHint: const ['email']);
       final idToken = account.authentication.idToken;
-      if (idToken == null) return const LinkFailed('Google ID 토큰을 받지 못했습니다.');
+      if (idToken == null) return const LinkFailed('Google ID 토큰을 받지 못했어요.');
       final credential = GoogleAuthProvider.credential(idToken: idToken);
       return await firebaseLinkOrSignIn(credential, account.displayName);
     } on GoogleSignInException catch (e) {

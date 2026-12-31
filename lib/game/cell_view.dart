@@ -105,7 +105,7 @@ class CellView extends StatelessWidget {
   Color _fill(AppTheme t) => cell.isRevealed
       ? (cell.exploded ? t.cellExploded : t.cellOpen)
       : cell.isFlagged
-          ? _ownerColor ?? t.cellFlag
+          ? (cell.wasExploded ? t.cellHitFlag : _ownerColor ?? t.cellFlag)
           : t.cellClosed;
 
   Widget? _content(AppTheme t) {
@@ -116,7 +116,12 @@ class CellView extends StatelessWidget {
         return AppIcon('❌', unit * 0.75);
       }
       return boardFlagIcon(
-          unit, _ownerColor == null ? t.flagIcon : AppTheme.ownerFlagIcon);
+          unit,
+          cell.wasExploded
+              ? t.hitFlagIcon
+              : _ownerColor == null
+                  ? t.flagIcon
+                  : AppTheme.ownerFlagIcon);
     }
     if (cell.isRevealed) {
       if (cell.isMine) {

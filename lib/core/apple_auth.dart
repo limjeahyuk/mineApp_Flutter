@@ -32,7 +32,7 @@ class AppleAuth {
         nonce: _sha256(rawNonce),
       );
       final idToken = cred.identityToken;
-      if (idToken == null) return const LinkFailed('Apple ID 토큰을 받지 못했습니다.');
+      if (idToken == null) return const LinkFailed('Apple ID 토큰을 받지 못했어요.');
 
       final credential = OAuthProvider('apple.com').credential(
         idToken: idToken,

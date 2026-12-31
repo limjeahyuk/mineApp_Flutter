@@ -1,10 +1,13 @@
-import 'package:flutter/cupertino.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../core/local_store.dart';
 import '../core/theme.dart';
 import '../core/types.dart';
 import '../core/ui.dart';
+import '../game/result_popup.dart';
+import '../game/game_header.dart';
 import '../game/item_dock.dart';
 import '../multiplayer/firebase_match_service.dart';
 import '../multiplayer/match_widgets.dart';
@@ -12,13 +15,16 @@ import '../multiplayer/multiplayer.dart';
 import '../progression/title.dart' show TitleBadge;
 import '../shop/rewarded_ads.dart' show InterstitialAdManager;
 import 'coop_controller.dart';
+import 'stun.dart';
 import 'touch_board.dart';
 
 /// "너에게 닿기를" 협동 화면 — Swift TouchMultiplayerView 이식.
 /// 상대 검색 → 함께 길 뚫기(안개 보드) → 두 사람이 닿으면 둘 다 성공 → 결과.
 class CoopScreen extends StatefulWidget {
-  const CoopScreen({super.key, required this.mode});
+  const CoopScreen(
+      {super.key, required this.mode, @visibleForTesting this.service});
   final RaceMode mode;
+  final MatchService? service;
 
   @override
   State<CoopScreen> createState() => _CoopScreenState();
@@ -26,10 +32,11 @@ class CoopScreen extends StatefulWidget {
 
 class _CoopScreenState extends State<CoopScreen> {
   late final CoopController vm =
-      CoopController(FirebaseMatchService(kind: 'touch'));
+      CoopController(widget.service ?? FirebaseMatchService(kind: 'touch'));
   bool flagMode = true; // 기본 깃발 모드 — 탭=깃발, 길게=칸 열기
   bool probing = false;
   bool reviewing = false;
+  final _flagKey = GlobalKey(), _drawerKey = GlobalKey();
   CoopFlow _lastFlow = CoopFlow.searching;
   bool _lastStunned = false;
   bool _closed = false;
@@ -54,7 +61,10 @@ class _CoopScreenState extends State<CoopScreen> {
   void _onVm() {
     if (vm.flow != _lastFlow) {
       _lastFlow = vm.flow;
-      if (vm.flow == CoopFlow.finished) InterstitialAdManager.shared.gameFinished();
+      if (vm.flow == CoopFlow.finished) {
+        InterstitialAdManager.shared.gameFinished();
+        scheduleMicrotask(_showResult);
+      }
       if (vm.flow != CoopFlow.racing) probing = false;
       if (vm.flow == CoopFlow.racing) reviewing = false;
     }
@@ -68,7 +78,16 @@ class _CoopScreenState extends State<CoopScreen> {
     if (_closed) return;
     _closed = true;
     InterstitialAdManager.shared.maybeShow(context);
-    Navigator.of(context).pop();
+    closeMatchScreen(context);
+  }
+
+  /// X·뒤로 가기 — 판이 끝나기 전이면 묻는다.
+  Future<void> _tryClose() async {
+    if (vm.flow == CoopFlow.racing &&
+        !await confirmLeaveMatch(context, '나가면 파트너의 판도 끝나요.')) {
+      return;
+    }
+    if (mounted) _close();
   }
 
   @override
@@ -77,7 +96,7 @@ class _CoopScreenState extends State<CoopScreen> {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _close();
+        if (!didPop) _tryClose();
       },
       child: Scaffold(
         backgroundColor: t.bg,
@@ -93,28 +112,52 @@ class _CoopScreenState extends State<CoopScreen> {
                       ? _searchingView(t)
                       : _raceView(t),
                 ),
-                if (vm.flow == CoopFlow.racing)
+                if (vm.flow == CoopFlow.racing) ...[
+                  // 자리는 지뢰찾기 대전(versus_screen)과 같다.
+                  SafeArea(
+                    child: Align(
+                      alignment: Alignment.bottomRight,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(0, 0, 20, 12),
+                        child: CircleFlagToggle(
+                            key: _flagKey,
+                            floating: true,
+                            on: flagMode,
+                            onTap: () =>
+                                setState(() => flagMode = !flagMode)),
+                      ),
+                    ),
+                  ),
+                  // 깃발 버튼보다 나중에 그려, 끌어 내려 겹치면 서랍이 위로 온다.
                   SafeArea(
                     child: Stack(children: [
                       ItemDock(
+                        drawerKey: _drawerKey,
                         tickets: g.autoFlagTickets,
+                        ticketCap: GachaItem.flag.perGameCap,
+                        ticketsUsed: g.flagsUsed,
                         isPlaying:
                             g.state == GameState.playing && !g.stunned,
                         probing: probing,
                         onProbingChanged: (v) => setState(() => probing = v),
-                        drawerBottomPadding: 40,
+                        drawerBottomPadding: 147, // 깃발 버튼 위
                         megaphoneTickets: g.megaphoneTickets,
+                        megaphoneCap: GachaItem.megaphone.perGameCap,
+                        megaphonesUsed: g.megaphonesUsed,
                         onMegaphone: g.useMegaphone,
                       ),
                     ]),
                   ),
-                if (vm.flow == CoopFlow.finished &&
-                    vm.result != null &&
-                    !reviewing)
-                  _resultOverlay(t, vm.result!),
-                if (vm.flow == CoopFlow.finished && reviewing) _reviewBar(),
-                if (vm.flow == CoopFlow.racing && g.stunned)
-                  SafeArea(child: _stunBanner()),
+                ],
+                if (vm.flow == CoopFlow.finished && reviewing)
+                  ReviewBar(color: _accent, onTap: _showResult),
+                if (vm.flow == CoopFlow.racing)
+                  StunBanner(
+                      show: g.stunned,
+                      second: g.hitDropsFlag ? '파트너 깃발 1개 삭제' : null,
+                      other: vm.pings.any((p) => p.mine)
+                          ? const CapsuleToast('📣 파트너에게 확성기를 울렸어요!')
+                          : null),
               ],
             );
           },
@@ -122,26 +165,6 @@ class _CoopScreenState extends State<CoopScreen> {
       ),
     );
   }
-
-  Widget _stunBanner() => Align(
-        alignment: Alignment.topCenter,
-        child: Container(
-          margin: const EdgeInsets.only(top: 10),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          decoration: SmoothBox(
-              color: Colors.red.withValues(alpha: 0.85),
-              borderRadius: BorderRadius.circular(14)),
-          child: const Row(mainAxisSize: MainAxisSize.min, children: [
-            AppIcon('💥', 18, color: Colors.white),
-            SizedBox(width: 8),
-            SfText('지뢰! 잠깐 멈춤… (파트너 깃발 1개 떨어짐)',
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold)),
-          ]),
-        ),
-      );
 
   // MARK: 검색 중
 
@@ -156,7 +179,6 @@ class _CoopScreenState extends State<CoopScreen> {
         code: vm.roomCode,
         shareText: (code) =>
             '‘너에게 닿기를’ 같이 해요! 방 코드: $code\n${InviteLink.webURL('touch', code)}',
-        footer: '친구가 이 코드를 입력하면 함께 시작돼요',
       );
     } else {
       detail = const MatchDetailText('서로 길을 뚫어 만나면 둘 다 성공이에요');
@@ -175,166 +197,100 @@ class _CoopScreenState extends State<CoopScreen> {
 
   Widget _raceView(AppTheme t) {
     final g = vm.game;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              CircleIconButton(icon: CupertinoIcons.xmark, onTap: _close),
-              const Spacer(),
-              ValueListenableBuilder<int>(
-                valueListenable: g.tick,
-                builder: (_, _, _) => Text(timeLabel(g.elapsed),
-                    style: TextStyle(
-                        color: t.text,
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        fontFamily: monoFont,
-                        fontFamilyFallback: monoFallback)),
-              ),
-              const Spacer(),
-              CircleFlagToggle(
-                  on: flagMode,
-                  onTap: () => setState(() => flagMode = !flagMode)),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              AppIcon('🤝', 13),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text('${vm.opponentName}와 길을 뚫어 만나기',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        color: t.textSecondary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600)),
-              ),
-              if (vm.opponentTitle.isNotEmpty) ...[
-                const SizedBox(width: 6),
-                TitleBadge(name: vm.opponentTitle, size: 8),
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
+          child: TopBar(
+              title: '너에게 닿기를', backLabel: '나가기', onBack: _tryClose),
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    AppIcon('🤝', 13),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text('${withWa(vm.opponentName)} 길을 뚫어 만나기',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              color: t.textSecondary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600)),
+                    ),
+                    if (vm.opponentTitle.isNotEmpty) ...[
+                      const SizedBox(width: 6),
+                      TitleBadge(name: vm.opponentTitle, size: 8),
+                    ],
+                    const Spacer(),
+                    if (g.minesHit > 0)
+                      SfText('💣 ${g.minesHit}',
+                          style: const TextStyle(
+                              color: kRaceOpp,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold)),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Expanded(
+                  child: TouchBoard(
+                    game: g,
+                    flagMode: flagMode,
+                    pings: List.of(vm.pings),
+                    covers: [_flagKey, _drawerKey],
+                    probing: probing,
+                    onProbe: (r, c) {
+                      g.useAutoFlag(r, c);
+                      setState(() => probing = false);
+                    },
+                    reveal: reviewing,
+                  ),
+                ),
               ],
-              const Spacer(),
-              if (g.minesHit > 0)
-                SfText('💣 ${g.minesHit}',
-                    style: const TextStyle(
-                        color: kRaceOpp,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold)),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Expanded(
-            child: TouchBoard(
-              game: g,
-              flagMode: flagMode,
-              pings: List.of(vm.pings),
-              probing: probing,
-              onProbe: (r, c) {
-                g.useAutoFlag(r, c);
-                setState(() => probing = false);
-              },
-              reveal: reviewing,
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
   // MARK: 결과
 
-  Widget _resultOverlay(AppTheme t, RaceResult r) {
+  Future<void> _showResult() async {
+    final r = vm.result;
+    if (!mounted || _closed || r == null) return;
+    setState(() => reviewing = false);
     final win = r == RaceResult.win;
     final best = LocalStore.shared.touchBest;
-    return ResultOverlay(
-      emoji: win ? '🤝' : '🌫️',
-      title: win ? '서로에게 닿았어요!' : '아쉽게 끝났어요',
-      subtitle: vm.opponentLeft
-          ? '상대가 나가서 함께 도달하지 못했어요'
-          : (win ? '둘이 길을 이어 만났어요 🎉' : '다시 도전해 보세요'),
+    final again = await showMatchResult(
+      context,
+      won: win,
+      emoji: win
+          ? '🤝'
+          : vm.opponentLeft
+              ? '👋'
+              : '🌫️',
+      title: win
+          ? '서로에게 닿았어요!'
+          : vm.opponentLeft
+              ? '게임 종료'
+              : '아쉽게 끝났어요',
+      note: win
+          ? '걸린 시간 ${timeLabel(vm.game.elapsed)}'
+              '${best == null ? '' : ' · 최고 기록 ${timeLabel(best)}'}'
+          : vm.opponentLeft
+              ? '파트너가 나갔어요'
+              : '다시 도전해 보세요',
       coins: vm.earnedCoins,
-      children: [
-        if (win) ...[
-          Text('걸린 시간 ${timeLabel(vm.game.elapsed)}',
-              style: const TextStyle(
-                  color: _accent, fontSize: 16, fontWeight: FontWeight.bold)),
-          if (best != null) ...[
-            const SizedBox(height: 3),
-            Text('최고 기록 ${timeLabel(best)}',
-                style: TextStyle(color: t.textSecondary, fontSize: 12)),
-          ],
-          const SizedBox(height: 14),
-          PlainButton(
-            onTap: () => setState(() => reviewing = true),
-            child: Container(
-              height: 46,
-              decoration: SmoothBox(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                    color: _accent.withValues(alpha: 0.6), width: 1.5),
-              ),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  SfIcon(CupertinoIcons.map_fill, 16, _accent),
-                  SizedBox(width: 6),
-                  Text('보드 보기',
-                      style: TextStyle(
-                          color: _accent,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600)),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-        FilledWideButton(
-            label: '다시 하기',
-            color: _accent,
-            onTap: () {
-              setState(() => flagMode = true);
-              vm.rematch();
-            }),
-        TextLinkButton(label: '나가기', onTap: _close),
-      ],
+      againLabel: '다시 하기',
     );
+    if (!mounted) return;
+    if (again == false) return _close();
+    setState(() => again == null ? reviewing = true : flagMode = true);
+    if (again != null) vm.rematch();
   }
-
-  Widget _reviewBar() => Align(
-        alignment: Alignment.bottomCenter,
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 34),
-          child: PlainButton(
-            onTap: () => setState(() => reviewing = false),
-            child: Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
-              decoration: SmoothBox(
-                color: _accent,
-                borderRadius: BorderRadius.circular(100),
-                boxShadow: [
-                  BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.25),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3))
-                ],
-              ),
-              child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                SfIcon(CupertinoIcons.rosette, 15, Colors.white),
-                SizedBox(width: 6),
-                Text('결과 보기',
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600)),
-              ]),
-            ),
-          ),
-        ),
-      );
 }

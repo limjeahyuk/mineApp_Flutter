@@ -3,6 +3,7 @@ import 'package:flutter/cupertino.dart';
 import '../core/board.dart';
 import '../core/local_store.dart';
 import '../core/theme.dart';
+import '../core/ui.dart' show timeLabel;
 
 /// 칭호(타이틀) 시스템 — Swift Title.swift 이식. 데이터 카탈로그 + 목표 평가 + 해금.
 /// 보유/장착/통계는 LocalStore가, 카탈로그(이 파일)는 순수 데이터다.
@@ -178,18 +179,18 @@ class Title {
         TitleSource.achievement(ThemesOwnedGoal(3)), '색상 테마 3개 보유'),
     // 히든
     Title('jackpot', '잭팟 주인공', TitleRarity.legendary,
-        TitleSource.achievement(JackpotGoal(1)), 'x3 뽑기에서 잭팟 터뜨리기',
+        TitleSource.achievement(JackpotGoal(1)), '룰렛에서 잭팟 터뜨리기',
         hidden: true),
     Title('millionaire', '지뢰 백만장자', TitleRarity.epic,
         TitleSource.achievement(CoinsAtLeastGoal(9999)), '코인 9,999개 보유',
         hidden: true),
     // 구매형
     Title('supporter', '후원자', TitleRarity.rare, TitleSource.purchase(1000),
-        '상점에서 코인으로 구매'),
+        '코인으로 구매'),
     Title('gold_member', '골드 멤버', TitleRarity.epic, TitleSource.purchase(1500),
-        '상점에서 코인으로 구매'),
+        '코인으로 구매'),
     Title('vip', 'VIP', TitleRarity.legendary, TitleSource.purchase(5000),
-        '상점에서 코인으로 구매'),
+        '코인으로 구매'),
   ];
 
   bool get isStarter => source.kind == TitleSourceKind.starter;
@@ -278,10 +279,10 @@ String goalDisplay(Goal g) {
   switch (g) {
     case BestUnderGoal(:final d, :final sec):
       final best = s.soloBest(d);
-      return best != null ? '최고 $best초 · 목표 $sec초 이내' : '기록 없음 · 목표 $sec초 이내';
+      return best != null ? '최고 ${timeLabel(best)} · 목표 $sec초 이내' : '기록 없음 · 목표 $sec초 이내';
     case TouchUnderGoal(:final sec):
       final best = s.touchBest;
-      return best != null ? '최고 $best초 · 목표 $sec초 이내' : '기록 없음 · 목표 $sec초 이내';
+      return best != null ? '최고 ${timeLabel(best)} · 목표 $sec초 이내' : '기록 없음 · 목표 $sec초 이내';
     default:
       final p = goalProgress(g);
       return '${p.current} / ${p.target}';
@@ -295,17 +296,24 @@ List<Title> refreshAchievements({bool announce = true}) =>
 /// 닉네임 아래에 작게 붙는 칭호 배지 — Swift `TitleBadgeView`. 멀티·랭킹·프로필·업적탭 공용.
 /// `name`이 비어 있으면(미착용) 아무것도 그리지 않는다. 희귀도 색은 카탈로그에서 이름으로 복원한다.
 class TitleBadge extends StatelessWidget {
-  const TitleBadge({super.key, required this.name, this.size = 10});
+  const TitleBadge(
+      {super.key, required this.name, this.size = 10, this.removable = false});
   final String name;
   final double size;
+
+  /// 오른쪽에 ×를 그린다(업적의 내 칭호 카드만). 누르는 자리는 쓰는 쪽이 얹는다.
+  final bool removable;
 
   @override
   Widget build(BuildContext context) {
     if (name.isEmpty) return const SizedBox.shrink();
     final rarity = Title.byName(name)?.rarity ?? TitleRarity.common;
     final c = rarity.color;
+    final fg = AppTheme.of(context).readable(c);
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: size * 0.8, vertical: size * 0.3),
+      constraints: removable ? const BoxConstraints(minHeight: 24) : null,
+      padding: EdgeInsets.fromLTRB(size * 0.8, size * 0.3,
+          removable ? 11 : size * 0.8, size * 0.3),
       decoration: SmoothBox(
         gradient: LinearGradient(
           colors: [c.withValues(alpha: 0.24), c.withValues(alpha: 0.10)],
@@ -321,15 +329,21 @@ class TitleBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SfIcon(rarity.icon, size - 1, c),
+          SfIcon(rarity.icon, size - 1, fg),
           const SizedBox(width: 4),
           Flexible(
             child: Text(name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                    color: c, fontSize: size, fontWeight: FontWeight.w800)),
+                    color: fg, fontSize: size, fontWeight: FontWeight.w800)),
           ),
+          if (removable) ...[
+            const SizedBox(width: 8),
+            // 9×9 안에 선 굵기 1.6
+            SizedBox.square(
+                dimension: 9, child: SfIcon(CupertinoIcons.xmark, 10.3, fg)),
+          ],
         ],
       ),
     );

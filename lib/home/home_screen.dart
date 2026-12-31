@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:app_links/app_links.dart';
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 
 import '../core/board.dart';
@@ -32,11 +31,6 @@ import '../progression/daily.dart';
 import '../ranking/ranking_screen.dart';
 import '../settings/settings_screen.dart';
 import '../shop/shop_screen.dart';
-
-/// 그림 지뢰찾기 시험판 카드 — 스토어용 릴리스 빌드에는 보이지 않는다.
-/// TestFlight 시험판만 `--dart-define=PICTURE_TRIAL=true`로 켠다.
-const _showPictureTrial =
-    !kReleaseMode || bool.fromEnvironment('PICTURE_TRIAL');
 
 /// 시작 페이지 — Swift StartView 이식. 솔로 / 멀티 두 갈래 + 아이콘 행(가이드·랭킹·업적·내 정보·설정).
 /// 상단 바: 왼쪽 공지 종 + 선물함, 오른쪽 코인 칩 + 상점.
@@ -129,7 +123,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool get _hasUnclaimedMail => _gifts.any((g) => !_s.isMailClaimed(g.id));
 
   Future<void> _openShop(int tab) =>
-      presentSheet(context, (_) => ShopScreen(initialTab: tab));
+      presentFullScreen(context, (_) => ShopScreen(initialTab: tab));
 
   @override
   Widget build(BuildContext context) {
@@ -187,21 +181,21 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
       child: Row(
         children: [
-          _circleChip(t, CupertinoIcons.bell_fill, badge: _hasUnreadNotice,
+          _circleChip(t, CupertinoIcons.bell_fill, '공지사항', badge: _hasUnreadNotice,
               onTap: () async {
-            await presentSheet(context, (_) => const NoticeScreen());
+            await presentFullScreen(context, (_) => const NoticeScreen());
             if (mounted) setState(() {});
           }),
           const SizedBox(width: 8),
-          _circleChip(t, CupertinoIcons.gift_fill, badge: _hasUnclaimedMail,
+          _circleChip(t, CupertinoIcons.gift_fill, '선물함', badge: _hasUnclaimedMail,
               onTap: () async {
-            await presentSheet(context, (_) => const MailScreen());
+            await presentFullScreen(context, (_) => const MailScreen());
             if (mounted) setState(() {});
           }),
           const Spacer(),
           _coinChip(t),
           const SizedBox(width: 8),
-          _circleChip(t, CupertinoIcons.bag_fill, onTap: () => _openShop(0)),
+          _circleChip(t, CupertinoIcons.bag_fill, '상점', onTap: () => _openShop(0)),
         ],
       ),
     );
@@ -218,32 +212,41 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       );
 
-  Widget _circleChip(AppTheme t, IconData icon,
+  Widget _circleChip(AppTheme t, IconData icon, String label,
       {bool badge = false, required VoidCallback onTap}) {
-    return PlainButton(
-      onTap: () {
-        Haptics.tap();
-        onTap();
-      },
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(color: t.fill, shape: BoxShape.circle),
-            child: SfIcon(icon, 15, t.text),
-          ),
-          if (badge)
-            Positioned(right: -1, top: -1, child: _badgeDot(t, 9, 1.5)),
-        ],
+    return Semantics(
+      button: true,
+      label: badge ? '$label, 새 소식 있음' : label,
+      child: PlainButton(
+        onTap: () {
+          Haptics.tap();
+          onTap();
+        },
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(color: t.fill, shape: BoxShape.circle),
+              child: SfIcon(icon, 15, t.text),
+            ),
+            if (badge)
+              Positioned(right: -1, top: -1, child: _badgeDot(t, 9, 1.5)),
+          ],
+        ),
       ),
     );
   }
 
   /// 코인 칩 — 잔액을 보여주고, 누르면 충전 탭이 열린다.
   Widget _coinChip(AppTheme t) {
-    return PlainButton(
+    return Semantics(
+      button: true,
+      label: '코인 ${formatNumber(_s.coins)}개, 충전하기',
+      excludeSemantics: true,
+      onTap: () => _openShop(1),
+      child: PlainButton(
       onTap: () {
         Haptics.tap();
         _openShop(1);
@@ -271,6 +274,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
       ),
+      ),
     );
   }
 
@@ -281,15 +285,9 @@ class _HomeScreenState extends State<HomeScreen> {
       children: [
         const AppMineIcon(64),
         const SizedBox(height: 8),
-        Text('지뢰 찾기',
+        Text('지뢰찾기 아레나',
             style: TextStyle(
                 color: t.text, fontSize: 30, fontWeight: FontWeight.w800, fontFamily: roundedFont)),
-        const SizedBox(height: 8),
-        Text('플레이 모드를 선택하세요',
-            style: TextStyle(
-                color: t.textSecondary,
-                fontSize: 14,
-                fontWeight: FontWeight.w500)),
       ],
     );
   }
@@ -301,23 +299,23 @@ class _HomeScreenState extends State<HomeScreen> {
           _modeCard(t,
               emoji: '🎯',
               title: '솔로 플레이',
-              subtitle: '초급 · 중급 · 고급 난이도 도전',
+              subtitle: '초급 · 중급 · 고급 · 최고급',
               color: AppTheme.soloAccent,
               onTap: _pickSolo),
           const SizedBox(height: 12),
           _modeCard(t,
               emoji: '🏁',
               title: '멀티 플레이',
-              subtitle: '지뢰찾기 · 보물찾기 온라인 대전',
+              subtitle: '지뢰찾기 · 보물찾기 · 너에게 닿기를',
               color: AppTheme.multiAccent,
               onTap: () =>
                   presentFullScreen(context, (_) => const VersusMenuScreen())),
-          if (_showPictureTrial) ...[
+          if (showPictureTrial) ...[
             const SizedBox(height: 12),
             _modeCard(t,
                 emoji: '🖼️',
-                title: '그림 지뢰찾기',
-                subtitle: '시험판 · 다 풀면 그림이 나와요',
+                title: '지뢰 그림찾기',
+                subtitle: '지뢰찾기를 이용해서 그림 그리기',
                 color: AppTheme.itemPurple,
                 onTap: () => presentFullScreen(
                     context, (_) => const PictureListScreen())),
@@ -387,20 +385,20 @@ class _HomeScreenState extends State<HomeScreen> {
     return Row(
       children: [
         _iconButton(t, CupertinoIcons.book_fill, '가이드',
-            () => presentSheet(context, (_) => const GuideScreen())),
+            () => presentFullScreen(context, (_) => const GuideScreen())),
         const SizedBox(width: 12),
         _iconButton(t, sfTrophy, '랭킹',
-            () => presentSheet(context, (_) => const RankingScreen())),
+            () => presentFullScreen(context, (_) => const RankingScreen())),
         const SizedBox(width: 12),
         _iconButton(t, CupertinoIcons.rosette, '업적',
-            () => presentSheet(context, (_) => const AchievementsScreen()),
+            () => presentFullScreen(context, (_) => const AchievementsScreen()),
             badge: Daily.claimableCount > 0),
         const SizedBox(width: 12),
         _iconButton(t, CupertinoIcons.person_fill, '내 정보',
-            () => presentSheet(context, (_) => const ProfileScreen())),
+            () => presentFullScreen(context, (_) => const ProfileScreen())),
         const SizedBox(width: 12),
         _iconButton(t, CupertinoIcons.gear_alt_fill, '설정',
-            () => presentSheet(context, (_) => const SettingsScreen())),
+            () => presentFullScreen(context, (_) => const SettingsScreen())),
       ],
     );
   }
@@ -458,9 +456,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       color: t.text,
                       fontSize: 18,
                       fontWeight: FontWeight.bold)),
-              const SizedBox(height: 4),
-              Text('난이도를 선택하세요',
-                  style: TextStyle(color: t.textSecondary, fontSize: 13)),
               const SizedBox(height: 16),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),

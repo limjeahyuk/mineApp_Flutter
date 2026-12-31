@@ -1,40 +1,21 @@
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'local_store.dart';
 import 'theme.dart';
 
 /// SwiftUI 표현 방식을 흉내 내는 공용 UI 헬퍼.
-/// - `presentSheet`: `.sheet` (iOS 26 모양 시트, 아래로 끌어 닫기)
 /// - `presentFullScreen`: `.fullScreenCover`
 /// - `presentMediumSheet`: `.presentationDetents([.medium])` 반높이 시트
+/// - `showAskSheet`: 내용 높이만큼만 올라오는 묻는 시트
 /// - `PlainButton`: `.buttonStyle(.plain)` — 누르는 동안 살짝 흐려지는 버튼(물결 효과 없음)
-/// - `SheetScaffold`: 시트 안의 `NavigationStack` + inline 제목 + 우상단 "닫기"
 
 /// 시트 뒤를 어둡게 하는 정도(iOS 시스템 값).
 Color _dim(BuildContext c) => Colors.black
     .withValues(alpha: Theme.of(c).brightness == Brightness.dark ? 0.5 : 0.2);
-
-/// 상태바 바로 아래부터 화면 끝까지 차는 iOS 26 모양 시트.
-Future<T?> presentSheet<T>(BuildContext context, WidgetBuilder builder) {
-  return showModalBottomSheet<T>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
-    elevation: 0,
-    barrierColor: _dim(context),
-    constraints: const BoxConstraints(),
-    builder: (ctx) => ClipRSuperellipse(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(38)),
-      child: SizedBox(
-          width: double.infinity, height: double.infinity, child: builder(ctx)),
-    ),
-  );
-}
 
 Future<T?> presentFullScreen<T>(BuildContext context, WidgetBuilder builder) {
   return Navigator.of(context).push<T>(MaterialPageRoute<T>(
@@ -42,6 +23,171 @@ Future<T?> presentFullScreen<T>(BuildContext context, WidgetBuilder builder) {
     builder: builder,
   ));
 }
+
+/// [showAskSheet]의 버튼 — 누르면 시트가 닫히고 [value]를 돌려준다.
+class SheetAction<T> {
+  const SheetAction(this.label, this.value,
+      {this.color, this.ink, this.icon, this.spoken});
+  final String label;
+  final T value;
+
+  /// 버튼 색과 글씨 색. 없으면 회색 버튼.
+  final Color? color, ink;
+  final Widget? icon;
+
+  /// 화면 읽기 기능이 읽는 이름([label]과 다를 때).
+  final String? spoken;
+}
+
+/// 묻거나 알리는 바텀 시트(계정 삭제·테마 구매·공지·게임 중과 결과) — 내용만큼 올라온다.
+/// 길면 화면의 80%에서 멈추고 [child]만 스크롤되며, [head]와 버튼은 늘 보인다.
+/// 어두운 곳을 누르거나 아래로 끌면 null. [back]을 주면 꼭 골라야 하는 시트라 손잡이가 없고
+/// 그렇게 닫히지 않으며, 안드로이드 뒤로 가기는 [back]을 고른 것으로 친다.
+/// [backdrop]은 어두운 막과 시트 사이에 그린다(색종이).
+Future<T?> showAskSheet<T>(
+  BuildContext context, {
+  Widget? head,
+  required Widget child,
+  required double gap,
+  double bottom = 20,
+  T? back,
+  Widget? backdrop,
+  required List<SheetAction<T>> actions,
+}) =>
+    Navigator.of(context).push(_AskSheetRoute<T>(
+      backdrop: backdrop,
+      capturedThemes: InheritedTheme.capture(
+          from: context, to: Navigator.of(context).context),
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      modalBarrierColor: const Color(0x73000000),
+      barrierLabel: '닫기',
+      isDismissible: back == null,
+      enableDrag: back == null,
+      builder: (ctx) {
+        final t = AppTheme.of(ctx);
+        final screen = MediaQuery.sizeOf(ctx).height;
+        final inset = MediaQuery.viewPaddingOf(ctx).bottom;
+        final card = Container(
+          margin: const EdgeInsets.all(8),
+          // 낮은 가로 화면에서는 위아래 여백만 남긴다.
+          constraints: BoxConstraints(
+              maxHeight: screen < 500 ? screen - 16 : screen * 0.8),
+          child: ClipRSuperellipse(
+            borderRadius: BorderRadius.circular(32),
+            child: Material(
+              color: t.bg,
+              child: Padding(
+                // 안드로이드의 세 버튼 막대처럼 높은 막대는 버튼이 그 위로 올라오게 비킨다.
+                padding: EdgeInsets.fromLTRB(
+                    20, 8, 20, inset > 34 ? inset - 8 : bottom),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 36,
+                      height: 5,
+                      child: back != null
+                          ? null
+                          : DecoratedBox(
+                              decoration: SmoothBox(
+                                  color: t.border,
+                                  borderRadius: BorderRadius.circular(3))),
+                    ),
+                    const SizedBox(height: 15),
+                    if (head != null)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxHeight: screen * 0.35),
+                        child: SingleChildScrollView(child: head),
+                      ),
+                    Flexible(child: SingleChildScrollView(child: child)),
+                    SizedBox(height: gap),
+                    Row(spacing: 10, children: [
+                      for (final a in actions)
+                        Expanded(child: _sheetButton(ctx, t, a)),
+                    ]),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        final route = ModalRoute.of(ctx)!;
+        // 판을 빠르게 누르던 손이 막 올라오는 시트를 닫지 않게, 다 올라온 뒤부터 닫힌다.
+        return AnimatedBuilder(
+          animation: route.animation!,
+          child: card,
+          builder: (_, child) => PopScope<Object?>(
+            canPop: back == null && route.animation!.isCompleted,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop && back != null && route.isCurrent) {
+                Navigator.of(ctx).pop(back);
+              }
+            },
+            child: child!,
+          ),
+        );
+      },
+    ));
+
+/// 어두운 막 위, 시트 뒤에 [backdrop]을 그리는 바텀 시트.
+class _AskSheetRoute<T> extends ModalBottomSheetRoute<T> {
+  _AskSheetRoute({
+    required super.builder,
+    this.backdrop,
+    super.capturedThemes,
+    required super.isScrollControlled,
+    super.useSafeArea,
+    super.backgroundColor,
+    super.elevation,
+    super.modalBarrierColor,
+    super.barrierLabel,
+    super.isDismissible,
+    super.enableDrag,
+  });
+  final Widget? backdrop;
+
+  @override
+  Widget buildModalBarrier() => backdrop == null
+      ? super.buildModalBarrier()
+      : Stack(fit: StackFit.expand, children: [
+          super.buildModalBarrier(),
+          FadeTransition(
+              opacity: animation!, child: IgnorePointer(child: backdrop)),
+        ]);
+}
+
+Widget _sheetButton<T>(BuildContext sheet, AppTheme t, SheetAction<T> a) =>
+    Semantics(
+      button: true,
+      child: PlainButton(
+        // 닫히는 중에 또 눌러도 뒤 화면까지 닫지 않는다.
+        onTap: () {
+          if (ModalRoute.of(sheet)!.isCurrent) Navigator.of(sheet).pop(a.value);
+        },
+        child: Container(
+          height: 52,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          alignment: Alignment.center,
+          decoration: SmoothBox(
+              color: a.color ?? t.fill, borderRadius: BorderRadius.circular(14)),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [
+              ?a.icon,
+              Text(a.label,
+                  semanticsLabel: a.spoken,
+                  style: TextStyle(
+                      color: a.ink ?? t.text,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold)),
+            ]),
+          ),
+        ),
+      ),
+    );
 
 /// 반높이(medium) 시트 + 드래그 인디케이터 — 화면 가장자리에서 8pt 떠 있는 카드(iOS 26).
 Future<T?> presentMediumSheet<T>(BuildContext context, WidgetBuilder builder) {
@@ -100,94 +246,6 @@ Future<T?> presentMediumSheet<T>(BuildContext context, WidgetBuilder builder) {
       );
     },
   );
-}
-
-/// 시트 안의 내비게이션 바(inline 제목 + 우상단 "닫기") + 배경.
-class SheetScaffold extends StatelessWidget {
-  const SheetScaffold({
-    super.key,
-    required this.title,
-    required this.child,
-    this.onClose,
-    this.background,
-    this.closeLabel = '닫기',
-    this.leading,
-  });
-
-  final String title;
-  final Widget child;
-  final VoidCallback? onClose;
-  final Color? background;
-  final String closeLabel;
-  final Widget? leading;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = AppTheme.of(context);
-    return Material(
-      color: background ?? t.surface,
-      child: Column(
-        children: [
-          SizedBox(
-            width: double.infinity,
-            height: 70,
-            child: Stack(
-              alignment: const Alignment(0, 0.12),
-              children: [
-                Text(title,
-                    style: TextStyle(
-                        color: t.text,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600)),
-                if (leading != null)
-                  Positioned(left: 8, child: leading!),
-                Positioned(
-                  right: 16,
-                  top: 16,
-                  child: PlainButton(
-                    onTap: onClose ?? () => Navigator.of(context).maybePop(),
-                    child: GlassCapsule(
-                      child: Text(closeLabel,
-                          style: TextStyle(color: t.text, fontSize: 17)),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(child: child),
-        ],
-      ),
-    );
-  }
-}
-
-/// iOS 26 툴바 버튼의 유리 캡슐(높이 44).
-class GlassCapsule extends StatelessWidget {
-  const GlassCapsule({super.key, required this.child});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = AppTheme.of(context);
-    return Container(
-      height: 44,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: SmoothBox(
-        color: t.dark ? const Color(0xFF383838) : const Color(0xFFFAFAFA),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-            color: t.dark ? const Color(0xFF474747) : const Color(0xFFDADADA),
-            width: 0.7),
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black.withValues(alpha: t.dark ? 0.2 : 0.05),
-              blurRadius: 10)
-        ],
-      ),
-      child: Center(widthFactor: 1, child: child),
-    );
-  }
 }
 
 /// 판에서 쓰는 길게 누르기. 기본 인식기는 누름을 '처리한' 때부터 시간을 재서, 앱이 잠깐 멈춘
@@ -257,6 +315,54 @@ class _PlainButtonState extends State<PlainButton> {
       ),
     );
   }
+}
+
+/// 금색 버튼 위 글씨.
+const goldInk = Color.fromRGBO(51, 33, 0, 1);
+
+/// 줄 오른쪽의 둥근 버튼 모양(높이 36) — 상점 가격·칭호 가격.
+class Pill extends StatelessWidget {
+  const Pill(
+      {super.key,
+      required this.color,
+      required this.minWidth,
+      this.pad = 12,
+      required this.child});
+  final Color color;
+  final double minWidth, pad;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        constraints: BoxConstraints(minWidth: minWidth),
+        height: 36,
+        padding: EdgeInsets.symmetric(horizontal: pad),
+        decoration:
+            SmoothBox(color: color, borderRadius: BorderRadius.circular(18)),
+        child: Center(widthFactor: 1, child: child),
+      );
+}
+
+/// 코인 그림 + 숫자. 기본 크기는 [Pill] 안에 넣는 가격.
+class CoinLabel extends StatelessWidget {
+  const CoinLabel(this.text, this.color,
+      {super.key, this.icon = 15, this.gap = 5, this.size = 14});
+  final String text;
+  final Color color;
+  final double icon, gap, size;
+
+  @override
+  Widget build(BuildContext context) =>
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        CoinIcon(size: icon),
+        SizedBox(width: gap),
+        Text(text,
+            style: TextStyle(
+                color: color,
+                fontSize: size,
+                fontWeight: FontWeight.bold,
+                fontFamily: roundedFont)),
+      ]);
 }
 
 /// 하단/상단에 잠깐 떴다 사라지는 검은 캡슐 안내(Swift toast 패턴).
@@ -352,50 +458,24 @@ class ToastOverlay extends StatelessWidget {
   }
 }
 
-/// SwiftUI `.alert` 스타일 확인 대화상자(iOS 모양). 버튼은 (라벨, 파괴적 여부, 값).
-Future<T?> showAppAlert<T>(
-  BuildContext context, {
-  required String title,
-  String? message,
-  required List<AlertAction<T>> actions,
-}) {
-  return showCupertinoDialog<T>(
-    context: context,
-    barrierDismissible: false,
-    builder: (ctx) => CupertinoAlertDialog(
-      title: Text(title),
-      content: message == null ? null : Text(message),
-      actions: [
-        // iOS(SwiftUI role: .cancel)처럼 취소는 두 개면 왼쪽, 세 개 이상(세로 배열)이면 맨 아래.
-        for (final a in [
-          if (actions.length < 3) ...actions.where((a) => a.isCancel),
-          ...actions.where((a) => !a.isCancel),
-          if (actions.length >= 3) ...actions.where((a) => a.isCancel),
-        ])
-          CupertinoDialogAction(
-            isDestructiveAction: a.destructive,
-            isDefaultAction: a.isCancel,
-            onPressed: () => Navigator.of(ctx).pop(a.value),
-            child: Text(a.label),
-          ),
-      ],
-    ),
-  );
-}
-
-class AlertAction<T> {
-  const AlertAction(this.label, this.value,
-      {this.destructive = false, this.isCancel = false});
-  final String label;
-  final T? value;
-  final bool destructive;
-  final bool isCancel;
-}
-
 /// 시간 라벨 — 60초 미만은 "X초", 그 이상은 "M:SS" (Swift winTimeLabel/timeLabel).
 String timeLabel(int sec) => sec < 60
     ? '$sec초'
     : '${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')}';
+
+/// 이름 뒤에 붙는 '와/과' — 마지막 글자에 받침이 있으면 '과'. 숫자·영어는 읽는 소리로 고른다.
+String withWa(String name) {
+  if (name.isEmpty) return name;
+  final last = name.toLowerCase().codeUnitAt(name.length - 1);
+  final closed = last >= 0xAC00 && last <= 0xD7A3
+      ? (last - 0xAC00) % 28 != 0
+      : '013678lmnr'.contains(String.fromCharCode(last));
+  return '$name${closed ? '과' : '와'}';
+}
+
+/// 코인이 모자랄 때 구매 창 대신 띄우는 안내.
+String coinShortMessage(int cost) =>
+    '코인이 ${formatNumber(cost - LocalStore.shared.coins)}개 모자라요';
 
 /// 천 단위 콤마(Swift `.formatted()`).
 String formatNumber(int n) {
@@ -417,36 +497,6 @@ void setAppOrientation({bool allowLandscape = false}) {
           DeviceOrientation.landscapeRight,
         ]
       : const [DeviceOrientation.portraitUp]);
-}
-
-/// SwiftUI `.confirmationDialog` — iOS 액션 시트. 확인 버튼을 누르면 true.
-Future<bool> showConfirmSheet(
-  BuildContext context, {
-  required String title,
-  required String message,
-  required String confirmLabel,
-  bool destructive = false,
-}) async {
-  final r = await showCupertinoModalPopup<bool>(
-    context: context,
-    builder: (ctx) => CupertinoActionSheet(
-      title: Text(title),
-      message: Text(message),
-      actions: [
-        CupertinoActionSheetAction(
-          isDestructiveAction: destructive,
-          onPressed: () => Navigator.of(ctx).pop(true),
-          child: Text(confirmLabel),
-        ),
-      ],
-      cancelButton: CupertinoActionSheetAction(
-        isDefaultAction: true,
-        onPressed: () => Navigator.of(ctx).pop(false),
-        child: const Text('취소'),
-      ),
-    ),
-  );
-  return r ?? false;
 }
 
 /// SwiftUI `Picker(.segmented)` — iOS 26 캡슐 세그먼트 컨트롤(높이 32).
@@ -567,9 +617,14 @@ class AppSwitch extends StatelessWidget {
 /// 얇은 캡슐 진행 바(Swift progressBar).
 class CapsuleProgress extends StatelessWidget {
   const CapsuleProgress(
-      {super.key, required this.fraction, required this.color, this.height = 6});
+      {super.key,
+      required this.fraction,
+      required this.color,
+      this.track,
+      this.height = 6});
   final double fraction;
   final Color color;
+  final Color? track; // 막대 바탕 — 카드(t.fill) 위에서는 더 진한 색을 넘긴다
   final double height;
 
   @override
@@ -582,7 +637,7 @@ class CapsuleProgress extends StatelessWidget {
           children: [
             Container(
                 decoration: SmoothBox(
-                    color: t.fill,
+                    color: track ?? t.fill,
                     borderRadius: BorderRadius.circular(height))),
             Container(
               width: c.maxWidth * fraction.clamp(0.0, 1.0),

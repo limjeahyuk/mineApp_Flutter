@@ -9,9 +9,10 @@ import 'multiplayer.dart';
 /// 봇전 전용 서비스 — 오프라인에서 봇과 대결한다. Swift BotMatchService 이식.
 /// 봇은 정답을 보지 않고 [BotSolver]로 화면에 보이는 숫자만 보고 푼다(막히면 찍어서 질 수도 있음).
 /// - 스피드: 봇이 같은 시드의 자기 보드를 직접 푼다. 찍어야 할 땐 항상 안전한 칸을 골라 탈락하지 않는다.
+///   사람이 지뢰를 밟으면 [suddenSeconds]초 안에 그 진행도를 넘는지로 정해진다.
 /// - 지뢰 대결: 봇이 같은 보드의 '미러'(botModel)를 직접 플레이. 봇이 연 칸/꽂은 깃발은
 ///   onRemoteBoard로 사람 화면 공유 보드에 반영되고, 사람의 동작은 pushReveal/pushFlag로
-///   봇 미러에 반영된다. 막히면 찍는다(터지면 감점).
+///   봇 미러에 반영된다. 막히면 찍는다(터지면 사람이 +1점).
 /// - 합동: 봇 파트너가 같은 보드를 함께 푼다(확정 안전 칸만 열고, 확정 지뢰엔 깃발로 표시. 찍지 않음).
 class BotMatchService extends MatchService {
   BotMatchService({required this.rule});
@@ -26,18 +27,35 @@ class BotMatchService extends MatchService {
   GameModel? _botModel;
   final Set<int> _knownMines = {}; // 스피드: 봇이 머릿속으로 확정한 지뢰(깃발은 안 꽂음)
   Timer? _moveTimer;
+  Timer? _suddenTimer; // 스피드: 사람이 지뢰를 밟은 뒤 봇에게 남은 시간
+  double _toBeat = double.infinity; // 그때 넘어야 하는 사람의 진행도
   bool _stopped = false;
   final Set<int> _humanFlags = {};
   double _flagBias = 0.45;
 
   static const _names = ['스윕봇', '마인봇', '지뢰봇', '디텍터봇', '클리어봇', '비프봇'];
 
+  /// 시작 칸을 열자마자 판이 반 넘게 풀려 있지 않은 시드를 고른다(초급은 여섯 판에 다섯 판이 그렇다).
+  /// 못 찾으면 마지막 것을 그대로 쓴다.
+  static int fairSeed(Difficulty d, Random rng) {
+    final g = GameModel()..difficulty = d;
+    var seed = 0;
+    for (var i = 0; i < 60; i++) {
+      seed = rng.nextInt(0x7FFFFFFF);
+      g.startSeededGame(seed, safeR: d.rows ~/ 2, safeC: d.cols ~/ 2);
+      final open = g.grid.expand((r) => r).where((c) => c.isRevealed).length;
+      if (open * 2 <= d.rows * d.cols - d.mineCount) break;
+    }
+    g.dispose();
+    return seed;
+  }
+
   // ── 매칭(봇은 즉시 성사) ──
   @override
   Future<MatchInfo> find(Difficulty difficulty, RaceRule _) async {
     await Future<void>.delayed(const Duration(milliseconds: 1200)); // 매칭 연출
     final info = MatchInfo(
-      seed: _rng.nextInt(0x7FFFFFFF),
+      seed: fairSeed(difficulty, _rng),
       difficulty: difficulty,
       safeR: difficulty.rows ~/ 2,
       safeC: difficulty.cols ~/ 2,
@@ -79,7 +97,24 @@ class BotMatchService extends MatchService {
       required RacerPhase phase,
       required int elapsed,
       required int score}) {
-    // 봇은 사람 진행을 공유 보드로 직접 보므로 별도 처리 없음.
+    // 봇은 사람 진행을 공유 보드로 직접 본다 — 스피드에서 사람이 지뢰를 밟은 것만 챙긴다.
+    final m = _botModel;
+    if (rule != RaceRule.speed || phase != RacerPhase.lost || m == null) return;
+    _toBeat = progress;
+    if (_botProgress(m) > progress) return _endSpeed(RacerPhase.won);
+    _suddenTimer = Timer(const Duration(seconds: suddenSeconds),
+        () => _endSpeed(RacerPhase.lost));
+  }
+
+  /// 스피드 결과를 알리고 봇을 멈춘다.
+  void _endSpeed(RacerPhase phase) {
+    final m = _botModel;
+    if (_stopped || m == null) return;
+    _stopped = true;
+    _moveTimer?.cancel();
+    _suddenTimer?.cancel();
+    onOpponent?.call(OpponentStatus(
+        progress: _botProgress(m), phase: phase, elapsed: m.elapsed));
   }
 
   // 사람의 공유 보드 동작을 봇 미러에 반영.
@@ -88,7 +123,21 @@ class BotMatchService extends MatchService {
     final m = _botModel;
     if (!rule.sharesBoard || m == null) return;
     m.applySharedState(SharedBoardState(
-        revealed: safe, exploded: exploded, oppFlags: _humanFlags.toList()));
+        revealed: safe,
+        exploded: exploded,
+        myFlags: _botFlags(m),
+        oppFlags: _humanFlags.toList(),
+        oppRemoved: m.oppRemoved));
+  }
+
+  @override
+  void pushFlagRemoval(int index) {
+    final m = _botModel;
+    if (m == null) return;
+    m.applySharedState(SharedBoardState(
+        myFlags: _botFlags(m)..remove(index),
+        oppFlags: _humanFlags.toList(),
+        oppRemoved: [...m.oppRemoved, index]));
   }
 
   @override
@@ -108,14 +157,24 @@ class BotMatchService extends MatchService {
         }
       }
     }
-    m.applySharedState(SharedBoardState(oppFlags: _humanFlags.toList()));
+    m.applySharedState(SharedBoardState(
+        myFlags: _botFlags(m),
+        oppFlags: _humanFlags.toList(),
+        oppRemoved: m.oppRemoved));
   }
+
+  List<int> _botFlags(GameModel m) => [
+        for (var r = 0; r < m.rows; r++)
+          for (var c = 0; c < m.cols; c++)
+            if (m.grid[r][c].flagOwner == FlagOwner.me) r * m.cols + c
+      ];
 
   @override
   void leave() {
     _stopped = true;
     _moveTimer?.cancel();
     _moveTimer = null;
+    _suddenTimer?.cancel();
     _botModel?.dispose();
     _botModel = null;
     _humanFlags.clear();
@@ -129,6 +188,8 @@ class BotMatchService extends MatchService {
     m.startSeededGame(info.seed, safeR: info.safeR, safeC: info.safeC);
     _botModel = m;
     _knownMines.clear();
+    _suddenTimer?.cancel();
+    _toBeat = double.infinity;
     _moveTimer = Timer(
       const Duration(milliseconds: 1500),
       () => _speedStep(info),
@@ -158,6 +219,7 @@ class BotMatchService extends MatchService {
     _moveTimer = Timer(Duration(milliseconds: (think * 1000).round()), () {
       if (_stopped || _botModel != m || m.state != GameState.playing) return;
       m.reveal(move.r, move.c);
+      if (_botProgress(m) > _toBeat) return _endSpeed(RacerPhase.won);
       final phase = switch (m.state) {
         GameState.won => RacerPhase.won,
         GameState.lost => RacerPhase.lost,
@@ -283,7 +345,7 @@ class BotMatchService extends MatchService {
   }
 
   /// 봇 한 수 — 사람처럼 둔다. 확정 지뢰는 flagBias 확률로 차지, 아니면 안전 칸을 연다.
-  /// 확정 수가 없으면 가장 덜 위험해 보이는 칸을 찍는다(지뢰면 터져서 감점).
+  /// 확정 수가 없으면 가장 덜 위험해 보이는 칸을 찍는다(지뢰면 터져서 사람이 +1점).
   void _botActOnce(GameModel m) {
     final info = _info;
     if (info == null) return;
@@ -323,7 +385,7 @@ class BotMatchService extends MatchService {
     final m = _botModel;
     if (m == null) return;
     final revealed = <int>[];
-    final exploded = <int>[];
+    final exploded = <int>[], humanExploded = <int>[];
     final oppFlags = <int>[];
     var openedSafe = 0;
     for (var r = 0; r < m.rows; r++) {
@@ -333,6 +395,7 @@ class BotMatchService extends MatchService {
         if (cell.isRevealed) {
           if (cell.exploded) {
             exploded.add(idx);
+            if (cell.explodedBy == FlagOwner.opponent) humanExploded.add(idx);
           } else {
             revealed.add(idx);
             openedSafe += 1;
@@ -343,7 +406,12 @@ class BotMatchService extends MatchService {
       }
     }
     onRemoteBoard?.call(SharedBoardState(
-        revealed: revealed, exploded: exploded, oppFlags: oppFlags));
+        revealed: revealed,
+        exploded: exploded,
+        myExploded: humanExploded,
+        myFlags: _humanFlags.toList(),
+        oppFlags: oppFlags,
+        myRemoved: m.oppRemoved)); // 봇은 사람 깃발을 빼지 않는다
     final total = m.rows * m.cols - m.difficulty.mineCount;
     final progress = total > 0 ? (openedSafe / total).clamp(0.0, 1.0) : 0.0;
     onOpponent?.call(OpponentStatus(

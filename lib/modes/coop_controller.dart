@@ -8,11 +8,12 @@ import '../core/local_store.dart';
 import '../core/types.dart';
 import '../multiplayer/multiplayer.dart';
 import '../ranking/ranking_service.dart';
+import 'sound_wave.dart';
 import 'touch_model.dart';
 
 enum CoopFlow { searching, racing, finished }
 
-/// 확성기 핑 — mine=true면 내가 울린 것(확인 배너), false면 파트너가 울린 것(방향 화살표).
+/// 확성기 핑 — mine=true면 내가 울린 것(확인 문구), false면 파트너가 울린 것(소리 물결).
 class TouchPing {
   TouchPing(this.id, this.r, this.c, {this.mine = false});
   final int id;
@@ -38,7 +39,7 @@ class CoopController extends ChangeNotifier {
     game.onPushFlag = (i, set) => service.pushFlag(i, set: set);
     game.onMineHitPenalty = service.pushFlagPenalty;
     game.onMegaphone = (idx) {
-      service.pushPing(idx); // 파트너 화면에 방향 화살표로 알림
+      service.pushPing(idx); // 파트너 화면에 소리 물결로 알림
       _showPing(idx, mine: true); // 울린 나에게도 확인 표시
     };
     service.onRemoteBoard = (b) => game.applyRemote(b);
@@ -200,7 +201,7 @@ class CoopController extends ChangeNotifier {
     pings.add(p);
     mine ? Haptics.success() : Haptics.tap();
     notifyListeners();
-    Timer(const Duration(seconds: 5), () {
+    Timer(SoundWave.duration, () {
       if (_disposed) return;
       pings.removeWhere((x) => x.id == p.id);
       notifyListeners();

@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart' hide Title;
 
@@ -5,6 +8,8 @@ import '../core/haptics.dart';
 import '../core/local_store.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
+import '../game/game_header.dart';
+import '../shop/shop_screen.dart';
 import 'daily.dart';
 import 'title.dart';
 
@@ -24,6 +29,9 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   final _toast = ToastController();
   _Tab _tab = _Tab.challenges;
 
+  /// 칭호를 산 직후 잠깐 — 구매 버튼을 두 번 눌러도 바로 떼거나 다른 것을 사지 않게 한다.
+  Timer? _justBought;
+
   /// 일일 도전과제(코인 보상) 강조색 — 황금지뢰 금색.
   static const _goldAccent = Color.fromRGBO(245, 194, 61, 1);
 
@@ -36,6 +44,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
 
   @override
   void dispose() {
+    _justBought?.cancel();
     _toast.dispose();
     super.dispose();
   }
@@ -43,8 +52,13 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
-    return SheetScaffold(
+    // 토스트는 화면 맨 아래에서 74 위.
+    final toastBottom = max(0.0, 74 - MediaQuery.paddingOf(context).bottom);
+    return PageScaffold(
       title: '업적',
+      trailing: CoinChip(
+          onTap: () => presentFullScreen(
+              context, (_) => const ShopScreen(initialTab: 1))),
       child: Stack(
         children: [
           ListenableBuilder(
@@ -64,7 +78,10 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                   const SizedBox(height: 14),
                   Expanded(
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.only(bottom: 24),
+                      key: ValueKey(_tab), // 탭마다 맨 위에서 시작
+                      physics: _KeepPlace(() => _justBought != null),
+                      // 끝까지 내리면 마지막 글이 토스트 바로 위에서 끝난다.
+                      padding: const EdgeInsets.only(bottom: 122),
                       child: _tab == _Tab.challenges
                           ? _challengesSection(t)
                           : _titlesSection(t),
@@ -74,7 +91,9 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               ),
             ),
           ),
-          ToastOverlay(controller: _toast, padding: const EdgeInsets.only(bottom: 12)),
+          ToastOverlay(
+              controller: _toast,
+              padding: EdgeInsets.fromLTRB(16, 0, 16, toastBottom)),
         ],
       ),
     );
@@ -90,34 +109,21 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         ],
       );
 
-  Widget _sectionHeader(AppTheme t, String title, {bool coins = false}) {
-    return Row(
-      children: [
-        Text(title,
+  Widget _sectionHeader(AppTheme t, String title) => Align(
+        alignment: Alignment.centerLeft,
+        child: Text(title,
             style: TextStyle(
                 color: t.textSecondary,
                 fontSize: 13,
                 fontWeight: FontWeight.w600)),
-        const Spacer(),
-        if (coins) ...[
-          const CoinIcon(size: 13),
-          const SizedBox(width: 4),
-          Text(formatNumber(_s.coins),
-              style: TextStyle(
-                  color: t.textSecondary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold)),
-        ],
-      ],
-    );
-  }
+      );
 
   Widget _dailySection(AppTheme t) {
     final today = DailyChallenge.forDay(LocalStore.todayKey());
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _sectionHeader(t, '오늘의 도전과제', coins: true),
+        _sectionHeader(t, '오늘의 도전과제'),
         for (final c in today) ...[
           const SizedBox(height: 10),
           _dailyRow(t, c),
@@ -146,7 +152,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: SmoothBox(
-        color: fill ?? t.fill.withValues(alpha: 0.5),
+        color: fill ?? t.fill,
         borderRadius: BorderRadius.circular(14),
         border: stroke == null ? null : Border.all(color: stroke, width: 1.2),
       ),
@@ -161,7 +167,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
       Row(
         children: [
           _iconCircle(_goldAccent, s.done, c.icon,
-              s.done ? _goldAccent : t.textSecondary),
+              s.done ? t.readable(_goldAccent) : t.textSecondary),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -188,7 +194,8 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 else ...[
                   CapsuleProgress(
                       fraction: s.target > 0 ? s.current / s.target : 0,
-                      color: _goldAccent),
+                      color: _goldAccent,
+                      track: t.fillElevated),
                   const SizedBox(height: 5),
                   Text('${s.current} / ${s.target}',
                       style: TextStyle(
@@ -254,20 +261,20 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     );
   }
 
-  Widget _rarityTag(TitleRarity r) => Container(
+  Widget _rarityTag(AppTheme t, TitleRarity r) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: SmoothBox(
             color: r.color.withValues(alpha: 0.15),
             borderRadius: BorderRadius.circular(100)),
         child: Text(r.label,
             style: TextStyle(
-                color: r.color, fontSize: 9, fontWeight: FontWeight.bold)),
+                color: t.readable(r.color), fontSize: 9, fontWeight: FontWeight.bold)),
       );
 
   Widget _achievementRow(AppTheme t, Title x) {
     final done = _s.isTitleOwned(x.id);
     final masked = x.hidden && !done;
-    final accent = done ? x.rarity.color : t.textSecondary;
+    final accent = done ? t.readable(x.rarity.color) : t.textSecondary;
     final goal = x.source.goal;
     return _rowCard(
       t,
@@ -287,27 +294,30 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(children: [
-                  Flexible(
-                    child: Text(masked ? '???' : x.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            color: t.text,
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold)),
+                  Expanded(
+                    child: Row(children: [
+                      Flexible(
+                        child: Text(masked ? '???' : x.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                color: t.text,
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold)),
+                      ),
+                      if (!masked) ...[
+                        const SizedBox(width: 6),
+                        _rarityTag(t, x.rarity)
+                      ],
+                    ]),
                   ),
-                  if (!masked) ...[
-                    const SizedBox(width: 6),
-                    _rarityTag(x.rarity)
-                  ],
-                  const Spacer(),
                   if (done)
                     Row(children: [
-                      SfIcon(CupertinoIcons.checkmark_seal_fill, 11, x.rarity.color),
+                      SfIcon(CupertinoIcons.checkmark_seal_fill, 11, accent),
                       const SizedBox(width: 3),
                       Text('획득',
                           style: TextStyle(
-                              color: x.rarity.color,
+                              color: accent,
                               fontSize: 11,
                               fontWeight: FontWeight.bold)),
                     ]),
@@ -322,7 +332,8 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                     final p = goalProgress(goal);
                     return CapsuleProgress(
                         fraction: p.target > 0 ? p.current / p.target : 0,
-                        color: x.rarity.color);
+                        color: x.rarity.color,
+                        track: t.fillElevated);
                   }),
                   const SizedBox(height: 4),
                   Text(goalDisplay(goal),
@@ -343,7 +354,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
 
   Widget _titlesSection(AppTheme t) => Column(
         children: [
-          _sectionHeader(t, '내 칭호', coins: true),
+          _sectionHeader(t, '내 칭호'),
           const SizedBox(height: 12),
           _previewCard(t),
           for (final x in Title.all) ...[
@@ -360,39 +371,45 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     final name = _s.equippedTitleName;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 16),
+      padding: const EdgeInsets.only(top: 16),
       decoration: SmoothBox(
           color: t.fill, borderRadius: BorderRadius.circular(16)),
       child: Column(
         children: [
-          Text('이렇게 보여요',
-              style: TextStyle(
-                  color: t.textSecondary,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
           Text(_s.nickname,
               style: TextStyle(
                   color: t.text, fontSize: 18, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
           if (name.isEmpty)
-            Text('칭호 미착용',
-                style: TextStyle(color: t.textTertiary, fontSize: 12))
-          else ...[
-            TitleBadge(name: name, size: 11),
-            const SizedBox(height: 8),
-            PlainButton(
-              onTap: () {
-                _s.equip(null);
-                Haptics.tap();
-              },
-              child: Text('칭호 떼기',
-                  style: TextStyle(
-                      color: t.textSecondary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600)),
-            ),
-          ],
+            Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 16),
+              child: Text('칭호 미착용',
+                  style: TextStyle(color: t.textTertiary, fontSize: 12)),
+            )
+          else
+            Stack(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
+                child: TitleBadge(name: name, size: 11, removable: true),
+              ),
+              // ×가 작아서 누르는 자리만 44×44로 얹는다.
+              Positioned(
+                right: 0,
+                top: 0,
+                width: 44,
+                height: 44,
+                child: Semantics(
+                  button: true,
+                  label: '칭호 떼기',
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      _s.equip(null);
+                      Haptics.tap();
+                    },
+                  ),
+                ),
+              ),
+            ]),
         ],
       ),
     );
@@ -401,11 +418,11 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   String _sourceText(Title x) {
     switch (x.source.kind) {
       case TitleSourceKind.starter:
-        return '${x.rarity.label} · 기본 제공';
+        return '기본 제공';
       case TitleSourceKind.achievement:
-        return '${x.rarity.label} · 도전과제 보상 — ${x.hint}';
+        return x.hint;
       case TitleSourceKind.purchase:
-        return '${x.rarity.label} · 코인 구매';
+        return x.hint;
     }
   }
 
@@ -413,59 +430,57 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     final owned = _s.isTitleOwned(x.id);
     final equipped = owned && _s.equippedTitleId == x.id;
     final masked = x.hidden && !owned;
-    return PlainButton(
-      onTap: () => _tapTitle(x),
-      child: _rowCard(
-        t,
-        fill: equipped
-            ? x.rarity.color.withValues(alpha: 0.14)
-            : t.fill.withValues(alpha: 0.5),
-        stroke: equipped ? x.rarity.color.withValues(alpha: 0.6) : null,
-        Row(
-          children: [
-            _iconCircle(
-                x.rarity.color,
-                owned,
-                masked
-                    ? CupertinoIcons.question
-                    : (owned ? CupertinoIcons.rosette : CupertinoIcons.lock_fill),
-                owned ? x.rarity.color : t.textSecondary,
-                size: 40,
-                iconSize: 16),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(children: [
-                    Flexible(
-                      child: Text(masked ? '???' : x.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              color: t.text,
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold)),
-                    ),
-                    if (!masked) ...[
-                      const SizedBox(width: 6),
-                      _rarityTag(x.rarity)
-                    ],
-                  ]),
-                  const SizedBox(height: 3),
-                  SfText(masked ? '히든 칭호' : _sourceText(x),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: t.textTertiary, fontSize: 11)),
-                ],
-              ),
+    final row = _rowCard(
+      t,
+      fill: equipped ? x.rarity.color.withValues(alpha: 0.14) : null,
+      stroke: equipped ? x.rarity.color.withValues(alpha: 0.6) : null,
+      Row(
+        children: [
+          _iconCircle(
+              x.rarity.color,
+              owned,
+              masked
+                  ? CupertinoIcons.question
+                  : (owned ? CupertinoIcons.rosette : CupertinoIcons.lock_fill),
+              owned ? t.readable(x.rarity.color) : t.textSecondary,
+              size: 40,
+              iconSize: 16),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Flexible(
+                    child: Text(masked ? '???' : x.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            color: t.text,
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold)),
+                  ),
+                  if (!masked) ...[
+                    const SizedBox(width: 6),
+                    _rarityTag(t, x.rarity)
+                  ],
+                ]),
+                const SizedBox(height: 3),
+                SfText(masked ? '히든 칭호' : _sourceText(x),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: t.textTertiary, fontSize: 11)),
+              ],
             ),
-            const SizedBox(width: 8),
-            _trailing(t, x, owned, equipped),
-          ],
-        ),
+          ),
+          const SizedBox(width: 8),
+          _trailing(t, x, owned, equipped),
+        ],
       ),
     );
+    // 코인 칭호는 사기 전까지 가격 버튼만 눌린다(확인 창이 없어서).
+    if (!owned && x.purchaseCost != null) return row;
+    return PlainButton(onTap: () => _tapTitle(x), child: row);
   }
 
   Widget _trailing(AppTheme t, Title x, bool owned, bool equipped) {
@@ -488,22 +503,29 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     final cost = x.purchaseCost;
     if (cost != null) {
       final affordable = _s.coins >= cost;
-      return Row(mainAxisSize: MainAxisSize.min, children: [
-        const CoinIcon(size: 12),
-        const SizedBox(width: 3),
-        Text(formatNumber(cost),
-            style: TextStyle(
-                color: affordable ? t.text : t.textTertiary,
-                fontSize: 12,
-                fontWeight: FontWeight.bold)),
-      ]);
+      final price = formatNumber(cost);
+      return Semantics(
+        button: true,
+        label: '${x.name} 칭호 사기, $price코인',
+        excludeSemantics: true,
+        onTap: () => _buy(x),
+        child: PlainButton(
+          onTap: () => _buy(x),
+          child: Pill(
+              color: affordable ? AppTheme.gold : t.fillElevated,
+              minWidth: 82,
+              pad: 8, // 1,000과 5,000의 폭이 같도록
+              child: CoinLabel(price, affordable ? goldInk : t.textSecondary)),
+        ),
+      );
     }
-    return SfIcon(CupertinoIcons.lock_fill, 12, t.textTertiary);
+    return const SizedBox.shrink(); // 왼쪽 자물쇠로 충분하다
   }
 
   // MARK: - 동작
 
-  Future<void> _tapTitle(Title x) async {
+  void _tapTitle(Title x) {
+    if (_justBought != null) return;
     final owned = _s.isTitleOwned(x.id);
     if (owned && _s.equippedTitleId == x.id) {
       _s.equip(null); // 한 번 더 누르면 떼기
@@ -511,14 +533,6 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     } else if (owned) {
       _s.equip(x.id);
       Haptics.tap();
-    } else if (x.purchaseCost != null) {
-      final cost = x.purchaseCost!;
-      final ok = await showConfirmSheet(context,
-          title: '칭호 구매',
-          message:
-              '‘${x.name}’ 칭호를 ${formatNumber(cost)}코인에 구매합니다.\n지금 ${formatNumber(_s.coins)}코인 보유 중이에요.',
-          confirmLabel: '${formatNumber(cost)}코인에 구매');
-      if (ok) _buy(x);
     } else {
       Haptics.warning();
       _toast.show(x.hidden
@@ -527,14 +541,16 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     }
   }
 
+  /// 확인 창 없이 바로 사고 착용한다.
   void _buy(Title x) {
-    final cost = x.purchaseCost;
-    if (cost == null) return;
+    if (_justBought != null) return;
+    final cost = x.purchaseCost!;
     if (_s.coins < cost) {
       Haptics.error();
-      _toast.show('코인이 부족해요 · 상점에서 충전할 수 있어요');
+      _toast.show(coinShortMessage(cost));
       return;
     }
+    _justBought = Timer(const Duration(seconds: 1), () => _justBought = null);
     if (_s.purchaseTitle(x.id)) {
       Haptics.success();
       _toast.show('‘${x.name}’ 칭호를 착용했어요!');
@@ -547,6 +563,34 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     Haptics.success();
     _toast.show('일일 보상 +$reward 코인을 받았어요!');
   }
+}
+
+/// [keep]인 동안 위쪽 내용의 높이가 바뀌어도 보던 줄을 제자리에 둔다
+/// (칭호를 사면 맨 위 카드에 칭호가 생겨 목록이 밀린다).
+class _KeepPlace extends ScrollPhysics {
+  const _KeepPlace(this.keep, {super.parent});
+  final bool Function() keep;
+
+  @override
+  _KeepPlace applyTo(ScrollPhysics? ancestor) =>
+      _KeepPlace(keep, parent: buildParent(ancestor));
+
+  @override
+  double adjustPositionForNewDimensions({
+    required ScrollMetrics oldPosition,
+    required ScrollMetrics newPosition,
+    required bool isScrolling,
+    required double velocity,
+  }) =>
+      keep()
+          ? newPosition.pixels +
+              newPosition.maxScrollExtent -
+              oldPosition.maxScrollExtent
+          : super.adjustPositionForNewDimensions(
+              oldPosition: oldPosition,
+              newPosition: newPosition,
+              isScrolling: isScrolling,
+              velocity: velocity);
 }
 
 /// 새 칭호를 얻었을 때 화면 상단에 잠깐 뜨는 배너(Swift TitleUnlockBanner).
@@ -606,7 +650,7 @@ class TitleUnlockBanner extends StatelessWidget {
                     borderRadius: BorderRadius.circular(100)),
                 child: Text(title.rarity.label,
                     style: TextStyle(
-                        color: c, fontSize: 10, fontWeight: FontWeight.bold)),
+                        color: t.readable(c), fontSize: 10, fontWeight: FontWeight.bold)),
               ),
             ],
           ),

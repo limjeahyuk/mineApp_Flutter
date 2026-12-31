@@ -6,8 +6,11 @@ import 'package:share_plus/share_plus.dart';
 import '../core/haptics.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
+import '../game/result_popup.dart';
+import '../game/game_header.dart';
 import '../progression/title.dart';
 import 'multiplayer.dart';
+import 'waiting_board.dart';
 
 /// 대전·보물·협동 화면이 함께 쓰는 Swift MultiplayerView 계열 UI 조각.
 
@@ -36,56 +39,95 @@ class InviteLink {
   }
 }
 
-/// 원형 아이콘 버튼(✕ 등) — 38×38, fill 바탕.
-class CircleIconButton extends StatelessWidget {
-  const CircleIconButton(
-      {super.key, required this.icon, required this.onTap, this.size = 38});
-  final IconData icon;
-  final VoidCallback onTap;
-  final double size;
+/// 판이 끝나기 전에 나갈 때 묻는 시트. 나가겠다고 하면 true, 그냥 닫으면 계속하기.
+Future<bool> confirmLeaveMatch(BuildContext context, String message) async =>
+    await showGameSheet<bool>(context,
+        emoji: '👋',
+        title: '지금 나갈까요?',
+        detail: SheetNote(message),
+        buttons: const [('나가기', true), ('계속하기', false)]) ??
+    false;
 
-  @override
-  Widget build(BuildContext context) {
-    final t = AppTheme.of(context);
-    return PlainButton(
-      onTap: onTap,
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(color: t.fill, shape: BoxShape.circle),
-        child: SfIcon(icon, 16, t.textSecondary, bold: true),
-      ),
-    );
-  }
+/// 묻는 창이 떠 있어도 [context]의 게임 화면까지 함께 닫는다.
+void closeMatchScreen(BuildContext context) {
+  final nav = Navigator.of(context), route = ModalRoute.of(context);
+  nav.popUntil((r) => r == route);
+  nav.pop();
 }
 
-/// 원형 깃발 모드 토글 — 켜지면 빨강.
+/// 보물찾기(대전·혼자 연습)의 맨 윗줄 — 자리는 지뢰찾기 대전과 같고, 오른쪽에 깃발 버튼이 있다.
+class RaceTopBar extends StatelessWidget {
+  const RaceTopBar(
+      {super.key,
+      required this.title,
+      required this.onBack,
+      required this.flagMode,
+      required this.onFlag});
+  final String title;
+  final VoidCallback onBack, onFlag;
+  final bool flagMode;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
+        child: TopBar(
+          title: title,
+          backLabel: '나가기',
+          onBack: onBack,
+          trailing: Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: CircleFlagToggle(on: flagMode, onTap: onFlag),
+          ),
+        ),
+      );
+}
+
+/// 원형 깃발 모드 토글 — 켜지면 빨강. [floating]이면 판 위에 떠 있는 큰 버튼.
 class CircleFlagToggle extends StatelessWidget {
-  const CircleFlagToggle({super.key, required this.on, required this.onTap});
-  final bool on;
+  const CircleFlagToggle(
+      {super.key,
+      required this.on,
+      required this.onTap,
+      this.floating = false});
+  final bool on, floating;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
-    return PlainButton(
-      onTap: () {
-        Haptics.tap();
-        onTap();
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(
-            color: on ? AppTheme.dangerRed : t.fill, shape: BoxShape.circle),
-        child: SfIcon(CupertinoIcons.flag_fill, 18, on ? Colors.white : t.textSecondary),
+    final size = floating ? 64.0 : 38.0;
+    return Semantics(
+      button: true,
+      label: '깃발 모드',
+      toggled: on,
+      child: PlainButton(
+        onTap: () {
+          Haptics.tap();
+          onTap();
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+              color: on ? AppTheme.dangerRed : t.fill,
+              shape: BoxShape.circle,
+              boxShadow: [
+                if (floating)
+                  BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.3),
+                      blurRadius: 9,
+                      offset: const Offset(0, 3))
+              ]),
+          child: SfIcon(CupertinoIcons.flag_fill, floating ? 26 : 18,
+              on ? Colors.white : t.textSecondary),
+        ),
       ),
     );
   }
 }
 
-/// 이름(+칭호 배지) · 진행바 · 퍼센트 · (점수) 한 줄.
+/// 이름 · 진행바 · 퍼센트 · (점수) 한 줄, 칭호 배지는 이름 아래.
 class RaceProgressRow extends StatelessWidget {
   const RaceProgressRow({
     super.key,
@@ -108,27 +150,17 @@ class RaceProgressRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
     final v = value.clamp(0.0, 1.0);
-    return Row(
+    final row = Row(
       children: [
         SizedBox(
           width: labelWidth,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      color: t.textSecondary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600)),
-              if (title.isNotEmpty) ...[
-                const SizedBox(height: 2),
-                TitleBadge(name: title, size: 8),
-              ],
-            ],
-          ),
+          child: Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  color: t.textSecondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600)),
         ),
         const SizedBox(width: 8),
         Expanded(child: CapsuleProgress(fraction: v, color: color, height: 10)),
@@ -160,10 +192,16 @@ class RaceProgressRow extends StatelessWidget {
         ],
       ],
     );
+    if (title.isEmpty) return row;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [row, TitleBadge(name: title, size: 8)],
+    );
   }
 }
 
-/// 상대 검색 화면(스피너 + 제목 + 하단 설명/방 코드 + 취소).
+/// 상대 검색 화면(제목 + 설명/방 코드 + 움직이는 땅 + 취소).
 class MatchSearchingView extends StatelessWidget {
   const MatchSearchingView({
     super.key,
@@ -179,19 +217,28 @@ class MatchSearchingView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
+    final detail = this.detail;
+    final hasCode = detail is RoomCodeBlock && detail.code != null;
     return Column(
       children: [
-        const Spacer(),
-        Transform.scale(
-            scale: 1.6,
-            child: CupertinoActivityIndicator(color: t.textSecondary)),
-        const SizedBox(height: 20),
-        SfText(title,
-            style: TextStyle(
-                color: t.text, fontSize: 18, fontWeight: FontWeight.w600)),
-        const SizedBox(height: 20),
-        detail,
-        const Spacer(),
+        Expanded(
+          child: Center(
+            child: SingleChildScrollView(
+              clipBehavior: Clip.none, // 땅 밖으로 퍼지는 불꽃이 잘리지 않게
+              child: Column(children: [
+                SfText(title,
+                    style: TextStyle(
+                        color: t.text,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600)),
+                SizedBox(height: hasCode ? 18 : 5),
+                detail,
+                // 방 코드가 보일 때만 움직이는 땅을 뺀다.
+                if (!hasCode) ...const [SizedBox(height: 29), WaitingBoard()],
+              ]),
+            ),
+          ),
+        ),
         PlainButton(
           onTap: onCancel,
           child: Padding(
@@ -232,12 +279,10 @@ class RoomCodeBlock extends StatelessWidget {
     super.key,
     required this.code,
     required this.shareText,
-    this.footer = '친구가 이 코드를 입력하면 대결이 시작돼요',
   });
 
   final String? code;
   final String Function(String code) shareText;
-  final String footer;
 
   @override
   Widget build(BuildContext context) {
@@ -265,12 +310,6 @@ class RoomCodeBlock extends StatelessWidget {
         );
     return Column(
       children: [
-        Text('방 코드',
-            style: TextStyle(
-                color: t.textSecondary,
-                fontSize: 12,
-                fontWeight: FontWeight.w600)),
-        const SizedBox(height: 10),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
           decoration: SmoothBox(
@@ -304,7 +343,7 @@ class RoomCodeBlock extends StatelessWidget {
           ),
         ]),
         const SizedBox(height: 12),
-        SfText(footer,
+        SfText('친구에게 코드를 전달해주세요.',
             style: TextStyle(color: t.textSecondary, fontSize: 12)),
       ],
     );
@@ -355,7 +394,7 @@ class MatchFailedView extends StatelessWidget {
   }
 }
 
-/// 매칭 직후 카운트다운 인트로(상대 카드 + 3·2·1).
+/// 매칭 직후 카운트다운 인트로(상대 이름·칭호 한 줄 + 3·2·1).
 class MatchStartingView extends StatelessWidget {
   const MatchStartingView({
     super.key,
@@ -364,8 +403,6 @@ class MatchStartingView extends StatelessWidget {
     required this.opponentTitle,
     required this.countdown,
     required this.footer,
-    required this.icon,
-    required this.iconColor,
     required this.numberColor,
   });
 
@@ -374,8 +411,6 @@ class MatchStartingView extends StatelessWidget {
   final String opponentTitle;
   final int countdown;
   final String footer;
-  final IconData icon;
-  final Color iconColor;
   final Color numberColor;
 
   @override
@@ -388,20 +423,27 @@ class MatchStartingView extends StatelessWidget {
             style: TextStyle(
                 color: t.text, fontSize: 22, fontWeight: FontWeight.bold)),
         const SizedBox(height: 22),
-        Container(
-          width: 64,
-          height: 64,
-          decoration: BoxDecoration(color: t.fill, shape: BoxShape.circle),
-          child: SfIcon(icon, 30, iconColor),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(
+                child: Text(opponentName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        color: t.text,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600)),
+              ),
+              if (opponentTitle.isNotEmpty) ...[
+                const SizedBox(width: 7),
+                TitleBadge(name: opponentTitle, size: 9),
+              ],
+            ],
+          ),
         ),
-        const SizedBox(height: 8),
-        Text(opponentName,
-            style: TextStyle(
-                color: t.text, fontSize: 18, fontWeight: FontWeight.w600)),
-        if (opponentTitle.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          TitleBadge(name: opponentTitle, size: 9),
-        ],
         const SizedBox(height: 22),
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 200),
@@ -423,184 +465,102 @@ class MatchStartingView extends StatelessWidget {
   }
 }
 
-/// 결과 오버레이 카드(이모지·제목·부제·버튼들).
-class ResultOverlay extends StatelessWidget {
-  const ResultOverlay({
-    super.key,
-    required this.emoji,
-    required this.title,
-    required this.subtitle,
-    required this.children,
-    this.coins = 0,
-  });
-
-  final int coins;
-  final String emoji;
-  final String title;
-  final String subtitle;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = AppTheme.of(context);
-    return Container(
-      color: Colors.black.withValues(alpha: 0.6),
-      alignment: Alignment.center,
-      padding: MediaQuery.viewPaddingOf(context) + const EdgeInsets.all(36),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 300),
-        child: Container(
-          padding: const EdgeInsets.all(26),
-          decoration: SmoothBox(
-            color: t.fill,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: t.fillElevated),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppIcon(emoji, 54),
-              const SizedBox(height: 12),
-              SfText(title,
-                  style: TextStyle(
-                      color: t.text,
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold)),
-              const SizedBox(height: 12),
-              SfText(subtitle,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: t.textSecondary, fontSize: 14)),
-              if (coins > 0) ...[
-                const SizedBox(height: 10),
-                SfText('🪙 +$coins 코인',
-                    style: TextStyle(
-                        color: t.text,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600)),
-              ],
-              const SizedBox(height: 18),
-              ...children,
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 결과 카드용 꽉 찬 버튼.
-class FilledWideButton extends StatelessWidget {
-  const FilledWideButton(
-      {super.key,
-      required this.label,
-      required this.onTap,
-      this.color = kRaceMe,
-      this.height = 50});
-  final String label;
-  final VoidCallback onTap;
-  final Color color;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) => PlainButton(
-        onTap: onTap,
-        child: Container(
-          height: height,
-          alignment: Alignment.center,
-          decoration: SmoothBox(
-              color: color, borderRadius: BorderRadius.circular(12)),
-          child: Text(label,
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w600)),
-        ),
-      );
-}
-
-/// 결과 카드용 텍스트 버튼(나가기).
-class TextLinkButton extends StatelessWidget {
-  const TextLinkButton({super.key, required this.label, required this.onTap});
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = AppTheme.of(context);
-    return PlainButton(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 12, bottom: 2),
-        child: Text(label,
-            style: TextStyle(
-                color: t.textSecondary,
-                fontSize: 14,
-                fontWeight: FontWeight.w500)),
-      ),
-    );
-  }
-}
-
-/// 자리비움 경고 배너 — 탭하면 계속하기.
+/// 자리비움 안내 — 맨 아래, 떠 있는 깃발 버튼의 왼쪽. 누르면 계속한다.
 class AfkWarningBanner extends StatelessWidget {
   const AfkWarningBanner(
       {super.key, required this.remaining, required this.onStay});
   final int remaining;
   final VoidCallback onStay;
 
-  static String _time(int s) {
-    if (s >= 60) {
-      final m = s ~/ 60, r = s % 60;
-      return r > 0 ? '$m분 $r초' : '$m분';
-    }
-    return '$s초';
-  }
-
   @override
   Widget build(BuildContext context) {
     return Align(
-      alignment: Alignment.topCenter,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-        child: GestureDetector(
-          onTap: () {
-            Haptics.tap();
-            onStay();
-          },
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: SmoothBox(
-              color: const Color.fromRGBO(140, 64, 26, 1),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.yellow.withValues(alpha: 0.6)),
-            ),
-            child: Row(
-              children: [
-                const SfIcon(CupertinoIcons.exclamationmark_triangle_fill, 18, Colors.yellow),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('자리를 비우셨나요?',
-                          style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 2),
-                      Text('${_time(remaining)} 후 항복 · 탭하면 계속하기',
-                          style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.9),
-                              fontSize: 12)),
-                    ],
+      alignment: Alignment.bottomRight,
+      child: Container(
+        // 깃발 버튼(오른쪽 20·아래 12·지름 64)과 12 띄우고 세로 가운데를 맞춘다.
+        // 글이 길어지면 위로 커진다.
+        padding: const EdgeInsets.fromLTRB(16, 0, 96, 12),
+        constraints: const BoxConstraints(minHeight: 76, maxWidth: 432),
+        child: Center(
+          heightFactor: 1,
+          child: GestureDetector(
+            onTap: onStay,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 11, 12, 11),
+              decoration: SmoothBox(
+                color: const Color.fromRGBO(140, 64, 26, 1),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: Colors.yellow.withValues(alpha: 0.6)),
+              ),
+              child: Row(
+                children: [
+                  const SfIcon(CupertinoIcons.exclamationmark_triangle_fill, 18,
+                      Colors.yellow),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SfText('자리를 비우셨나요?',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 2),
+                        SfText('$remaining초 후 자동으로 나가요 · 탭하면 계속하기',
+                            style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.9),
+                                fontSize: 12)),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// 판을 보는 동안 아래에 뜨는 '결과 보기' 버튼.
+class ReviewBar extends StatelessWidget {
+  const ReviewBar({super.key, required this.color, required this.onTap});
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.bottomCenter,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 34),
+          child: PlainButton(
+            onTap: onTap,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
+              decoration: SmoothBox(
+                color: color,
+                borderRadius: BorderRadius.circular(100),
+                boxShadow: [
+                  BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.25),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3))
+                ],
+              ),
+              child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                SfIcon(CupertinoIcons.rosette, 15, Colors.white),
+                SizedBox(width: 6),
+                Text('결과 보기',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600)),
+              ]),
+            ),
+          ),
+        ),
+      );
 }

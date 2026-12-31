@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mine_app/modes/picture_puzzle.dart';
 import 'package:mine_app/modes/picture_stages.dart';
@@ -5,7 +8,8 @@ import 'package:mine_app/modes/picture_stages.dart';
 void main() {
   test('모든 판은 보이는 숫자만으로 찍지 않고 끝까지 풀리고, 푼 칸은 그림과 같다', () {
     for (final s in pictureStages) {
-      final p = s.puzzle, g = PictureGame(p), solver = PictureSolver(p);
+      final p = s.puzzle, g = PictureGame(p);
+      final solver = PictureSolver(p, depth: 6);
       while (!g.won) {
         final d = solver.next([
           for (var i = 0; i < p.length; i++) !g.isClosed(i),
@@ -30,8 +34,11 @@ void main() {
   });
 
   test('판 데이터: 뒤로 갈수록 크고, 넓은 배경에서 시작하고, 여는 칸은 땅이다', () {
-    final sizes = [for (final s in pictureStages) s.puzzle.length];
-    expect(sizes, [...sizes]..sort());
+    // 17번부터는 가정해 봐야 하는 어려운 판으로, 다시 작은 판부터 커진다.
+    for (final part in [pictureStages.take(16), pictureStages.skip(16)]) {
+      final sizes = [for (final s in part) s.puzzle.length];
+      expect(sizes, [...sizes]..sort());
+    }
     for (final s in pictureStages) {
       final p = s.puzzle;
       expect(s.open.where((i) => p.isMine[i]), isEmpty, reason: s.name);
@@ -40,14 +47,25 @@ void main() {
     }
   });
 
-  test('첫 판은 모든 지뢰에 숫자가 나오고, 여섯 번째부터는 꼭 필요한 지뢰에만 나온다', () {
+  test('첫 판은 모든 지뢰에 숫자가 나오고, 6~16번은 꼭 필요한 지뢰에만 나온다', () {
     expect(pictureStages.first.numbered.length,
         pictureStages.first.puzzle.totalMines);
-    for (final s in pictureStages.skip(5)) {
+    for (final s in pictureStages.take(16).skip(5)) {
       for (final i in s.numbered) {
         final p = s.puzzle..numbered.remove(i);
         expect(PictureSolver(p).grade(), isNull, reason: '${s.name} $i');
       }
+    }
+  });
+
+  test('16번까지는 가정 없이 풀리고, 17번부터는 가정해 봐야 하는 자리가 많다', () {
+    for (final (k, s) in pictureStages.indexed) {
+      expect(PictureSolver(s.puzzle).grade(), k < 16 ? isNotNull : isNull,
+          reason: s.name);
+      if (k < 16) continue;
+      expect(PictureSolver(s.puzzle, depth: 6).grade()!.suppose,
+          greaterThanOrEqualTo(10),
+          reason: s.name);
     }
   });
 
@@ -233,5 +251,128 @@ void main() {
     // 그림이 같아도 지뢰 숫자가 다르면 다른 판이다.
     final harder = game('##.......#..', 4, numbered: {0});
     expect(harder.restore(a.toJson()), isFalse);
+  });
+
+  group('아이템', () {
+    test('자동깃발: 숫자 주변의 진짜 지뢰에만 꽂고, 헛쓰면 안 줄고, 세 번까지', () {
+      for (final s in pictureStages) {
+        final p = s.puzzle, g = PictureGame(p);
+        final cells = [for (var i = 0; i < p.length; i++) i];
+        final blank = cells.firstWhere((i) => g.opened[i] && !g.showsNumber(i));
+        final closed = cells.firstWhere(g.isClosed);
+        for (final i in [blank, closed]) {
+          expect(g.autoFlag(i), PictureMove.none);
+        }
+        expect(g.usedAutoFlags, 0);
+        expect(g.flags, isEmpty);
+        for (var n = 1; n <= 3; n++) {
+          final at = cells.firstWhere((i) =>
+              g.showsNumber(i) &&
+              p.neighbors[i].any((x) => p.isMine[x] && g.isClosed(x)));
+          expect(g.autoFlag(at), PictureMove.flagged);
+          expect(g.usedAutoFlags, n);
+          expect(p.neighbors[at].where((x) => p.isMine[x]).every(g.isFlag),
+              isTrue);
+          expect(g.flags.every((x) => p.isMine[x]), isTrue);
+          expect(g.autoFlag(at), PictureMove.none); // 이미 다 꽂힌 숫자
+          expect(g.usedAutoFlags, n);
+        }
+        final more = cells.where((i) =>
+            g.showsNumber(i) &&
+            p.neighbors[i].any((x) => p.isMine[x] && g.isClosed(x)));
+        for (final i in more) {
+          expect(g.autoFlag(i), PictureMove.none); // 세 번을 다 썼다
+        }
+        expect(g.lives, PictureGame.maxLives);
+      }
+    });
+
+    test('틀린 깃발은 그대로 두고, 깃발이 모자라면 꽂지도 줄이지도 않는다', () {
+      final p = pictureStages.first.puzzle, g = PictureGame(p);
+      final cells = [for (var i = 0; i < p.length; i++) i];
+      final at = cells.firstWhere(
+          (i) => g.showsNumber(i) && p.mineCount[i] >= 2 && !p.isMine[i]);
+      // 틀린 깃발부터 꽂아 하나만 남긴다.
+      final order = cells.where((i) => !p.neighbors[at].contains(i)).toList()
+        ..sort((a, b) => (p.isMine[a] ? 1 : 0) - (p.isMine[b] ? 1 : 0));
+      for (final i in order) {
+        if (g.flagsLeft > 1 && g.isClosed(i)) g.flags.add(i);
+      }
+      final wrong = g.flags.where((i) => !p.isMine[i]).toList();
+      final before = {...g.flags};
+      expect(wrong, isNotEmpty);
+      expect(g.autoFlag(at), PictureMove.outOfFlags);
+      expect(g.usedAutoFlags, 0);
+      expect(g.flags, before);
+
+      final opened = g.radar();
+      expect(opened.every((i) => !p.isMine[i] && !before.contains(i)), isTrue);
+      expect(g.flags, before); // 레이더도 틀린 깃발을 열거나 빼지 않는다
+    });
+
+    test('레이더: 안전한 칸 셋을 가까운 곳에서 숫자부터 열고, 지뢰는 안 연다', () {
+      for (final s in pictureStages) {
+        for (var seed = 0; seed < 5; seed++) {
+          final p = s.puzzle, g = PictureGame(p);
+          for (var n = 1; n <= 3; n++) {
+            final before = [...g.opened];
+            bool near(int i) => p.neighbors[i]
+                .any((x) => before[x] || p.neighbors[x].any((y) => before[y]));
+            final good = [
+              for (var i = 0; i < p.length; i++)
+                if (!before[i] && !p.isMine[i] && p.mineCount[i] > 0 && near(i))
+                  i
+            ];
+            final opened = g.radar(Random(seed));
+            expect(g.usedRadars, n);
+            expect(opened, hasLength(greaterThanOrEqualTo(3)));
+            expect(opened.any((i) => p.isMine[i] || before[i]), isFalse);
+            if (good.length >= 3) {
+              expect(opened, hasLength(3));
+              expect(good, containsAll(opened), reason: s.name);
+            }
+          }
+          expect(g.radar(), isEmpty); // 세 번을 다 썼다
+          expect((g.usedRadars, g.lives), (3, PictureGame.maxLives));
+        }
+      }
+    });
+
+    test('레이더: 열 칸이 없으면 안 줄고, 마지막 칸을 열면 완성된다', () {
+      final p = pictureStages.first.puzzle, g = PictureGame(p);
+      final safe = [
+        for (var i = 0; i < p.length; i++)
+          if (!p.isMine[i]) i
+      ];
+      final last = safe.lastWhere((i) => !g.opened[i] && p.mineCount[i] > 0);
+      for (final i in safe) {
+        if (i != last) g.opened[i] = true;
+      }
+      g.flags.add(last); // 남은 땅에 틀린 깃발 — 알려 주지 않는다
+      expect(g.radar(), isEmpty);
+      expect((g.usedRadars, g.won), (0, false));
+      g.flags.clear();
+      expect(g.radar(), [last]);
+      expect(g.won, isTrue);
+    });
+
+    test('쓴 수를 저장하고 되살리고, 그 값이 없는 옛 저장은 0으로 읽는다', () {
+      final p = pictureStages.first.puzzle;
+      final g = PictureGame(p)
+        ..usedAutoFlags = 2
+        ..radar();
+      final json = jsonDecode(jsonEncode(g.toJson())) as Map<String, dynamic>;
+      final again = PictureGame(p);
+      expect(again.restore(json), isTrue);
+      expect((again.usedAutoFlags, again.usedRadars), (2, 1));
+      final old = PictureGame(p);
+      expect(
+          old.restore(json
+            ..remove('usedAutoFlags')
+            ..remove('usedRadars')),
+          isTrue);
+      expect((old.usedAutoFlags, old.usedRadars), (0, 0));
+      expect(old.opened, g.opened);
+    });
   });
 }

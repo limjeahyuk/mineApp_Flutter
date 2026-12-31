@@ -34,6 +34,8 @@ class Cell {
   bool isRevealed = false;
   bool isFlagged = false;
   bool exploded = false; // 밟아서 터진 지뢰
+  bool wasExploded = false; // 솔로: 밟고 이어한 자리 — 깃발을 빨갛게 그린다(규칙과 무관)
+  FlagOwner? explodedBy; // 공유 보드에서 이 지뢰를 터뜨린 사람
   int adjacent = 0; // 주변 지뢰 수
   FlagOwner? flagOwner; // 공유 보드에서 이 깃발을 꽂은 사람
   bool isGolden = false; // 황금지뢰
@@ -81,6 +83,7 @@ class GameModel extends ChangeNotifier {
   }
 
   int? seed; // 현재 판 시드
+  int? _start; // 솔로 판의 첫 칸(r * cols + c) — 지뢰 배치는 시드와 이 칸으로 정해진다
   bool _isReconfiguring = false;
   bool _minesPlaced = false;
   bool _isSolo = true;
@@ -95,6 +98,8 @@ class GameModel extends ChangeNotifier {
   // 훅 (RaceViewModel이 연결)
   void Function(List<int> safe, List<int> exploded)? onPushReveal;
   void Function(int index, bool set)? onPushFlag;
+  void Function(int index)? onPushFlagRemoval; // 지뢰 대결: 상대 깃발을 뺐다
+
   void Function()? onLocalAction;
   void Function(Difficulty, int timeSec, bool noItem)? onSoloWin;
   void Function()? onGoldenMineFound;
@@ -108,6 +113,7 @@ class GameModel extends ChangeNotifier {
 
   int autoFlagTickets = 0;
   int radarTickets = 0;
+  int flagsUsed = 0, radarsUsed = 0; // 이 판에서 쓴 횟수 — 이어하기 때 상한에서 빼고, 서랍 표시에도 쓴다
   bool usedAutoFlagThisGame = false;
 
   final List<int> _pendingSafe = [];
@@ -144,13 +150,41 @@ class GameModel extends ChangeNotifier {
       (c) => c.isFlagged && !c.isMine && c.flagOwner == FlagOwner.me);
   int get oppWrongFlags => _count(
       (c) => c.isFlagged && !c.isMine && c.flagOwner == FlagOwner.opponent);
-  int get myDuelScore => myMineFlags - myWrongFlags;
-  int get oppDuelScore => oppMineFlags - oppWrongFlags;
+
+  /// 지뢰 대결: 지뢰를 터뜨리면 상대가 1점을 받는다.
+  int get myBonus => _count((c) => c.explodedBy == FlagOwner.opponent);
+  int get oppBonus => _count((c) => c.explodedBy == FlagOwner.me);
+
+  /// 지뢰 대결: 서로 뺀 상대 깃발의 칸(같은 칸도 뺄 때마다 쌓인다).
+  List<int> _myRemoved = [], _oppRemoved = [];
+  List<int> get myRemoved => _myRemoved;
+  List<int> get oppRemoved => _oppRemoved;
+
+  /// 상대 깃발을 빼면 받는 점수 — 틀린 깃발이면 +2, 맞는 깃발이면 −3.
+  int _removalPoints(int idx) =>
+      grid[idx ~/ cols][idx % cols].isMine ? -3 : 2;
+  int get myRemovalScore =>
+      _myRemoved.fold(0, (sum, i) => sum + _removalPoints(i));
+  int get oppRemovalScore =>
+      _oppRemoved.fold(0, (sum, i) => sum + _removalPoints(i));
+
+  int get myDuelScore =>
+      myMineFlags - myWrongFlags + myBonus + myRemovalScore;
+
+  /// 지뢰 대결 중에 보여 주는 수 — 맞고 틀림을 알 수 없게 꽂은 깃발만 센다.
+  int get myFlagCount =>
+      _count((c) => c.isFlagged && c.flagOwner == FlagOwner.me);
+  int get oppFlagCount =>
+      _count((c) => c.isFlagged && c.flagOwner == FlagOwner.opponent);
+  int get oppDuelScore =>
+      oppMineFlags - oppWrongFlags + oppBonus + oppRemovalScore;
   int get _resolvedMines =>
       _count((c) => c.isMine && (c.isFlagged || c.exploded));
 
-  String? get boardCode =>
-      seed == null ? null : makeCode(difficulty, seed!);
+  /// 판 코드 — 첫 칸을 열어 지뢰가 정해진 뒤에만 있다.
+  String? get boardCode => seed == null || _start == null
+      ? null
+      : makeCode(difficulty, seed!, _start);
 
   GameModel() {
     newGame();
@@ -176,13 +210,20 @@ class GameModel extends ChangeNotifier {
   }
 
   /// 솔로 판: 빈 보드로 시작하고 지뢰는 첫 클릭 때 배치(첫 클릭 안전).
-  void startSeeded(int seed) {
+  /// [start]를 주면(판 코드) 그 칸을 연 채로 시작해 지뢰 배치까지 똑같다.
+  void startSeeded(int seed, {int? start}) {
     _stopTimer();
     _isSolo = true;
     elapsed = 0;
     this.seed = seed;
-    _buildEmptyGrid();
-    _minesPlaced = false;
+    shared = false;
+    _start = start;
+    _minesPlaced = start != null;
+    if (start != null) {
+      _buildSeededBoard(seed, start ~/ cols, start % cols);
+    } else {
+      _buildEmptyGrid();
+    }
     _resetReviveState();
     autoFlagTickets = min(autoFlagSupplier(), soloAutoFlagCap(difficulty));
     radarTickets = min(radarSupplier(), difficulty.radarCap);
@@ -195,11 +236,14 @@ class GameModel extends ChangeNotifier {
     _gameOverRevealed.clear();
     _reviveExploded.clear();
     _goldenAwarded.clear();
+    _myRemoved = [];
+    _oppRemoved = [];
     _didContinue = false;
     usedAutoFlagThisGame = false;
+    flagsUsed = radarsUsed = 0;
   }
 
-  /// 이어하기: 밟은 지뢰는 깃발로, 게임오버로 드러난 지뢰는 다시 가리고 이어서 진행.
+  /// 이어하기: 밟은 지뢰는 빨간 깃발로, 게임오버로 드러난 지뢰는 다시 가리고 이어서 진행.
   void continueGame() {
     if (state != GameState.lost || _reviveExploded.isEmpty) return;
     for (final idx in _gameOverRevealed) {
@@ -211,6 +255,7 @@ class GameModel extends ChangeNotifier {
       if (!_inBounds(r, c)) continue;
       grid[r][c].isRevealed = false;
       grid[r][c].exploded = false;
+      grid[r][c].wasExploded = true;
       grid[r][c].isFlagged = true;
     }
     for (var r = 0; r < rows; r++) {
@@ -242,6 +287,7 @@ class GameModel extends ChangeNotifier {
     this.rule = rule;
     this.shared = shared;
     this.seed = seed;
+    _start = null;
     _buildSeededBoard(seed, safeR, safeC);
     _resetReviveState();
     _minesPlaced = true;
@@ -258,16 +304,8 @@ class GameModel extends ChangeNotifier {
     _isReconfiguring = true;
     difficulty = parsed.$1;
     _isReconfiguring = false;
-    startSeeded(parsed.$2);
+    startSeeded(parsed.$2, start: parsed.$3);
     return true;
-  }
-
-  void resetCurrentGame() {
-    if (seed != null) {
-      startSeeded(seed!);
-    } else {
-      newGame();
-    }
   }
 
   // MARK: - 사용자 동작
@@ -276,7 +314,10 @@ class GameModel extends ChangeNotifier {
     if (state != GameState.ready && state != GameState.playing) return;
     onLocalAction?.call();
     if (!_inBounds(r, c)) return;
-    if (grid[r][c].isFlagged) return;
+    if (grid[r][c].isFlagged) {
+      _removeOppFlag(r, c);
+      return;
+    }
 
     if (shared) {
       _pendingSafe.clear();
@@ -286,6 +327,7 @@ class GameModel extends ChangeNotifier {
     if (!_minesPlaced) {
       _placeSeededMines(r, c);
       _minesPlaced = true;
+      _start = r * cols + c;
     }
     if (state == GameState.ready) {
       state = GameState.playing;
@@ -303,10 +345,12 @@ class GameModel extends ChangeNotifier {
       grid[r][c].isRevealed = true;
       grid[r][c].exploded = true;
       if (shared) {
+        grid[r][c].explodedBy = FlagOwner.me;
         _pendingExploded.add(r * cols + c);
         if (rule == RaceRule.coop) {
           _coopGameOver();
         } else {
+          _clearMyFlagsAround(r, c);
           _checkClaimEnd();
         }
       } else if (rule == RaceRule.speed) {
@@ -339,8 +383,10 @@ class GameModel extends ChangeNotifier {
             grid[r][c].isFlagged = false;
             grid[r][c].flagOwner = null;
             onPushFlag?.call(idx, false);
+            notifyListeners();
+          } else {
+            _removeOppFlag(r, c);
           }
-          notifyListeners();
           return;
         case FlagOwner.me:
           grid[r][c].isFlagged = false;
@@ -362,6 +408,19 @@ class GameModel extends ChangeNotifier {
     }
     grid[r][c].isFlagged = !grid[r][c].isFlagged;
     if (grid[r][c].isFlagged) _claimGoldenIfNeeded(r, c);
+    notifyListeners();
+  }
+
+  /// 지뢰 대결: 상대 깃발을 빼고 [_removalPoints]만큼 받는다. 칸은 비어 누구나 다시 쓸 수 있다.
+  void _removeOppFlag(int r, int c) {
+    final cell = grid[r][c];
+    if (!shared || rule != RaceRule.score) return;
+    if (cell.flagOwner != FlagOwner.opponent) return;
+    final idx = r * cols + c;
+    cell.isFlagged = false;
+    cell.flagOwner = null;
+    _myRemoved.add(idx);
+    onPushFlagRemoval?.call(idx);
     notifyListeners();
   }
 
@@ -393,6 +452,7 @@ class GameModel extends ChangeNotifier {
 
     onLocalAction?.call();
     autoFlagTickets -= 1;
+    flagsUsed += 1;
     usedAutoFlagThisGame = true;
     onConsumeAutoFlag?.call();
 
@@ -430,6 +490,7 @@ class GameModel extends ChangeNotifier {
 
     onLocalAction?.call();
     radarTickets -= 1;
+    radarsUsed += 1;
     usedAutoFlagThisGame = true;
     onConsumeRadar?.call();
 
@@ -553,6 +614,7 @@ class GameModel extends ChangeNotifier {
         n.isRevealed = true;
         n.exploded = true;
         if (shared) {
+          n.explodedBy = FlagOwner.me;
           _pendingExploded.add(nr * cols + nc);
           if (rule == RaceRule.coop) {
             _coopGameOver();
@@ -662,8 +724,18 @@ class GameModel extends ChangeNotifier {
     }
     for (final idx in s.exploded) {
       _revealIndex(idx, asMine: true);
+      if (_inBounds(idx ~/ cols, idx % cols)) {
+        grid[idx ~/ cols][idx % cols].explodedBy = s.myExploded.contains(idx)
+            ? FlagOwner.me
+            : FlagOwner.opponent;
+      }
     }
-    final opp = s.oppFlags.toSet();
+    // 방금 뺀 깃발을 아직 모르는 늦은 상태면, 되살리지 않는다(두 번 빼지 않게).
+    final justRemoved = _myRemoved.skip(s.myRemoved.length).toSet();
+    if (justRemoved.isEmpty) _myRemoved = List.of(s.myRemoved);
+    _oppRemoved = List.of(s.oppRemoved);
+    final opp = s.oppFlags.toSet().difference(justRemoved),
+        mine = s.myFlags.toSet();
     for (var r = 0; r < rows; r++) {
       for (var c = 0; c < cols; c++) {
         if (grid[r][c].isRevealed) continue;
@@ -671,7 +743,10 @@ class GameModel extends ChangeNotifier {
         if (opp.contains(idx)) {
           grid[r][c].isFlagged = true;
           grid[r][c].flagOwner = FlagOwner.opponent;
-        } else if (grid[r][c].flagOwner == FlagOwner.opponent) {
+        } else if (mine.contains(idx)) {
+          grid[r][c].isFlagged = true;
+          grid[r][c].flagOwner = FlagOwner.me;
+        } else {
           grid[r][c].isFlagged = false;
           grid[r][c].flagOwner = null;
         }
@@ -684,6 +759,11 @@ class GameModel extends ChangeNotifier {
         _checkWin();
       }
     } else {
+      if (state == GameState.won && _resolvedMines < difficulty.mineCount) {
+        // 다 찾은 줄 알았는데 그 사이 상대가 깃발을 뺐다 — 다시 이어 간다.
+        state = GameState.playing;
+        _startTimer();
+      }
       _checkClaimEnd();
     }
     notifyListeners();
@@ -700,12 +780,14 @@ class GameModel extends ChangeNotifier {
 
   // MARK: - 판 코드 / 최고 기록
 
-  static String makeCode(Difficulty difficulty, int seed) {
-    final s = (seed & 0xFFFFFFFF).toRadixString(36).toUpperCase();
-    return '${difficulty.code}-$s';
+  /// 코드 숫자 = 아래 32비트는 시드, 그 위는 첫 칸 + 1(없으면 0 — 예전 코드).
+  static String makeCode(Difficulty difficulty, int seed, [int? start]) {
+    final n = (seed & 0xFFFFFFFF) + ((start ?? -1) + 1) * 0x100000000;
+    return '${difficulty.code}-${n.toRadixString(36).toUpperCase()}';
   }
 
-  static (Difficulty, int)? parse(String code) {
+  /// (난이도, 시드, 첫 칸). 첫 칸이 없는 예전 코드면 null — 첫 칸을 직접 연다.
+  static (Difficulty, int, int?)? parse(String code) {
     final cleaned = code
         .toUpperCase()
         .split('')
@@ -716,9 +798,14 @@ class GameModel extends ChangeNotifier {
     if (diff == null) return null;
     final seedPart = cleaned.substring(1);
     if (seedPart.isEmpty) return null;
-    final seed = int.tryParse(seedPart, radix: 36);
-    if (seed == null) return null;
-    return (diff, seed & 0xFFFFFFFF); // makeCode와 같은 32비트 — 표시 코드와 판이 어긋나지 않게
+    final n = int.tryParse(seedPart, radix: 36);
+    if (n == null) return null;
+    final start = n ~/ 0x100000000 - 1;
+    return (
+      diff,
+      n & 0xFFFFFFFF,
+      start >= 0 && start < diff.rows * diff.cols ? start : null,
+    );
   }
 
   int? bestTime(String code) {
@@ -752,6 +839,9 @@ class GameModel extends ChangeNotifier {
       'elapsed': elapsed,
       'didContinue': _didContinue,
       'usedItem': usedAutoFlagThisGame,
+      'start': ?_start,
+      'flagsUsed': flagsUsed,
+      'radarsUsed': radarsUsed,
       'cells': [
         for (final row in grid)
           for (final c in row)
@@ -763,6 +853,7 @@ class GameModel extends ChangeNotifier {
               'x': c.exploded,
               'a': c.adjacent,
               'g': c.isGolden,
+              if (c.wasExploded) 'w': true,
             },
       ],
     };
@@ -793,8 +884,13 @@ class GameModel extends ChangeNotifier {
     _resetReviveState();
     _didContinue = s['didContinue'] as bool? ?? false;
     usedAutoFlagThisGame = s['usedItem'] as bool? ?? true;
-    autoFlagTickets = min(autoFlagSupplier(), soloAutoFlagCap(difficulty));
-    radarTickets = min(radarSupplier(), difficulty.radarCap);
+    _start = (s['start'] as num?)?.toInt(); // 예전 저장에는 없다 → 코드 없음
+    flagsUsed = (s['flagsUsed'] as num?)?.toInt() ?? 0;
+    radarsUsed = (s['radarsUsed'] as num?)?.toInt() ?? 0;
+    autoFlagTickets = max(
+        0, min(autoFlagSupplier(), soloAutoFlagCap(difficulty) - flagsUsed));
+    radarTickets =
+        max(0, min(radarSupplier(), difficulty.radarCap - radarsUsed));
     soloWinResult = null;
     try {
       grid = _restoredGrid(diff, cells);
@@ -826,7 +922,8 @@ class GameModel extends ChangeNotifier {
                 ..isFlagged = d['f'] == true
                 ..exploded = d['x'] == true
                 ..adjacent = (d['a'] as num?)?.toInt() ?? 0
-                ..isGolden = d['g'] == true; // 구버전 스냅샷엔 없음 → false
+                ..isGolden = d['g'] == true // 구버전 스냅샷엔 없음 → false
+                ..wasExploded = d['w'] == true; // 위와 같음
             }(),
         ],
     ];

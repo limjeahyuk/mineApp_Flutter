@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 
 import '../core/board.dart';
@@ -39,7 +42,9 @@ class TreasureController extends ChangeNotifier {
   final MatchService service;
 
   TreasureFlow flow = TreasureFlow.searching;
-  OpponentStatus opponent = OpponentStatus();
+
+  /// 상대가 직접 알려 준 값 — 공유 보드로는 둘 다 연 칸을 누가 열었는지 알 수 없다.
+  double opponentProgress = 0;
   RaceResult? result;
 
   /// 이번 판에 받은 보상 코인(결과 카드 표시용).
@@ -50,12 +55,13 @@ class TreasureController extends ChangeNotifier {
   String opponentName = '상대';
   String opponentTitle = '';
   bool opponentLeft = false;
-  bool opponentFailedByMines = false; // 상대가 지뢰를 너무 많이 밟아 자멸(나의 승)
 
   RaceMode _mode = RaceMode.quick(Difficulty.beginner, RaceRule.speed);
   GameState _lastState = GameState.ready;
-  DateTime _lastReport = DateTime.fromMillisecondsSinceEpoch(0);
+  Timer? _reportTimer;
+  double _sentProgress = -1;
   bool _disposed = false;
+  bool _left = false;
 
   void start(RaceMode mode) {
     _mode = mode;
@@ -63,9 +69,7 @@ class TreasureController extends ChangeNotifier {
     result = null;
     roomCode = null;
     failure = null;
-    opponent = OpponentStatus();
     opponentLeft = false;
-    opponentFailedByMines = false;
     notifyListeners();
     _matchInfo(mode).then(_begin).catchError((Object e) {
       if (_disposed || e == MatchError.cancelled) return;
@@ -96,7 +100,10 @@ class TreasureController extends ChangeNotifier {
     game.startShared(seed: info.seed, asHost: info.isHost);
     _lastState = game.state;
     flow = TreasureFlow.racing;
+    opponentProgress = 0;
+    _sentProgress = -1;
     service.beginRace();
+    _reportProgress(); // 출발 구석에서 연 만큼
     notifyListeners();
   }
 
@@ -108,9 +115,7 @@ class TreasureController extends ChangeNotifier {
       result = null;
       roomCode = null;
       failure = null;
-      opponent = OpponentStatus();
       opponentLeft = false;
-      opponentFailedByMines = false;
       notifyListeners();
       service.rematch().then(_begin).catchError((Object e) {
         if (_disposed) return;
@@ -126,7 +131,12 @@ class TreasureController extends ChangeNotifier {
     }
   }
 
-  void leave() => service.leave();
+  /// 화면을 닫을 때 — 그 뒤에 온 소식으로는 결과도 코인도 생기지 않는다.
+  void leave() {
+    _left = true;
+    _reportTimer?.cancel();
+    service.leave();
+  }
 
   void _onChange() {
     if (_disposed) return;
@@ -155,37 +165,56 @@ class TreasureController extends ChangeNotifier {
     }
   }
 
+  /// 바뀐 진행도를 0.5초에 한 번까지 보낸다. 그사이 바뀐 마지막 값도 빠뜨리지 않는다.
   void _reportProgress() {
     if (flow != TreasureFlow.racing || result != null) return;
-    final now = DateTime.now();
-    if (now.difference(_lastReport) < const Duration(milliseconds: 500)) return;
-    _lastReport = now;
+    if (_reportTimer?.isActive ?? false) return;
+    if (_sendProgress()) {
+      _reportTimer = Timer(const Duration(milliseconds: 500), _reportProgress);
+    }
+  }
+
+  bool _sendProgress() {
+    final p = game.progress;
+    if (p == _sentProgress) return false;
+    _sentProgress = p;
     service.report(
-        progress: game.progress,
+        progress: p,
         phase: RacerPhase.playing,
         elapsed: game.elapsed,
         score: 0);
+    return true;
   }
 
   void _handleOpponent(OpponentStatus status) {
-    opponent = status;
+    // 줄어드는 일이 없는 값이다(0으로 오는 건 방이 사라졌거나 상대가 다시하기를 누른 것).
+    opponentProgress = max(opponentProgress, status.progress);
     notifyListeners();
     if (flow != TreasureFlow.racing || result != null) return;
+    // 판이 끝난다 — 아직 안 보낸 내 마지막 진행도를 먼저 알린다.
+    if (status.phase != RacerPhase.playing) _sendProgress();
     if (status.phase == RacerPhase.won) {
       _finish(RaceResult.lose); // 상대가 먼저 보물 발견 → 패
     } else if (status.phase == RacerPhase.lost) {
-      opponentFailedByMines = true; // 상대가 지뢰 5번 밟고 자멸 → 승
-      _finish(RaceResult.win);
+      _finish(RaceResult.win); // 상대가 지뢰 5번 밟고 자멸 → 승
     }
   }
 
   void _handleOpponentLeft() {
     if (flow != TreasureFlow.racing || result != null) return;
     opponentLeft = true;
+    // 끊겼던 상대가 돌아오면 졌다는 걸 알 수 있게 알려 둔다.
+    service.report(
+        progress: game.progress,
+        phase: RacerPhase.won,
+        elapsed: game.elapsed,
+        score: 0);
     _finish(RaceResult.win); // 상대 이탈 → 부전승
   }
 
   void _finish(RaceResult r) {
+    if (_left) return;
+    _reportTimer?.cancel();
     result = r;
     flow = TreasureFlow.finished;
     earnedCoins = LocalStore.maybeShared?.awardMultiReward(r) ?? 0;
@@ -203,6 +232,7 @@ class TreasureController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _reportTimer?.cancel();
     game.removeListener(_onChange);
     game.dispose();
     super.dispose();

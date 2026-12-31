@@ -8,6 +8,7 @@ import '../progression/title.dart';
 import '../multiplayer/multiplayer.dart' show RaceResult;
 import 'board.dart';
 import 'score_entry.dart';
+import 'theme.dart' show ColorTheme;
 
 /// Swift `RankingStore` 이식 — 로컬 개인 기록·닉네임·재화·아이템·칭호·통계·일일 도전과제 보관.
 /// 값이 바뀌면 `notifyListeners`로 알린다(홈 코인 칩·뱃지 등이 구독).
@@ -40,12 +41,24 @@ class LocalStore extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     final store = LocalStore._(prefs);
     _instance = store;
+    store._returnPaidTheme();
     store._load();
     return store;
   }
 
+  /// 2026-10-07~12-31 빌드에서는 테마를 사도 코인만 빠지고 가진 테마에 저장되지 않았다.
+  /// 그때 사서 지금 쓰고 있는 테마를 돌려준다. [wipeLocalData]도 부르는 [_load]에는 넣지 말 것.
+  void _returnPaidTheme() {
+    final id = colorThemeId;
+    if (ownsTheme(id) || !ColorTheme.all.any((t) => t.id == id)) return;
+    _prefs.setStringList(_kOwnedThemes, [...ownedThemeIds, id]);
+  }
+
   /// 연동 계정이면 클라우드 백업을 요청하는 훅(main에서 CloudBackup에 연결). 테스트에선 null.
   static void Function()? backupHook;
+
+  /// 닉네임·칭호가 바뀌면 온라인 랭킹에 올라간 이름도 고치는 훅(main에서 연결). 테스트에선 null.
+  static void Function()? profileHook;
 
   /// 갓 해금한 칭호(축하 배너용). 앱 루트가 구독해 잠깐 띄우고 null로 되돌린다.
   final ValueNotifier<Title?> pendingUnlockToast = ValueNotifier(null);
@@ -71,6 +84,8 @@ class LocalStore extends ChangeNotifier {
   static const _kOwnedThemes = 'shop.ownedThemes';
   static const _kThemeMode = 'settings.themeMode';
   static const _kColorTheme = 'settings.colorTheme';
+  static const _kVersusRule = 'settings.versusRule';
+  static const _kVersusDifficulty = 'settings.versusDifficulty';
   static const _kHaptics = 'settings.haptics';
   static const _kFlagHaptics = 'settings.flagHaptics';
   static const _kNoticeLastSeen = 'notice.lastSeenMs'; // Swift Date → AppDelegate가 epoch ms로 변환
@@ -99,17 +114,18 @@ class LocalStore extends ChangeNotifier {
   static const startingMegaphones = 5;
   static const startingRadars = 5;
 
-  /// 상점 상수(Swift RankingStore와 동일).
-  static const drawCost = 30;
-  static const tripleDrawCost = drawCost * 3;
+  /// 상점 상수 — 룰렛은 한 번에 3개, 아이템은 하나씩 산다.
+  static const spinCost = 100;
+  static const itemCost = 50;
   static const adRewardCoins = 30;
   static const dailyAdLimit = 5;
   static const goldenMineReward = 10;
   static const themeCost = 1000;
 
-  /// 멀티 보상 코인 — 대전·보물찾기 승리/무승부, 협동 성공. 봇 상대는 절반.
+  /// 멀티 보상 코인 — 대전·보물찾기 승리/무승부/패배, 협동 성공. 봇 상대는 절반.
   static const multiWinReward = 20;
   static const multiDrawReward = 10;
+  static const multiLoseReward = 10;
   static const coopClearReward = 30;
 
   List<ScoreEntry> _records = [];
@@ -165,6 +181,7 @@ class LocalStore extends ChangeNotifier {
   set nickname(String v) {
     _prefs.setString(_kNickname, v);
     _prefs.setBool(_kNicknameSetByUser, true);
+    profileHook?.call();
     _changed();
   }
 
@@ -175,6 +192,12 @@ class LocalStore extends ChangeNotifier {
   // ── 환경설정 ──
   String get themeMode => _prefs.getString(_kThemeMode) ?? 'system';
   set themeMode(String v) => _prefs.setString(_kThemeMode, v);
+
+  /// 멀티 메뉴에서 마지막으로 고른 종류·난이도(enum 이름).
+  String get versusRule => _prefs.getString(_kVersusRule) ?? '';
+  set versusRule(String v) => _prefs.setString(_kVersusRule, v);
+  String get versusDifficulty => _prefs.getString(_kVersusDifficulty) ?? '';
+  set versusDifficulty(String v) => _prefs.setString(_kVersusDifficulty, v);
 
   /// 적용 중인 색상 테마(스킨) id. 기본 classic.
   String get colorThemeId => _prefs.getString(_kColorTheme) ?? 'classic';
@@ -490,12 +513,12 @@ class LocalStore extends ChangeNotifier {
     _changed();
   }
 
-  /// 멀티 한 판 보상 지급 — 지급한 코인 수를 돌려준다(패배는 0).
+  /// 멀티 한 판 보상 지급 — 지급한 코인 수를 돌려준다(협동 실패는 0).
   int awardMultiReward(RaceResult r, {bool coop = false, bool bot = false}) {
     final base = switch (r) {
       RaceResult.win => coop ? coopClearReward : multiWinReward,
       RaceResult.draw => multiDrawReward,
-      RaceResult.lose => 0,
+      RaceResult.lose => coop ? 0 : multiLoseReward,
     };
     final reward = bot ? base ~/ 2 : base;
     if (reward > 0) addCoins(reward);
@@ -593,7 +616,7 @@ class LocalStore extends ChangeNotifier {
     if (ownsTheme(id)) return false;
     if (coins < themeCost) return false;
     _prefs.setInt(_kCoins, coins - themeCost);
-    _prefs.setStringList(_kOwnedThemes, [...ownedThemeIds]);
+    _prefs.setStringList(_kOwnedThemes, [...ownedThemeIds, id]);
     refreshAchievements();
     _changed();
     return true;
@@ -606,6 +629,10 @@ class LocalStore extends ChangeNotifier {
 
   void markPictureCleared(String name) => _prefs
       .setStringList(_kClearedPictures, [...clearedPictures..add(name)]);
+
+  /// 마지막으로 연 그림 — 번호 고르기가 이 번호를 고른 채 열린다.
+  String? get lastPicture => _prefs.getString('picture.last');
+  void setLastPicture(String name) => _prefs.setString('picture.last', name);
 
   /// 풀던 그림 지뢰찾기 판(JSON). 없으면 null.
   String? pictureSave(String name) => _prefs.getString('picture.save.$name');
@@ -650,6 +677,7 @@ class LocalStore extends ChangeNotifier {
   void equip(String? id) {
     if (id != null && !isTitleOwned(id)) return;
     _prefs.setString(_kEquippedTitleId, id ?? '');
+    profileHook?.call();
     _changed();
   }
 
@@ -684,13 +712,18 @@ class LocalStore extends ChangeNotifier {
     // 미착용 상태면 갓 얻은 칭호를 자동 장착(첫 보람).
     if ((_prefs.getString(_kEquippedTitleId) ?? '').isEmpty) {
       _prefs.setString(_kEquippedTitleId, newly.first.id);
+      profileHook?.call();
     }
-    if (announce) {
-      pendingUnlockToast.value = newly.reduce(
-          (a, b) => b.rarity.index > a.rarity.index ? b : a);
-    }
+    if (announce) announceUnlocks(newly);
     _changed();
     return newly;
+  }
+
+  /// 새로 얻은 칭호 가운데 가장 귀한 것 하나를 축하 배너로 알린다.
+  void announceUnlocks(List<Title> titles) {
+    if (titles.isEmpty) return;
+    pendingUnlockToast.value =
+        titles.reduce((a, b) => b.rarity.index > a.rarity.index ? b : a);
   }
 
   // ── 인앱 결제 지급 내역 ──
@@ -702,6 +735,9 @@ class LocalStore extends ChangeNotifier {
     _prefs.setStringList('iap.delivered', [...done, id]);
     return true;
   }
+
+  /// 지금까지의 지급이 기기에 저장될 때까지 기다린다(쓰기는 순서대로 끝난다). 저장 못 했으면 false.
+  Future<bool> flushCoins() => _prefs.setInt(_kCoins, coins);
 
   /// 연동했지만 클라우드 기록을 아직 못 읽어 온 상태 — 이때 백업하면 클라우드 기록을 덮어쓴다.
   bool get mergePending => _prefs.getBool('ranking.mergePending') ?? false;
@@ -852,6 +888,8 @@ class LocalStore extends ChangeNotifier {
     for (final k in _prefs.getKeys().toList()) {
       if (wipe.any(k.startsWith)) await _prefs.remove(k);
     }
+    // 산 테마도 지워졌으니 쓰던 테마도 되돌린다 — 남겨 두면 다음에 켤 때 [_returnPaidTheme]가 돌려준다.
+    await _prefs.remove(_kColorTheme);
     _records = [];
     _load();
     notifyListeners();

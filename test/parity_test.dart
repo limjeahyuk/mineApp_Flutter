@@ -34,16 +34,18 @@ void main() {
     expect(s.goldenMinesFound, 1);
   });
 
-  test('멀티 보상: 승20·무10·패0·협동30, 봇은 절반', () async {
+  test('멀티 보상: 승20·무10·패10·협동30(실패 0), 봇은 절반', () async {
     SharedPreferences.setMockInitialValues({});
     final s = await LocalStore.init();
     expect(s.awardMultiReward(RaceResult.win), 20);
     expect(s.awardMultiReward(RaceResult.draw), 10);
-    expect(s.awardMultiReward(RaceResult.lose), 0);
+    expect(s.awardMultiReward(RaceResult.lose), 10);
+    expect(s.awardMultiReward(RaceResult.lose, coop: true), 0);
     expect(s.awardMultiReward(RaceResult.win, coop: true), 30);
     expect(s.awardMultiReward(RaceResult.win, bot: true), 10);
     expect(s.awardMultiReward(RaceResult.draw, bot: true), 5);
-    expect(s.coins, 175);
+    expect(s.awardMultiReward(RaceResult.lose, bot: true), 5);
+    expect(s.coins, 190);
   });
 
   test('협동 기록: 성공 횟수 누적 + 최고 기록(짧을수록)', () async {

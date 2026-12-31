@@ -2,7 +2,7 @@ import 'package:flutter/cupertino.dart';
 
 import '../core/local_store.dart';
 import '../core/theme.dart';
-import '../core/ui.dart';
+import '../game/game_header.dart';
 import 'notice.dart';
 
 /// 공지사항 화면 — Swift NoticeListView 이식. 고정 공지가 위로, 나머지는 최신순.
@@ -15,7 +15,6 @@ class NoticeScreen extends StatefulWidget {
 }
 
 class _NoticeScreenState extends State<NoticeScreen> {
-  final NoticeService _service = NoticeService();
   List<Notice>? _notices; // null=로딩 중
   static const _accent = Color(0xFF408CF2); // (0.25,0.55,0.95)
 
@@ -27,7 +26,7 @@ class _NoticeScreenState extends State<NoticeScreen> {
 
   Future<void> _load() async {
     try {
-      final list = await _service.fetchActive();
+      final list = await NoticeService().fetchActive();
       if (!mounted) return;
       setState(() => _notices = list);
       if (list.isNotEmpty) {
@@ -44,7 +43,7 @@ class _NoticeScreenState extends State<NoticeScreen> {
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
-    return SheetScaffold(title: '공지사항', child: _content(t));
+    return PageScaffold(title: '공지사항', child: _content(t));
   }
 
   Widget _content(AppTheme t) {

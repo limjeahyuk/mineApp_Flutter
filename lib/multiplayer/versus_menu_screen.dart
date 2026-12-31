@@ -6,24 +6,23 @@ import '../core/haptics.dart';
 import '../core/local_store.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
+import '../game/game_header.dart';
 import '../guide/practice.dart';
 import '../modes/coop_screen.dart';
 import '../modes/treasure_screen.dart';
 import '../modes/treasure_solo_screen.dart';
-import '../shop/shop_screen.dart';
 import 'multiplayer.dart';
 import 'versus_screen.dart';
 
 /// 어떤 게임으로 대전할지 — 상단 스위처.
 enum GameType {
-  mine('💣', '지뢰찾기', OnboardKind.mine, Color.fromRGBO(64, 140, 242, 1)),
-  treasure('💎', '보물찾기', OnboardKind.treasure, Color.fromRGBO(242, 189, 61, 1)),
-  coop('🤝', '너에게 닿기를', OnboardKind.touch, Color.fromRGBO(102, 179, 140, 1));
+  mine('💣', '지뢰찾기', Color.fromRGBO(64, 140, 242, 1)),
+  treasure('💎', '보물찾기', Color.fromRGBO(242, 189, 61, 1)),
+  coop('🤝', '너에게 닿기를', Color.fromRGBO(102, 179, 140, 1));
 
-  const GameType(this.emoji, this.title, this.practice, this.accent);
+  const GameType(this.emoji, this.title, this.accent);
   final String emoji;
   final String title;
-  final OnboardKind practice; // 첫 진입 연습 보드 / ? 버튼
   final Color accent;
 }
 
@@ -38,8 +37,13 @@ class VersusMenuScreen extends StatefulWidget {
 
 class _VersusMenuScreenState extends State<VersusMenuScreen> {
   GameType game = GameType.mine;
-  RaceRule rule = RaceRule.speed;
-  Difficulty difficulty = Difficulty.intermediate;
+  // 지난번에 고른 종류·난이도로 시작한다.
+  RaceRule rule =
+      RaceRule.values.asNameMap()[LocalStore.shared.versusRule] ??
+          RaceRule.speed;
+  Difficulty difficulty =
+      Difficulty.values.asNameMap()[LocalStore.shared.versusDifficulty] ??
+          Difficulty.intermediate;
   final TextEditingController _codeCtrl = TextEditingController();
 
   static const _ruleAccent = Color.fromRGBO(235, 82, 140, 1); // 종류 = 핑크
@@ -48,14 +52,20 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
   static const _friendAccent = Color.fromRGBO(140, 89, 217, 1); // 방/코드 = 보라
   static const _raceColor = Color.fromRGBO(51, 140, 242, 1); // 레이스 = 파랑
   static const _botColor = Color.fromRGBO(51, 158, 128, 1); // 봇/랜덤 = 초록
-  static const _gold = AppTheme.gold;
   static const _contentMaxWidth = 460.0;
+
+  void _remember() => LocalStore.shared
+    ..versusRule = rule.name
+    ..versusDifficulty = difficulty.name;
 
   String get _normalizedCode => RoomCode.normalize(_codeCtrl.text);
 
   @override
   void initState() {
     super.initState();
+    if (!rule.allowedDifficulties.contains(difficulty)) {
+      difficulty = rule.allowedDifficulties.first;
+    }
     _codeCtrl.addListener(() {
       final n = RoomCode.normalize(_codeCtrl.text);
       if (n != _codeCtrl.text) {
@@ -89,7 +99,7 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            _navBar(t),
+            _navBar(),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 18, 20, 30),
@@ -124,67 +134,19 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
     );
   }
 
-  // MARK: 상단 바 — 뒤로 / 제목 / 코인
+  // MARK: 상단 바 — 솔로와 같은 모양
 
-  Widget _navBar(AppTheme t) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Text('멀티 플레이',
-              style: TextStyle(
-                  color: t.text, fontSize: 17, fontWeight: FontWeight.bold)),
-          Row(
-            children: [
-              PlainButton(
-                onTap: () {
-                  Haptics.tap();
-                  Navigator.of(context).pop();
-                },
-                child: Container(
-                  width: 36,
-                  height: 36,
-                  decoration:
-                      BoxDecoration(color: t.fill, shape: BoxShape.circle),
-                  child: SfIcon(CupertinoIcons.chevron_left, 16, t.textSecondary, bold: true),
-                ),
-              ),
-              const Spacer(),
-              ListenableBuilder(
-                listenable: LocalStore.shared,
-                builder: (_, _) => PlainButton(
-                  onTap: () {
-                    Haptics.tap();
-                    presentSheet(context, (_) => const ShopScreen(initialTab: 1));
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(12, 7, 9, 7),
-                    decoration: SmoothBox(
-                      color: t.fill,
-                      borderRadius: BorderRadius.circular(100),
-                      border: Border.all(color: _gold.withValues(alpha: 0.4)),
-                    ),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      const CoinIcon(size: 16),
-                      const SizedBox(width: 6),
-                      Text(formatNumber(LocalStore.shared.coins),
-                          style: TextStyle(
-                              color: t.text,
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold)),
-                      const SizedBox(width: 6),
-                      const SfIcon(CupertinoIcons.plus_circle_fill, 15, _gold),
-                    ]),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _navBar() => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
+        child: TopBar(
+          title: '멀티 플레이',
+          backLabel: '뒤로',
+          onBack: () {
+            Haptics.tap();
+            Navigator.of(context).pop();
+          },
+        ),
+      );
 
   // MARK: 게임 스위처
 
@@ -197,17 +159,7 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
         children: [
           for (final g in GameType.values) ...[
             if (g != GameType.mine) const SizedBox(width: 6),
-            Expanded(
-              child: Stack(children: [
-                SizedBox(width: double.infinity, child: _gameTab(t, g)),
-                Positioned(
-                  top: 0,
-                  right: 0,
-                  child: PracticeHelpButton(
-                      onTap: () => openPractice(context, g.practice)),
-                ),
-              ]),
-            ),
+            Expanded(child: _gameTab(t, g)),
           ],
         ],
       ),
@@ -240,7 +192,11 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             AppIcon(g.emoji, 22,
-                color: selected ? Colors.white : g.accent),
+                color: selected
+                    ? Colors.white
+                    : g == GameType.treasure
+                        ? AppTheme.radarSky // 판 위의 보물과 같은 색
+                        : g.accent),
             const SizedBox(height: 5),
             FittedBox(
               fit: BoxFit.scaleDown,
@@ -270,13 +226,15 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
         _actionRow(t,
             icon: CupertinoIcons.bolt_fill,
             title: '랜덤 매칭',
-            subtitle: '실시간으로 상대를 찾아 대전',
+            subtitle: rule == RaceRule.coop
+                ? '실시간으로 파트너를 찾아 협동'
+                : '실시간으로 상대를 찾아 대전',
             color: _raceColor,
             onTap: () => _open(VersusScreen(mode: RaceMode.quick(difficulty, rule)))),
         const SizedBox(height: 10),
         _actionRow(t,
             icon: Icons.memory,
-            title: '봇과 대전',
+            title: rule == RaceRule.coop ? '봇과 함께' : '봇과 대전',
             subtitle: '오프라인에서 연습',
             color: _botColor,
             onTap: () => _open(VersusScreen(mode: RaceMode.bot(difficulty, rule)))),
@@ -323,11 +281,18 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
                             if (!r.allowedDifficulties.contains(difficulty)) {
                               difficulty = r.allowedDifficulties.first;
                             }
+                            _remember();
                           })),
                 ),
               ],
             ],
           ),
+          const SizedBox(height: 8),
+          SfText(rule.subtitle,
+              style: TextStyle(
+                  color: t.textSecondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500)),
           const SizedBox(height: 14),
           Row(children: [
             Container(
@@ -341,14 +306,6 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
                     color: t.textSecondary,
                     fontSize: 13,
                     fontWeight: FontWeight.bold)),
-            if (rule == RaceRule.coop) ...[
-              const SizedBox(width: 7),
-              Text('· 합동은 고급·최고급만',
-                  style: TextStyle(
-                      color: t.textTertiary,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500)),
-            ],
           ]),
           const SizedBox(height: 9),
           Row(
@@ -362,7 +319,10 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
                       selected: difficulty == d,
                       fill: _difficultyAccent,
                       selectedText: _difficultyText,
-                      onTap: () => setState(() => difficulty = d)),
+                      onTap: () => setState(() {
+                            difficulty = d;
+                            _remember();
+                          })),
                 ),
               ],
             ],
@@ -411,21 +371,21 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _blurb(t, '💎', '지뢰밭을 헤치고 같은 보드의 가운데 보물까지 먼저 도달하면 승리해요.'),
+        _blurb(t, '💎', '지뢰밭을 헤치고 가운데 보물까지 먼저 도달하면 승리해요.'),
         const SizedBox(height: 18),
         _sectionLabel(t, '대전 방식', GameType.treasure.accent),
         const SizedBox(height: 10),
         _actionRow(t,
             icon: CupertinoIcons.bolt_fill,
-            title: '온라인 랜덤 매칭',
-            subtitle: '같은 보드에서 먼저 보물 찾기',
+            title: '랜덤 매칭',
+            subtitle: '실시간으로 상대를 찾아 대전',
             color: _botColor,
             onTap: () => _open(TreasureScreen(
                 mode: RaceMode.quick(Difficulty.intermediate, RaceRule.speed)))),
         const SizedBox(height: 10),
         _actionRow(t,
             icon: CupertinoIcons.person_badge_plus,
-            title: '친구와 방 만들기',
+            title: '방 만들기',
             subtitle: '코드를 발급해 초대',
             color: _friendAccent,
             onTap: () => _open(TreasureScreen(
@@ -435,12 +395,10 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
             onJoin: () =>
                 _open(TreasureScreen(mode: RaceMode.join(_normalizedCode)))),
         const SizedBox(height: 18),
-        _sectionLabel(t, '혼자', t.textTertiary),
-        const SizedBox(height: 10),
         _actionRow(t,
             icon: CupertinoIcons.person_fill,
             title: '혼자 연습',
-            subtitle: '가운데 보물까지 길 뚫기',
+            subtitle: '보물까지 길찾기 연습',
             color: GameType.treasure.accent,
             filled: false,
             onTap: () => _open(const TreasureSoloScreen())),
@@ -455,21 +413,21 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _blurb(t, '🤝',
-            '80×80 보드 양 끝에서 시작해, 안개를 헤치고 길을 뚫어 서로 만나면 둘 다 성공! 걸린 시간이 협동 랭킹에 올라가요.'),
+            '80×80 보드에서 멀리 떨어져 있는 파트너를 찾고 빠르게 만나면 성공!'),
         const SizedBox(height: 18),
         _sectionLabel(t, '함께하기', GameType.coop.accent),
         const SizedBox(height: 10),
         _actionRow(t,
             icon: CupertinoIcons.bolt_fill,
-            title: '온라인 랜덤 매칭',
-            subtitle: '길을 뚫어 서로 만나기',
+            title: '랜덤 매칭',
+            subtitle: '실시간으로 파트너를 찾아 협동',
             color: _botColor,
             onTap: () => _open(CoopScreen(
                 mode: RaceMode.quick(Difficulty.intermediate, RaceRule.coop)))),
         const SizedBox(height: 10),
         _actionRow(t,
             icon: CupertinoIcons.person_badge_plus,
-            title: '친구와 방 만들기',
+            title: '방 만들기',
             subtitle: '코드를 발급해 초대',
             color: _friendAccent,
             onTap: () => _open(CoopScreen(
@@ -486,6 +444,7 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
 
   Widget _blurb(AppTheme t, String emoji, String text) {
     return Container(
+      constraints: const BoxConstraints(minHeight: 56),
       padding: const EdgeInsets.all(14),
       decoration:
           SmoothBox(color: t.fill, borderRadius: BorderRadius.circular(14)),
@@ -623,12 +582,13 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
                 isCollapsed: true,
                 border: InputBorder.none,
                 hintMaxLines: 1,
-                hintText: '코드로 참가 (예: ABC234)',
+                hintText: '방 코드 입력',
                 hintStyle: TextStyle(
                     color: t.textTertiary,
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
-                    letterSpacing: 3,
+                    letterSpacing: 0,
+                    wordSpacing: -5, // 고정폭 글꼴이라 띄어쓰기가 넓다
                     overflow: TextOverflow.ellipsis),
               ),
             ),
@@ -651,9 +611,9 @@ class _VersusMenuScreenState extends State<VersusMenuScreen> {
               gradient: enabled ? _grad(_friendAccent) : null,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: const Text('참가',
+            child: Text('참가',
                 style: TextStyle(
-                    color: Colors.white,
+                    color: enabled ? Colors.white : t.textSecondary,
                     fontSize: 15,
                     fontWeight: FontWeight.w600)),
           ),

@@ -176,6 +176,10 @@ class AppTheme {
       ? const Color.fromRGBO(140, 31, 31, 1)
       : const Color.fromRGBO(245, 158, 148, 1);
 
+  /// 솔로에서 밟고 이어한 지뢰 자리 — 옅은 빨강 칸에 빨간 깃발.
+  Color get cellHitFlag => Color(dark ? 0xFF5A2320 : 0xFFF8C4BF);
+  Color get hitFlagIcon => Color(dark ? 0xFFFF6B5E : 0xFFD92D20);
+
   /// 숫자(주변 지뢰 수) 색 — 연 칸 위.
   Color number(int n) => Color(switch (n) {
         1 => dark ? 0xFF7DBBFF : 0xFF1A44C8,
@@ -194,6 +198,12 @@ class AppTheme {
   static const meColor = Color.fromRGBO(77, 166, 255, 1); // (0.30,0.65,1.00)
   static const oppColor = Color.fromRGBO(250, 128, 82, 1); // (0.98,0.50,0.32)
   static const gold = Color.fromRGBO(242, 199, 77, 1); // (0.95,0.78,0.30)
+  /// 금색 글자 — 밝은 화면에선 노란 글자가 안 보여 짙은 금색으로 쓴다.
+  Color get goldText => readable(gold);
+
+  /// 밝은 색을 글자로 쓸 때 — 밝은 화면이면 읽히도록 어둡게 한다.
+  Color readable(Color c) =>
+      dark ? c : Color.lerp(c, const Color(0xFF000000), 0.5)!;
   static const accentBlue = Color.fromRGBO(51, 115, 217, 1); // (0.20,0.45,0.85)
   static const accentGreen = Color.fromRGBO(51, 140, 102, 1); // (0.20,0.55,0.40)
   static const dangerRed = Color.fromRGBO(230, 77, 61, 1); // (0.90,0.30,0.24)
@@ -429,13 +439,16 @@ class SmoothBox extends ShapeDecoration {
 /// CupertinoIcons에 없거나 굵기가 다른 트로피·씰·왕관([sfTrophy]·[sfSeal]·[sfCrown])·꺾쇠·X는 직접 그린다.
 class SfIcon extends StatelessWidget {
   const SfIcon(this.icon, this.pt, this.color,
-      {super.key, this.bold = false, this.shadows});
+      {super.key, this.bold = false, this.stroke = 0.165, this.shadows});
   final IconData icon;
   final double pt;
   final Color color;
 
   /// 선으로 된 기호(화살표·X·체크 등)를 `.bold`처럼 굵게.
   final bool bold;
+
+  /// 왼쪽·오른쪽 꺾쇠의 선 굵기(글꼴 크기 1 기준).
+  final double stroke;
   final List<Shadow>? shadows;
 
   @override
@@ -444,7 +457,8 @@ class SfIcon extends StatelessWidget {
     if (icon == sfTrophy ||
         icon == sfSeal ||
         icon == sfCrown ||
-        icon == sfFlagCheckered) {
+        icon == sfFlagCheckered ||
+        icon == sfMyLocation) {
       return CustomPaint(
           size: Size.square(size), painter: _SfPainter(icon, pt, color));
     }
@@ -452,7 +466,7 @@ class SfIcon extends StatelessWidget {
         icon == CupertinoIcons.chevron_right) {
       return CustomPaint(
           size: Size(pt * 0.79, pt * 1.05),
-          painter: _SfPainter(icon, pt, color));
+          painter: _SfPainter(icon, pt, color, stroke));
     }
     if (icon == CupertinoIcons.xmark) {
       return CustomPaint(
@@ -476,14 +490,16 @@ const sfSeal = Icons.new_releases;
 const sfCrown = Icons.military_tech;
 /// SF `flag.checkered` — 직접 그림.
 const sfFlagCheckered = Icons.sports_score;
+/// 구글 Material Symbols `my_location`(내 자리로) — 직접 그림.
+const sfMyLocation = Icons.my_location;
 /// SF `hand.tap.fill` 자리(모양이 가장 비슷한 Material 글리프를 키워 씀).
 const sfHandTap = Icons.touch_app;
 
 /// 좌표는 글꼴 크기 1 기준(가운데가 원점).
 class _SfPainter extends CustomPainter {
-  _SfPainter(this.icon, this.pt, this.color);
+  _SfPainter(this.icon, this.pt, this.color, [this.stroke = 0.165]);
   final IconData icon;
-  final double pt;
+  final double pt, stroke;
   final Color color;
 
   @override
@@ -511,12 +527,27 @@ class _SfPainter extends CustomPainter {
           Paint()
             ..color = color
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 0.165 * pt
+            ..strokeWidth = stroke * pt
             ..strokeCap = StrokeCap.round
             ..strokeJoin = StrokeJoin.round);
       return;
     }
     canvas.translate(size.width / 2, size.height / 2);
+    if (icon == sfMyLocation) {
+      canvas.scale(size.width / 24); // 원래 그림의 24×24 좌표
+      canvas.translate(-12, -12);
+      final line = Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2;
+      const c = Offset(12, 12);
+      canvas.drawCircle(c, 7.95, line);
+      canvas.drawCircle(c, 3, line);
+      for (final d in const [Offset(0, 1), Offset(0, -1), Offset(1, 0), Offset(-1, 0)]) {
+        canvas.drawLine(c + d * 8.9, c + d * 10.95, line);
+      }
+      return;
+    }
     canvas.scale(pt);
     final p = Paint()..color = color;
     RRect box(double l, double t, double r, double b, double radius) =>
@@ -615,7 +646,7 @@ class _SfPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SfPainter o) =>
-      o.icon != icon || o.pt != pt || o.color != color;
+      o.icon != icon || o.pt != pt || o.color != color || o.stroke != stroke;
 }
 
 /// iOS 시스템 글꼴 안의 이모지는 작은 크기에서 글자보다 크게 그려진다(원본 실측:
@@ -667,6 +698,12 @@ const _appIcons = <String, (IconData, Color?)>{
   '🌶': (Icons.local_fire_department_rounded, AppTheme.dangerRed),
   '🌫': (Icons.foggy, Color(0xFF7488A8)),
   '❌': (Icons.close_rounded, AppTheme.dangerRed),
+  '🔄': (CupertinoIcons.arrow_clockwise, AppTheme.soloAccent),
+  '💔': (Icons.heart_broken, AppTheme.dangerRed),
+  '🔗': (Icons.link, AppTheme.soloAccent),
+  '✏': (Icons.edit, AppTheme.soloAccent),
+  '🗑': (Icons.delete, AppTheme.dangerRed),
+  '⚠': (Icons.warning_rounded, AppTheme.oppColor),
 };
 
 /// 구글 아이콘에 없어 직접 그린 모양 — 좌표는 구글 아이콘과 같은 24×24 칸.
@@ -724,6 +761,11 @@ class _GlyphPainter extends CustomPainter {
   @override
   bool shouldRepaint(_GlyphPainter o) => o.path != path || o.color != color;
 }
+
+/// 기기에서 움직임 줄이기를 켰는지. iOS의 '동작 줄이기'는 disableAnimations에 들어오지 않아 따로 본다.
+bool reduceMotionOf(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context) ||
+    View.of(context).platformDispatcher.accessibilityFeatures.reduceMotion;
 
 /// 이모지 자리의 아이콘 — [pt]는 이모지였을 때의 글꼴 크기. [color]를 주면 그 색 하나로 그린다.
 class AppIcon extends StatelessWidget {

@@ -31,6 +31,7 @@ class FirebaseMatchService extends MatchService {
     String? myName,
     String? myTitle,
     Future<void> Function()? signIn,
+    this._disconnectGrace = const Duration(seconds: 30),
   })  : myId = deviceIdOverride ?? LocalStore.shared.deviceId,
         _db = firestore ??
             FirebaseFirestore.instanceFor(
@@ -64,6 +65,7 @@ class FirebaseMatchService extends MatchService {
   bool _isHost = false;
   int _round = 0;
   bool _opponentDone = false;
+  bool _speed = false; // 지뢰찾기 스피드 — 지뢰를 밟아도 바로 끝나지 않는다
   StreamSubscription? _listener;
   Completer<MatchInfo>? _rematchCont;
   int _lastAdvancedRound = 0;
@@ -87,7 +89,13 @@ class FirebaseMatchService extends MatchService {
   StreamSubscription? _connectedSub;
   StreamSubscription? _oppPresenceSub;
   Timer? _oppGoneTimer;
-  static const _disconnectGrace = Duration(seconds: 30);
+  final Duration _disconnectGrace;
+
+  /// 이번 판에 내가 마지막으로 알린 상태.
+  RacerPhase _myPhase = RacerPhase.playing;
+
+  /// 공유 보드에 마지막으로 쓴 동작(RTDB는 쓴 순서대로 닿는다).
+  Future<void> _lastBoardWrite = Future.value();
 
   static int _randomSeed() {
     // 0..<2^62 비음수 (Swift Int64.random(0...Int64.max) 대응, 비트패턴 동일 해석).
@@ -435,6 +443,7 @@ class FirebaseMatchService extends MatchService {
     _eventsSub = null;
     _boardRef = null; // 다음 라운드 노드(r<round>)로 다시 만든다
 
+    _myPhase = RacerPhase.playing;
     final targetRound = _round + 1;
     await ref.update({
       'players.$myId.rematch': targetRound,
@@ -446,6 +455,11 @@ class FirebaseMatchService extends MatchService {
 
     final completer = Completer<MatchInfo>();
     _rematchCont = completer;
+    // 앱이 꺼진 상대는 '나감'을 남기지 못한다 — 이미 오래 끊겨 있으면 기다리지 않는다.
+    if (_oppGoneTimer?.isActive == false) {
+      _resolveRematchError(MatchError.opponentLeft);
+      return completer.future;
+    }
     _listener = ref.snapshots().listen((snap) {
       if (!snap.exists) {
         _resolveRematchError(MatchError.opponentLeft);
@@ -553,34 +567,49 @@ class FirebaseMatchService extends MatchService {
   void beginRace() {
     final ref = _matchRef;
     if (ref == null) return;
+    _myPhase = RacerPhase.playing;
+    var coop = true;
     _listener?.cancel();
     _listener = ref.snapshots().listen((snap) {
       if (!snap.exists) {
         // 방이 서버에서 사라졌다 = 상대가 이미 정리하고 나갔다.
         if (!snap.metadata.isFromCache && !_opponentDone) {
           _opponentDone = true;
+          // 겨루는 중에 방을 지우는 건 내가 오래 끊겨 상대가 부전승했을 때뿐이다.
+          // (스피드에서 지뢰를 밟고 지켜보던 중이면 남은 상대가 그냥 나간 것)
+          if (!coop && _myPhase != RacerPhase.lost) {
+            onOpponent?.call(OpponentStatus(phase: RacerPhase.won));
+          }
           onOpponentLeft?.call();
         }
         return;
       }
       final d = snap.data();
+      coop = d?['rule'] == RaceRule.coop.ruleKey;
+      _speed = kind == 'mine' && d?['rule'] == RaceRule.speed.ruleKey;
       final oppId = _opponentId;
       final players = d?['players'] as Map?;
       final opp = oppId == null ? null : players?[oppId] as Map?;
       if (opp != null) {
-        if ((opp['phase'] as String?) == 'left') {
-          _opponentDone = true;
-          onOpponentLeft?.call();
-          return;
-        }
+        final left = opp['phase'] == 'left';
+        final last = opp[left ? 'lastPhase' : 'phase'] as String?;
         final status = OpponentStatus(
           progress: (opp['progress'] as num?)?.toDouble() ?? 0,
-          phase: RacerPhase.fromKey(opp['phase'] as String?),
+          phase: RacerPhase.fromKey(last),
           elapsed: (opp['elapsed'] as num?)?.toInt() ?? 0,
           score: (opp['score'] as num?)?.toInt() ?? 0,
         );
-        if (status.phase != RacerPhase.playing) _opponentDone = true;
-        onOpponent?.call(status);
+        // 스피드에서 지뢰를 밟은 상대는 내 결과를 기다린다 — 방을 지우면 안 된다.
+        if (left ||
+            status.phase == RacerPhase.won ||
+            status.phase == RacerPhase.lost && !_speed) {
+          _opponentDone = true;
+        }
+        // 끝내고 바로 나간 상대 — 내가 못 받은 결과부터 알린다.
+        if (!left || status.phase != RacerPhase.playing) {
+          onOpponent?.call(status);
+        }
+        if (left) onOpponentLeft?.call();
       }
     });
     _observeBoardRtdb();
@@ -607,7 +636,14 @@ class FirebaseMatchService extends MatchService {
     _oppPresenceSub = node.child(oppId).onValue.listen((e) {
       if (e.snapshot.value == false) {
         _oppGoneTimer ??= Timer(_disconnectGrace, () {
-          if (_opponentDone) return;
+          _resolveRematchError(MatchError.opponentLeft);
+          // 내가 이미 끝냈으면 방을 남겨 두어, 돌아온 상대가 결과를 볼 수 있게 한다.
+          // (스피드에서 지뢰를 밟고 지켜보는 중이면 아직 끝난 게 아니다)
+          if (_opponentDone ||
+              _myPhase == RacerPhase.won ||
+              _myPhase == RacerPhase.lost && !_speed) {
+            return;
+          }
           _opponentDone = true;
           onOpponentLeft?.call();
         });
@@ -651,10 +687,24 @@ class FirebaseMatchService extends MatchService {
       final board = SharedBoardState();
       if (root is Map) {
         _rtdbEntries(root['reveal'], (idx, _) => board.revealed.add(idx));
-        _rtdbEntries(root['exploded'], (idx, _) => board.exploded.add(idx));
+        // 값 = 터뜨린 사람 id. 예전 앱은 true만 쓰는데, 나는 늘 id를 쓰니 상대 것이다.
+        _rtdbEntries(root['exploded'], (idx, v) {
+          board.exploded.add(idx);
+          if (v == myId) board.myExploded.add(idx);
+        });
         _rtdbEntries(root['flags'], (idx, v) {
           (v == myId ? board.myFlags : board.oppFlags).add(idx);
         });
+        final removed = root['removed'];
+        if (removed is Map) {
+          // 키는 시간순이라 정렬하면 뺀 순서가 된다.
+          for (final k in removed.keys.toList()..sort()) {
+            final e = removed[k];
+            final idx = e is Map ? (e['idx'] as num?)?.toInt() : null;
+            if (idx == null) continue;
+            (e['by'] == myId ? board.myRemoved : board.oppRemoved).add(idx);
+          }
+        }
       }
       onBoard(board);
     });
@@ -705,6 +755,7 @@ class FirebaseMatchService extends MatchService {
       required int score}) {
     final ref = _matchRef;
     if (ref == null) return;
+    _myPhase = phase;
     ref.update({
       'players.$myId.progress': progress,
       'players.$myId.phase': phase.key,
@@ -725,17 +776,37 @@ class FirebaseMatchService extends MatchService {
       updates['reveal/$idx'] = true;
     }
     for (final idx in exploded) {
-      updates['exploded/$idx'] = true;
+      updates['exploded/$idx'] = myId;
     }
-    node.update(updates);
+    _lastBoardWrite = node.update(updates);
   }
 
   @override
   void pushFlag(int index, {required bool set}) {
     final node = _boardNode;
     if (node == null) return;
-    node.child('flags').child('$index').set(set ? myId : null);
+    _lastBoardWrite =
+        node.child('flags').child('$index').set(set ? myId : null);
   }
+
+  @override
+  void pushFlagRemoval(int index) {
+    final node = _boardNode;
+    if (node == null) return;
+    // 한 번에 써서, 깃발만 빠지고 점수가 안 가거나 그 반대가 되지 않게 한다.
+    _lastBoardWrite = node.update({
+      'flags/$index': null,
+      'removed/${node.child('removed').push().key}': {
+        'by': myId,
+        'idx': index,
+      },
+    });
+  }
+
+  @override
+  Future<void> boardSynced() => _lastBoardWrite
+      .timeout(const Duration(seconds: 10))
+      .catchError((Object _) {}); // 끊겨 있으면 내 화면의 보드로 정한다
 
   @override
   void pushPing(int index) {
@@ -781,9 +852,13 @@ class FirebaseMatchService extends MatchService {
       if (isLast) {
         ref.delete().ignore();
       } else {
-        ref.update({'players.$myId.phase': 'left'}).ignore();
+        ref.update({
+          'players.$myId.phase': 'left',
+          'players.$myId.lastPhase': _myPhase.key,
+        }).ignore();
       }
     }
+    _myPhase = RacerPhase.playing;
     _matchRef = null;
     _opponentId = null;
     _opponentDone = false;

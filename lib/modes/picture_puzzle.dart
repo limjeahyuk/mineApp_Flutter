@@ -94,6 +94,9 @@ enum LogicLevel {
 
   /// 숫자 두 개를 비교하면 안다(1-1, 1-2 같은 모양).
   compare,
+
+  /// "여기가 지뢰라면?" 하고 숫자를 이어 가 보면 어긋나서 안다.
+  suppose,
 }
 
 /// 추리로 확정되는 칸들. 정답을 보지 않고 화면에 보이는 숫자만으로 얻는다.
@@ -112,20 +115,23 @@ class Deduction {
 typedef _Clue = ({Set<int> cells, int mines});
 
 class PictureSolver {
-  PictureSolver(this.p);
+  PictureSolver(this.p, {this.depth = 0});
   final PicturePuzzle p;
+
+  /// 가정해 볼 때 이어서 살펴볼 숫자의 수. 0이면 가정하지 않는다.
+  final int depth;
 
   /// 지금 확정할 수 있는 칸. 숫자 하나로 되는 것부터 찾고, 없으면 null.
   Deduction? next(List<bool> solved) {
     final clues = _clues(solved);
-    return _single(clues) ?? _compare(clues);
+    return _single(clues) ?? _compare(clues) ?? _suppose(clues);
   }
 
-  /// 처음부터 추리만으로 풀어 본다. 못 풀면 null. single·compare = 공략법마다 쓴 횟수,
-  /// longestEasy = 숫자 하나씩만 보고 이어서 풀리는 가장 긴 구간(횟수).
-  ({int single, int compare, int longestEasy})? grade() {
+  /// 처음부터 추리만으로 풀어 본다. 못 풀면 null. single·compare·suppose = 공략법마다 쓴
+  /// 횟수, longestEasy = 숫자 하나씩만 보고 이어서 풀리는 가장 긴 구간(횟수).
+  ({int single, int compare, int suppose, int longestEasy})? grade() {
     final solved = p.initial();
-    var single = 0, compare = 0, easy = 0, longest = 0;
+    var single = 0, compare = 0, suppose = 0, easy = 0, longest = 0;
     while (!p.isDone(solved)) {
       final d = next(solved);
       if (d == null) return null;
@@ -137,11 +143,16 @@ class PictureSolver {
         easy += d.steps;
         longest = max(longest, easy);
       } else {
-        compare += d.steps;
+        d.level == LogicLevel.compare ? compare += d.steps : suppose += d.steps;
         easy = 0;
       }
     }
-    return (single: single, compare: compare, longestEasy: longest);
+    return (
+      single: single,
+      compare: compare,
+      suppose: suppose,
+      longestEasy: longest
+    );
   }
 
   List<_Clue> _clues(List<bool> solved) {
@@ -209,6 +220,48 @@ class PictureSolver {
     }
     return null;
   }
+
+  /// 지뢰라고(또는 땅이라고) 치면 숫자가 어긋나는 칸. 가장 짧게 따져서 알 수 있는 것.
+  Deduction? _suppose(List<_Clue> clues) {
+    final byCell = <int, List<int>>{};
+    for (var k = 0; k < clues.length; k++) {
+      for (final i in clues[k].cells) {
+        (byCell[i] ??= []).add(k);
+      }
+    }
+    Map<int, bool>? found;
+    var limit = depth;
+    for (final i in byCell.keys) {
+      for (final mine in [true, false]) {
+        final n = _clash(clues, byCell, i, mine, limit);
+        if (n == null) continue;
+        found = {i: !mine};
+        limit = n - 1; // 더 짧은 것만 더 찾는다
+      }
+    }
+    return found == null ? null : Deduction(LogicLevel.suppose, found);
+  }
+
+  /// [cell]이 [mine]이라고 치고 숫자 하나짜리 풀이만 이어 간다. 어긋날 때까지 본 숫자의 수를
+  /// 돌려주고, [limit]개 안에 어긋나지 않으면 null.
+  int? _clash(List<_Clue> clues, Map<int, List<int>> byCell, int cell,
+      bool mine, int limit) {
+    final guess = {cell: mine};
+    final todo = [...byCell[cell]!], used = <int>{};
+    for (var q = 0; q < todo.length && used.length < limit; q++) {
+      final c = clues[todo[q]];
+      final free = c.cells.where((i) => !guess.containsKey(i)).toList();
+      final mines = c.mines - c.cells.where((i) => guess[i] ?? false).length;
+      if (mines < 0 || mines > free.length) return used.length + 1;
+      if (free.isEmpty || (mines != 0 && mines != free.length)) continue;
+      used.add(todo[q]);
+      for (final i in free) {
+        guess[i] = mines != 0;
+        todo.addAll(byCell[i]!);
+      }
+    }
+    return null;
+  }
 }
 
 /// 판 하나 — 그림('#'=깃발 칸=지뢰, '.'=연 칸)과 시작 칸, 숫자가 나오는 지뢰.
@@ -263,6 +316,10 @@ class PictureGame {
   /// 지뢰를 터뜨린 횟수. 한 번에 여러 개가 터져도 한 번으로 센다.
   int mistakes = 0;
 
+  /// 한 그림에 쓸 수 있는 자동깃발·레이더 수(판 크기와 상관없이 각각)와, 이 판에서 쓴 수.
+  static const maxItems = 3;
+  int usedAutoFlags = 0, usedRadars = 0;
+
   int get lives => maxLives - mistakes;
   bool get lost => lives <= 0;
 
@@ -282,6 +339,8 @@ class PictureGame {
         'flags': [...flags],
         'exploded': [...exploded],
         'mistakes': mistakes,
+        'usedAutoFlags': usedAutoFlags,
+        'usedRadars': usedRadars,
       };
 
   /// 저장해 둔 진행을 되살린다. 다른 판의 저장이면 그대로 두고 false.
@@ -293,6 +352,9 @@ class PictureGame {
     flags.addAll((json['flags'] as List).cast<int>());
     exploded.addAll((json['exploded'] as List).cast<int>());
     mistakes = json['mistakes'] as int;
+    // 아이템이 생기기 전의 저장에는 없다.
+    usedAutoFlags = json['usedAutoFlags'] as int? ?? 0;
+    usedRadars = json['usedRadars'] as int? ?? 0;
     return true;
   }
 
@@ -358,6 +420,61 @@ class PictureGame {
     flags.addAll(cells);
     _fillEights(cells);
     return PictureMove.flagged;
+  }
+
+  /// 자동깃발: 숫자 [i] 주변의 아직 깃발 없는 진짜 지뢰에 깃발을 꽂는다. 꽂았을 때만 쓴 것으로
+  /// 센다. 틀린 깃발은 빼 주지도 알려 주지도 않는다 — 그래서 깃발이 모자라면 꽂지 않는다.
+  PictureMove autoFlag(int i) {
+    if (won || lost || usedAutoFlags >= maxItems || !showsNumber(i)) {
+      return PictureMove.none;
+    }
+    final mines = puzzle.neighbors[i]
+        .where((n) => puzzle.isMine[n] && isClosed(n))
+        .toList();
+    if (mines.isEmpty) return PictureMove.none;
+    final move = _flag(mines);
+    if (move == PictureMove.flagged) usedAutoFlags++;
+    return move;
+  }
+
+  /// 레이더: 안전한 칸 셋을 연다. 이미 연 칸에서 두 칸 안을 먼저, 모자라면 가까운 순서로,
+  /// 거리가 같으면 숫자가 있는 칸부터 고른다. 깃발이 꽂힌 칸은 건드리지 않는다.
+  /// 새로 열린 칸들을 돌려준다(없으면 쓴 것으로 세지 않는다).
+  List<int> radar([Random? random]) {
+    if (won || lost || usedRadars >= maxItems) return const [];
+    final before = [...opened];
+    // 연 칸에서 몇 칸 떨어졌는지.
+    final far = [for (final o in opened) o ? 0 : -1];
+    final queue = [
+      for (var i = 0; i < puzzle.length; i++)
+        if (opened[i]) i
+    ];
+    for (var k = 0; k < queue.length; k++) {
+      for (final n in puzzle.neighbors[queue[k]]) {
+        if (far[n] >= 0) continue;
+        far[n] = far[queue[k]] + 1;
+        queue.add(n);
+      }
+    }
+    int order(int i) => max(2, far[i]) * 2 + (puzzle.showsCount(i) ? 0 : 1);
+    final safe = [
+      for (var i = 0; i < puzzle.length; i++)
+        if (!puzzle.isMine[i] && isClosed(i)) i
+    ]
+      ..shuffle(random)
+      ..sort((a, b) => order(a) - order(b));
+    var left = 3;
+    for (final i in safe) {
+      if (left == 0) break;
+      if (opened[i]) continue; // 앞서 연 빈칸에서 번져 이미 열렸다
+      puzzle.reveal(opened, i, flags: flags);
+      left--;
+    }
+    if (left < 3) usedRadars++;
+    return [
+      for (var i = 0; i < puzzle.length; i++)
+        if (opened[i] && !before[i]) i
+    ];
   }
 
   /// 새로 나온 깃발에 8이 보이면 주변이 모두 지뢰이므로 깃발을 꽂아 준다. 거기서 또 8이 나오면

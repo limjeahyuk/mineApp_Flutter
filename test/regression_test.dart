@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mine_app/core/game_model.dart';
@@ -34,7 +36,105 @@ void main() {
 
   test('32비트를 넘는 판 코드도 표시 코드와 같은 판이 된다', () {
     final p = GameModel.parse('B-ZZZZZZZZ')!;
-    expect(GameModel.parse(GameModel.makeCode(p.$1, p.$2)), p);
+    expect(GameModel.parse(GameModel.makeCode(p.$1, p.$2, p.$3)), p);
+  });
+
+  test('판 코드: 첫 칸을 어디로 열었든 코드를 넣으면 똑같은 판이 나온다', () {
+    String mines(GameModel g) => [
+          for (final row in g.grid)
+            for (final c in row) c.isMine ? '*' : (c.isRevealed ? 'o' : '.')
+        ].join();
+    for (final d in Difficulty.values) {
+      for (final (r, c) in [(0, 0), (d.rows - 1, d.cols - 1), (4, 5)]) {
+        final a = GameModel()..startSolo(d);
+        expect(a.boardCode, isNull, reason: '지뢰가 정해지기 전에는 코드가 없다');
+        a.reveal(r, c);
+        final board = mines(a);
+        final b = GameModel();
+        expect(b.loadCode(a.boardCode!), isTrue);
+        expect(mines(b), board);
+        expect((b.state, b.boardCode), (GameState.ready, a.boardCode));
+        a.dispose();
+        b.dispose();
+      }
+    }
+    // 첫 칸이 없는 예전 코드도 열린다.
+    final old = GameModel();
+    expect(old.loadCode('B-TEST1'), isTrue);
+    expect(old.grid.expand((r) => r).any((c) => c.isRevealed), isFalse);
+    old.dispose();
+  });
+
+  test('이어하기: 이 판에서 쓴 아이템 횟수는 다시 차지 않는다', () {
+    GameModel game() => GameModel()
+      ..autoFlagSupplier = (() => 10)
+      ..radarSupplier = (() => 10);
+    final a = game()
+      ..startSolo(Difficulty.expert)
+      ..reveal(8, 8);
+    expect((a.autoFlagTickets, a.radarTickets), (5, 2));
+    expect(a.useRadar(), isTrue);
+    outer:
+    for (var r = 0; r < a.rows; r++) {
+      for (var c = 0; c < a.cols; c++) {
+        if (a.useAutoFlag(r, c)) break outer;
+      }
+    }
+    expect((a.autoFlagTickets, a.radarTickets), (4, 1));
+    // 두 번 껐다 켜도 그대로다.
+    final b = game()..restore(a.makeResumeSnapshot()!);
+    final c = game()..restore(b.makeResumeSnapshot()!);
+    expect((c.autoFlagTickets, c.radarTickets), (4, 1));
+    expect(c.boardCode, a.boardCode);
+    // 보유분이 더 적으면 보유분까지만.
+    final d = GameModel()
+      ..autoFlagSupplier = (() => 1)
+      ..restore(a.makeResumeSnapshot()!);
+    expect((d.autoFlagTickets, d.radarTickets), (1, 0));
+    for (final g in [a, b, c, d]) {
+      g.dispose();
+    }
+  });
+
+  test('이어하기: 밟은 지뢰는 빨간 깃발로 남고, 껐다 켜도 유지된다', () {
+    final a = GameModel()..loadCode('B-29VG05I8');
+    List<Cell> cells(GameModel g) => g.grid.expand((r) => r).toList();
+    Set<int> red(GameModel g) =>
+        {for (final c in cells(g)) if (c.wasExploded && c.isFlagged) c.id};
+    final mines = [for (final c in cells(a)) if (c.isMine) c.id];
+    void step(int i) => a.reveal(i ~/ a.cols, i % a.cols);
+
+    a.toggleFlag(mines[4] ~/ a.cols, mines[4] % a.cols); // 직접 꽂은 깃발은 보통 깃발
+    for (var n = 1; n <= 2; n++) {
+      step(mines[n]);
+      expect(a.state, GameState.lost);
+      a.continueGame();
+      expect(a.state, GameState.playing);
+      expect(red(a), mines.sublist(1, n + 1).toSet()); // 앞서 밟은 것도 계속
+      expect(a.minesRemaining, mines.length - 1 - n); // 남은 지뢰 수는 그대로 센다
+    }
+
+    // 앱을 껐다 켜기(JSON으로 저장됐다 돌아온다).
+    final saved = jsonDecode(jsonEncode(a.makeResumeSnapshot()))
+        as Map<String, dynamic>;
+    final b = GameModel()..restore(saved);
+    expect(red(b), red(a));
+    expect(b.minesRemaining, a.minesRemaining);
+
+    // 표시가 없는 옛 저장은 보통 깃발로 열린다.
+    for (final c in saved['cells'] as List) {
+      (c as Map).remove('w');
+    }
+    final old = GameModel()..restore(saved);
+    expect(old.state, GameState.playing);
+    expect(red(old), isEmpty);
+    expect(old.minesRemaining, a.minesRemaining);
+
+    a.newGame();
+    expect(cells(a).any((c) => c.wasExploded), isFalse);
+    for (final g in [a, b, old]) {
+      g.dispose();
+    }
   });
 
   test('망가진 이어하기 값은 무시한다', () {

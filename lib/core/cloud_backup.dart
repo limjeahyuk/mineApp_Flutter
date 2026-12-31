@@ -12,6 +12,7 @@ class CloudBackup {
 
   /// Apple/Google로 연동된 계정이면 uid, 아니면 null.
   static String? get linkedUid {
+    if (Firebase.apps.isEmpty) return null; // 화면 테스트에는 Firebase가 없다
     final u = FirebaseAuth.instance.currentUser;
     if (u == null) return null;
     final linked = u.providerData

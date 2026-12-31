@@ -67,9 +67,13 @@ class TouchModel extends ChangeNotifier {
   /// 매초 증가 — 경과 시간 표시만 이걸 구독한다.
   final ValueNotifier<int> tick = ValueNotifier(0);
   int minesHit = 0;
+
+  /// 방금 밟은 지뢰로 파트너의 깃발이 빠지는지(파트너가 꽂아 둔 깃발이 있었는지).
+  bool hitDropsFlag = false;
   int revealedCount = 0;
   int autoFlagTickets = 0;
   int megaphoneTickets = 0;
+  int flagsUsed = 0, megaphonesUsed = 0; // 이 판에서 쓴 횟수 — 서랍 표시용
   final Set<int> _goldenAwarded = {};
   List<Blast> blasts = [];
 
@@ -77,6 +81,7 @@ class TouchModel extends ChangeNotifier {
   (int, int)? meetPoint;
 
   Timer? _timer;
+  Timer? _stunTimer;
   int _blastId = 0;
   final Random _localRng = Random();
 
@@ -99,6 +104,7 @@ class TouchModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    _stunTimer?.cancel();
     tick.dispose();
     super.dispose();
   }
@@ -121,6 +127,7 @@ class TouchModel extends ChangeNotifier {
     elapsed = 0;
     minesHit = 0;
     revealedCount = 0;
+    flagsUsed = megaphonesUsed = 0;
     autoFlagTickets = min(autoFlagSupplier(), GachaItem.flag.perGameCap);
     megaphoneTickets =
         min(megaphoneSupplier(), GachaItem.megaphone.perGameCap);
@@ -128,6 +135,7 @@ class TouchModel extends ChangeNotifier {
     lastOpened = myStart;
     meetPoint = null;
     blasts = [];
+    _stunTimer?.cancel(); // 지난 판의 타이머가 새 판의 멈춤을 풀지 않게
     stunned = false;
     _pendingSafe.clear();
     _pendingExploded.clear();
@@ -390,6 +398,7 @@ class TouchModel extends ChangeNotifier {
     if (toFlag.isEmpty) return false;
 
     autoFlagTickets--;
+    flagsUsed++;
     onConsumeAutoFlag?.call();
     for (final p in toFlag) {
       grid[p.$1][p.$2].isFlagged = true;
@@ -416,6 +425,7 @@ class TouchModel extends ChangeNotifier {
       return false;
     }
     megaphoneTickets--;
+    megaphonesUsed++;
     onConsumeMegaphone?.call();
     onMegaphone?.call(lastOpened.$1 * size + lastOpened.$2);
     Haptics.tap();
@@ -568,9 +578,10 @@ class TouchModel extends ChangeNotifier {
   void _applyStun() {
     Haptics.error();
     stunned = true;
+    hitDropsFlag = grid.any((row) => row.any((d) => d.oppFlagged));
     notifyListeners();
-    Future.delayed(const Duration(milliseconds: 1500), () {
-      if (_disposed) return;
+    _stunTimer?.cancel();
+    _stunTimer = Timer(stunDuration, () {
       stunned = false;
       notifyListeners();
     });

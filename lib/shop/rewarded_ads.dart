@@ -269,11 +269,15 @@ class _BannerAdSlotState extends State<BannerAdSlot> {
         builder: (_, _) {
           final ad = _ad;
           if (!BannerAdSlot.enabled) return const SizedBox.shrink();
-          if (ad != null && _loaded) {
-            return SizedBox(width: 320, height: 50, child: AdWidget(ad: ad));
-          }
-          if (_failed && HouseAd.enabled) return const HouseBanner();
-          return const SizedBox.shrink();
+          // 자리는 처음부터 잡아 둔다 — 광고가 뜰 때 위 카드가 밀려 올라가지 않게.
+          return SizedBox(
+              width: 320,
+              height: 50,
+              child: ad != null && _loaded
+                  ? AdWidget(ad: ad)
+                  : _failed && HouseAd.enabled
+                      ? const HouseBanner()
+                      : null);
         },
       );
 }

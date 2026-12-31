@@ -41,6 +41,32 @@ class RankingService {
     }
   }
 
+  /// 이미 올라간 내 기록의 이름·칭호만 지금 것으로 고친다(시간·날짜는 그대로).
+  /// 올린 적 없는 난이도는 문서가 없어 update가 실패한다 — 새로 만들지 않고 넘어간다.
+  /// [signIn]은 테스트에서 로그인을 건너뛰려고 받는다.
+  Future<void> updateProfile(
+      {Future<void> Function() signIn = AuthService.ensureSignedIn}) async {
+    final s = LocalStore.shared;
+    final data = {'name': s.nickname, 'title': s.equippedTitleName};
+    try {
+      await signIn();
+    } catch (_) {
+      return;
+    }
+    final docs = [
+      for (final d in Difficulty.values)
+        if (s.soloBest(d) != null)
+          _db.collection(_collection).doc('${s.deviceId}_${d.label}'),
+      if (s.touchBest != null)
+        _db.collection(_touchCollection).doc(s.deviceId),
+    ];
+    for (final doc in docs) {
+      try {
+        await doc.update(data);
+      } catch (_) {}
+    }
+  }
+
   static ScoreEntry? _parse(QueryDocumentSnapshot<Map<String, dynamic>> doc,
       {String? difficulty}) {
     final m = doc.data();

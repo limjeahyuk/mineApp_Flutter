@@ -11,6 +11,7 @@ import 'core/ui.dart';
 import 'firebase_options.dart';
 import 'home/home_screen.dart';
 import 'progression/achievements_screen.dart';
+import 'ranking/ranking_service.dart';
 import 'shop/purchases.dart';
 import 'shop/rewarded_ads.dart';
 
@@ -26,6 +27,13 @@ Future<void> main() async {
   LocalStore.backupHook = () {
     debounce?.cancel();
     debounce = Timer(const Duration(seconds: 1), CloudBackup.backupIfLinked);
+  };
+  // 닉네임·칭호를 바꾸면 이미 올라간 랭킹 기록에도 반영한다.
+  Timer? profileDebounce;
+  LocalStore.profileHook = () {
+    profileDebounce?.cancel();
+    profileDebounce =
+        Timer(const Duration(seconds: 1), () => RankingService().updateProfile());
   };
   if (LocalStore.shared.mergePending) CloudBackup.backupIfLinked();
   runApp(const MineApp());
@@ -62,7 +70,7 @@ class MineApp extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([themeModeNotifier, colorThemeNotifier]),
       builder: (_, _) => MaterialApp(
-        title: '지뢰 찾기',
+        title: '지뢰찾기 아레나',
         debugShowCheckedModeBanner: false,
         themeMode: themeModeNotifier.value,
         theme: _theme(Brightness.light),

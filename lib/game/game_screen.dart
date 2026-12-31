@@ -14,12 +14,12 @@ import '../core/ui.dart';
 import '../ranking/ranking_service.dart';
 import 'board_widget.dart';
 import 'game_header.dart';
-import 'confetti.dart';
 import 'item_dock.dart';
+import 'result_popup.dart';
 
 /// 솔로 게임 화면 — Swift ContentView 이식.
 /// 상단 바(홈·난이도·⋯) + 헤더(지뢰 카운터·얼굴·확대·깃발·타이머) + 보드 + 안내문구.
-/// 가로(최고급)면 얇은 헤더바 한 줄 + 꽉 찬 보드. 패배/클리어/이어하기 팝업, 판 코드 시트.
+/// 가로(최고급)면 얇은 헤더바 한 줄 + 꽉 찬 보드. 패배/클리어/이어하기·판 코드 시트.
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key, this.initialDifficulty = Difficulty.beginner});
 
@@ -38,10 +38,10 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   bool _opened = false; // 열린 칸이 있는지 — 첫 칸을 열면 깃발 모드로 바꾼다
   bool boardZoomed = false; // 확대 모드: 보드를 키우고 드래그로 이동(핀치와 동기화)
   bool probing = false; // 자동깃발 발동 대기
-  bool showLossPopup = false;
-  bool showWinPopup = false;
-  int? winRank; // 클리어 시 전체 등수(로딩 중·오프라인이면 null)
-  bool rankLoading = false;
+  bool sheetOpen = false; // 지뢰 밟음·클리어·이어하기 시트가 떠 있는지
+  /// 클리어 시 전체 등수(오프라인이면 null) — 시트가 뜬 뒤에 도착한다.
+  final winRank = ValueNotifier<({bool loading, int? rank})>(
+      (loading: false, rank: null));
   bool _adCounted = false; // 이 판을 전면 광고 횟수에 셌는지
   Map<String, dynamic>? pendingResume; // 이어하기 제안 대기(앱 종료 후 복원)
 
@@ -71,7 +71,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       if (noItem) _s.recordNoItemHardClear(d);
       game.soloWinResult = SoloWinResult(d, time, isBest);
     };
-    // 황금지뢰를 깃발로 발견하면 코인을 지급하고 상단에 잠깐 안내한다.
+    // 황금지뢰를 깃발로 발견하면 코인을 지급하고 판 아래쪽에 잠깐 안내한다.
     game.onGoldenMineFound = () {
       _s.awardGoldenMine();
       Haptics.success();
@@ -95,6 +95,8 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     }
     if (snap != null) {
       pendingResume = snap;
+      sheetOpen = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _askResume());
     } else {
       game.startSolo(widget.initialDifficulty);
     }
@@ -108,6 +110,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     game.removeListener(_onGameChanged);
     game.dispose();
+    winRank.dispose();
     _coinToast.dispose();
     setAppOrientation(); // 초대 링크로 닫혀도 가로 허용이 남지 않게
     super.dispose();
@@ -134,7 +137,6 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     if (st != _lastState) {
       _lastState = st;
       if (st != GameState.playing) probing = false; // 끝/리셋되면 아이템 발동 해제
-      showLossPopup = st == GameState.lost;
       if (st == GameState.ready) _adCounted = false;
       if ((st == GameState.won || st == GameState.lost) && !_adCounted) {
         _adCounted = true; // 이어하기로 여러 번 져도 한 판으로 센다
@@ -146,22 +148,18 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       } else if (st == GameState.lost) {
         Haptics.error();
         _s.clearSoloResume();
+        _showLoss();
       }
     }
     final win = game.soloWinResult;
     if (win != null && !identical(win, _lastWin)) {
       _lastWin = win;
-      // 기록되는 솔로 클리어에서만 채워진다 → 결과 팝업 + 등수 조회.
-      winRank = null;
-      rankLoading = true;
-      showWinPopup = true;
+      // 기록되는 솔로 클리어에서만 채워진다 → 결과 시트 + 등수 조회.
+      winRank.value = (loading: true, rank: null);
       RankingService().onlineRank(win.difficulty).then((rank) {
-        if (!mounted) return;
-        setState(() {
-          winRank = rank;
-          rankLoading = false;
-        });
+        if (mounted) winRank.value = (loading: false, rank: rank);
       });
+      _showWin(win);
     } else if (win == null) {
       _lastWin = null;
     }
@@ -172,14 +170,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// 같은 판 재시작 — 깃발 모드는 꺼진 상태로.
-  void _restartGame() {
-    setState(() => flagMode = false);
-    game.resetCurrentGame();
-    InterstitialAdManager.shared.maybeShow(context);
-  }
-
-  /// 새 판 생성 — 깃발 모드를 끈 상태로.
+  /// 새 판 생성(얼굴 버튼·시트의 새 판) — 깃발 모드를 끈 상태로.
   void _startNewBoard() {
     setState(() => flagMode = false);
     game.newGame();
@@ -194,9 +185,6 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     setAppOrientation();
     Navigator.of(context).pop();
   }
-
-  bool get _anyPopupShowing =>
-      showLossPopup || showWinPopup || pendingResume != null;
 
   bool _isCompact(BuildContext c) {
     final size = MediaQuery.of(c).size;
@@ -223,32 +211,28 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                 SafeArea(
                   child: compact ? _compactLayout(t) : _standardLayout(t),
                 ),
-                if (!_anyPopupShowing)
+                if (!sheetOpen)
                   SafeArea(
+                    right: false, // 손잡이는 화면 끝에 붙인다
                     child: Stack(
                       children: [
                         ItemDock(
                           solo: true,
                           tickets: game.autoFlagTickets,
+                          ticketCap: soloAutoFlagCap(game.difficulty),
+                          ticketsUsed: game.flagsUsed,
                           isPlaying: game.state == GameState.playing,
-                          drawerBottomPadding: compact ? 40 : 96,
+                          drawerBottomPadding: compact ? 20 : 56,
                           probing: probing,
                           onProbingChanged: (v) => setState(() => probing = v),
                           radarTickets: game.radarTickets,
+                          radarCap: game.difficulty.radarCap,
+                          radarsUsed: game.radarsUsed,
                           onRadar: _fireRadar,
                         ),
                       ],
                     ),
                   ),
-                if (showLossPopup) _lossPopup(t),
-                if (showWinPopup) _winPopup(t),
-                if (pendingResume != null) _resumePopup(t),
-                ToastOverlay(
-                  controller: _coinToast,
-                  alignment: Alignment.topCenter,
-                  padding: const EdgeInsets.only(top: 8),
-                  fontSize: 14,
-                ),
               ],
             );
           },
@@ -264,26 +248,38 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   Widget _standardLayout(AppTheme t) {
     final dense = _dense;
     final gap = dense ? 6.0 : 12.0;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-          dense ? 4 : 8, dense ? 4 : 10, dense ? 4 : 8, dense ? 6 : 14),
-      child: Column(
-        children: [
-          _constrained(_topBar(t)),
-          SizedBox(height: gap),
-          _constrained(_header(t)),
-          SizedBox(height: gap),
-          Expanded(child: _boardArea()),
-          SizedBox(height: gap),
-          _constrained(_statusText(t)),
-        ],
-      ),
+    return Stack(
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+              dense ? 4 : 8, dense ? 4 : 10, dense ? 4 : 8, dense ? 6 : 14),
+          child: Column(
+            children: [
+              const SizedBox(height: 32), // 위 줄 자리(아래에서 겹쳐 그린다)
+              SizedBox(height: gap),
+              _constrained(_header(t)),
+              SizedBox(height: gap),
+              Expanded(child: _boardArea()),
+              SizedBox(height: gap),
+              _constrained(_statusText(t)),
+            ],
+          ),
+        ),
+        // 누르는 자리(44)가 자리(32)보다 커서 여백 위에 겹친다 — 아래 것들이 밀리지 않게.
+        Positioned(
+          top: dense ? 0 : 4,
+          left: 4,
+          right: 4,
+          height: 44,
+          child: _constrained(_topBar(t), extra: 8),
+        ),
+      ],
     );
   }
 
-  Widget _constrained(Widget child) => Center(
+  Widget _constrained(Widget child, {double extra = 0}) => Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: _contentMaxWidth),
+          constraints: BoxConstraints(maxWidth: _contentMaxWidth + extra),
           child: child,
         ),
       );
@@ -301,60 +297,43 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _boardArea() => BoardWidget(
-    game: game,
-    flagMode: flagMode,
-    probing: probing,
-    onProbe: _handleProbe,
-    zoomed: boardZoomed,
-    onZoomChanged: (v) => setState(() => boardZoomed = v),
-  );
+  /// 판 + 황금지뢰 알림. 알림을 판 안쪽 아래에 두어 안내 문구를 가리지 않는다.
+  Widget _boardArea() => Stack(
+        fit: StackFit.expand,
+        clipBehavior: Clip.none,
+        children: [
+          BoardWidget(
+            game: game,
+            flagMode: flagMode,
+            probing: probing,
+            onProbe: _handleProbe,
+            zoomed: boardZoomed,
+            onZoomChanged: (v) => setState(() => boardZoomed = v),
+          ),
+          ToastOverlay(
+            controller: _coinToast,
+            padding: const EdgeInsets.only(bottom: 9),
+            fontSize: 14,
+          ),
+        ],
+      );
 
   // MARK: 상단 바 (홈 버튼 + 난이도 + ⋯ 메뉴)
 
-  Widget _topBar(AppTheme t) {
-    return Row(
-      children: [
-        PlainButton(
-          onTap: _goHome,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-            decoration: SmoothBox(
-                color: t.fill, borderRadius: BorderRadius.circular(9)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              SfIcon(CupertinoIcons.chevron_left, 15, t.textSecondary, bold: true),
-              const SizedBox(width: 4),
-              Text('홈',
-                  style: TextStyle(
-                      color: t.textSecondary,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600)),
-            ]),
-          ),
-        ),
-        const Spacer(),
-        Text(game.difficulty.label,
-            style: TextStyle(
-                color: t.textSecondary,
-                fontSize: 14,
-                fontWeight: FontWeight.bold)),
-        const Spacer(),
-        PlainButton(
+  Widget _topBar(AppTheme t) => TopBar(
+        title: game.difficulty.label,
+        backLabel: '홈',
+        onBack: _goHome,
+        trailing: TopBarButton(
+          label: '지뢰찾기 시드',
           onTap: () {
             Haptics.tap();
             _openCodeSheet();
           },
-          child: Container(
-            width: 38,
-            height: 32,
-            decoration: SmoothBox(
-                color: t.fill, borderRadius: BorderRadius.circular(9)),
-            child: SfIcon(CupertinoIcons.ellipsis, 16, t.textSecondary, bold: true),
-          ),
+          child: Center(
+              child: SfIcon(CupertinoIcons.ellipsis, 27, t.textSecondary)),
         ),
-      ],
-    );
-  }
+      );
 
   // MARK: 헤더 (지뢰 카운터 / 얼굴·확대·깃발 / 타이머)
 
@@ -403,7 +382,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           dense: dense);
 
   Widget _faceButton(AppTheme t, {bool dense = false}) =>
-      FaceButton(_face, dense: dense, onTap: _restartGame);
+      FaceButton(_face, dense: dense, onTap: _startNewBoard);
 
   /// 확대 버튼 — 켜면 보드를 키워서 보고, 드래그로 이동할 수 있다.
   Widget _zoomButton(AppTheme t,
@@ -488,7 +467,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
         PlainButton(
           onTap: () {
             Haptics.tap();
-            _restartGame();
+            _startNewBoard();
           },
           child: Container(
             width: 42,
@@ -521,30 +500,30 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     String text;
     switch (game.state) {
       case GameState.won:
-        final code = game.boardCode;
-        if (code != null) {
-          final best = game.bestTime(code) ?? game.elapsed;
-          text = '🎉 ${game.elapsed}초 클리어!  (이 판 최고 $best초)';
-        } else {
-          text = '🎉 클리어! 새 게임을 시작하려면 얼굴을 누르세요.';
-        }
+        text = game.boardCode != null
+            ? '🎉 ${timeLabel(game.elapsed)} 클리어!'
+            : '🎉 새 게임을 시작하려면 얼굴을 누르세요.';
       case GameState.lost:
-        text = '💥 지뢰를 밟았어요. 얼굴을 눌러 다시 도전!';
+        text = '💥 지뢰를 밟았어요';
       default:
         if (probing) {
-          text = '🚩 자동깃발 · 숫자칸을 선택하면 주변 지뢰에 깃발을 꽂아요';
+          text = 'Tip. 주변이 확정되었을 때 숫자를 누르면 자동으로 깃발이 꽂혀요.';
         } else if (flagMode) {
-          text = '🚩 깃발 모드 · 탭: 깃발 꽂기 · 길게 누르기: 칸 열기';
+          text = 'Tip. 길게 누르면 모드 변경하지 않고 열 수 있어요.';
         } else {
-          text = '탭: 칸 열기 · 길게 누르기: 깃발 · 숫자 탭: 주변 일괄 열기';
+          text = 'Tip. 주변이 확정되었을 때 숫자를 누르면 한 번에 열 수 있어요.';
         }
     }
-    return SfText(text,
-        textAlign: TextAlign.center,
-        style: TextStyle(
-            color: t.textSecondary,
-            fontSize: _dense ? 11 : 13,
-            fontWeight: FontWeight.w500));
+    // 좁은 폰에서도 늘 한 줄 — 두 줄이 되면 문구가 바뀔 때마다 판 크기가 흔들린다.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: SfText(text,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+              color: t.textSecondary,
+              fontSize: _dense ? 11 : 13,
+              fontWeight: FontWeight.w500)),
+    );
   }
 
   // MARK: 아이템
@@ -570,114 +549,48 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       context,
       (ctx) => _BoardCodeSheet(
         code: game.boardCode,
-        onNewBoard: _startNewBoard,
         onLoad: (code) {
           final ok = game.loadCode(code);
-          if (ok) setState(() => flagMode = false);
+          if (ok) setState(() => flagMode = _opened);
           return ok;
         },
       ),
     );
   }
 
-  // MARK: 팝업 공통
+  // MARK: 시트 (이어하기 · 지뢰 밟음 · 클리어)
 
-  Widget _popupFrame(AppTheme t,
-      {required Widget child, Color? stroke, double strokeWidth = 1, List<BoxShadow>? shadow}) {
-    return Container(
-      color: Colors.black.withValues(alpha: 0.6),
-      alignment: Alignment.center,
-      padding: MediaQuery.viewPaddingOf(context) + const EdgeInsets.all(36),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 300),
-        child: Material(
-          color: Colors.transparent,
-          child: Container(
-            padding: const EdgeInsets.all(26),
-            decoration: SmoothBox(
-              color: t.fill,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                  color: stroke ?? t.fillElevated, width: strokeWidth),
-              boxShadow: shadow,
-            ),
-            child: child,
-          ),
-        ),
-      ),
-    );
+  /// 시트의 버튼은 닫힌 뒤 할 일이다. 버튼 없이 닫으면(클리어) 판을 본다.
+  Future<void> _sheet(Future<VoidCallback?> sheet) async {
+    setState(() => sheetOpen = true);
+    final action = await sheet;
+    if (!mounted) return;
+    setState(() => sheetOpen = false);
+    action?.call();
   }
 
-  Widget _bigButton(AppTheme t,
-      {required String label,
-      IconData? icon,
-      required Color fill,
-      Color fg = Colors.white,
-      required VoidCallback onTap}) {
-    return PlainButton(
-      onTap: () {
-        Haptics.tap();
-        onTap();
-      },
-      child: Container(
-        height: 50,
-        decoration:
-            SmoothBox(color: fill, borderRadius: BorderRadius.circular(12)),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (icon != null) ...[
-              SfIcon(icon, 17, fg, bold: true),
-              const SizedBox(width: 6),
-            ],
-            Text(label,
-                style: TextStyle(
-                    color: fg, fontSize: 17, fontWeight: FontWeight.w600)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _textLink(AppTheme t, String label, VoidCallback onTap) => PlainButton(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Text(label,
-              style: TextStyle(
-                  color: t.textSecondary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500)),
-        ),
-      );
-
-  // MARK: 이어하기 팝업 (앱 종료 후 복원)
-
-  Widget _resumePopup(AppTheme t) {
+  /// 앱 종료 후 복원 — 이어 할지 새로 할지.
+  void _askResume() {
+    if (!mounted) return;
     final snap = pendingResume!;
     final diffName =
         Difficulty.fromLabel((snap['difficulty'] as String?) ?? '')?.label ??
             '';
     final secs = (snap['elapsed'] as num?)?.toInt() ?? 0;
-    return _popupFrame(
-      t,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppIcon('⏸️', 50),
-          const SizedBox(height: 14),
-          Text('이어서 할까요?',
-              style: TextStyle(
-                  color: t.text, fontSize: 21, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 14),
-          Text('$diffName · $secs초까지 진행한 판이 있어요.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: t.textSecondary, fontSize: 14)),
-          const SizedBox(height: 20),
-          _bigButton(t,
-              label: '이어서 하기',
-              icon: CupertinoIcons.arrow_uturn_left,
-              fill: AppTheme.accentGreen, onTap: () {
+    _sheet(showGameSheet<VoidCallback>(context,
+        emoji: '⏸️',
+        title: '이어서 할까요?',
+        detail: SheetNote('$diffName · ${timeLabel(secs)}까지 진행한 판이 있어요.'),
+        back: _goHome,
+        buttons: [
+          ('새로 하기', () {
+            Haptics.tap();
+            _s.clearSoloResume();
+            setState(() => pendingResume = null);
+            game.startSolo(widget.initialDifficulty);
+          }),
+          ('이어하기', () {
+            Haptics.tap();
             setState(() => flagMode = false);
             game.restore(snap);
             setAppOrientation(
@@ -685,337 +598,150 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
             _s.clearSoloResume(); // 복원으로 소비 — 다음 백그라운드에서 다시 저장된다
             setState(() => pendingResume = null);
           }),
-          const SizedBox(height: 14),
-          _bigButton(t,
-              label: '새로 하기',
-              fill: t.fillElevated,
-              fg: t.text, onTap: () {
-            _s.clearSoloResume();
-            setState(() => pendingResume = null);
-            game.startSolo(widget.initialDifficulty);
-          }),
-        ],
-      ),
-    );
+        ]));
   }
 
-  // MARK: 패배 팝업 (재시도)
-
-  Widget _lossPopup(AppTheme t) {
+  void _showLoss() {
     final canContinue = game.canContinue;
-    return _popupFrame(
-      t,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppIcon('💥', 54),
-          const SizedBox(height: 14),
-          Text('지뢰를 밟았어요!',
-              style: TextStyle(
-                  color: t.text, fontSize: 21, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 14),
-          SfText(
-              canContinue
-                  ? '이어서 계속하거나, 새로운 판으로 다시 시작할 수 있어요.'
-                  : '새로운 판으로 다시 시작할까요?',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: t.textSecondary, fontSize: 14)),
-          const SizedBox(height: 20),
-          if (canContinue) ...[
-            _bigButton(t,
-                label: '이어하기',
-                icon: CupertinoIcons.arrow_uturn_left,
-                fill: AppTheme.accentGreen, onTap: () {
-              setState(() => showLossPopup = false);
+    _sheet(showGameSheet<VoidCallback>(context,
+        emoji: '💥',
+        title: '지뢰를 밟았어요!',
+        detail: canContinue
+            ? const SheetNote('이어한 판은 최고기록·랭킹에 기록되지 않아요.', size: 13)
+            : null,
+        back: _goHome,
+        buttons: [
+          ('홈', _goHome),
+          ('새 판', () {
+            Haptics.tap();
+            _startNewBoard();
+          }),
+          if (canContinue)
+            ('이어하기', () {
+              Haptics.tap();
               game.continueGame();
             }),
-            const SizedBox(height: 14),
-            SfText('이어한 판은 최고기록·랭킹에 기록되지 않아요.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: t.textTertiary, fontSize: 11)),
-            const SizedBox(height: 14),
-          ],
-          _bigButton(t,
-              label: '새 판으로 다시',
-              fill: AppTheme.dangerRed,
-              onTap: () {
-                _startNewBoard();
-              }),
-          const SizedBox(height: 14),
-          _textLink(t, '보드 보기', () => setState(() => showLossPopup = false)),
+        ]));
+  }
+
+  void _showWin(SoloWinResult win) {
+    final best = win.isBest ? null : _s.soloBest(win.difficulty);
+    _sheet(showGameSheet<VoidCallback>(context,
+        won: true,
+        emoji: '🎉',
+        iconSize: 48,
+        title: '클리어!',
+        badge: win.isBest ? const _BestBadge() : null,
+        gap: 0, // [_winRankLine]이 버튼까지의 간격을 포함한다
+        detail: Builder(builder: (context) {
+          final t = AppTheme.of(context);
+          return Column(mainAxisSize: MainAxisSize.min, children: [
+            const SizedBox(height: 4),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(timeLabel(win.timeSec),
+                  style: TextStyle(
+                      color: t.text,
+                      fontSize: 40,
+                      height: 48 / 40,
+                      fontWeight: FontWeight.w800,
+                      fontFamily: roundedFont)),
+            ),
+            const SizedBox(height: 4),
+            ValueListenableBuilder(
+                valueListenable: winRank,
+                builder: (_, r, _) => _winRankLine(t, best, r.loading, r.rank)),
+          ]);
+        }),
+        buttons: [
+          ('홈', _goHome),
+          ('한 번 더', () {
+            Haptics.tap();
+            _startNewBoard();
+          }),
+        ]));
+  }
+
+  /// 기록 아래 한 줄 — (신기록이 아니면 내 최고 ·) 전체 등수. 등수가 도착해도 버튼이
+  /// 움직이지 않게, 버튼까지의 간격(22)을 포함해 높이를 고정한다.
+  Widget _winRankLine(AppTheme t, int? best, bool rankLoading, int? winRank) {
+    final offline = !rankLoading && winRank == null;
+    final notice = SfText('전체 등수는 온라인 연결 시 표시돼요',
+        textAlign: TextAlign.center,
+        style: TextStyle(color: t.textTertiary, fontSize: 12));
+    final soft = TextStyle(
+        color: t.textSecondary, fontSize: 14, fontWeight: FontWeight.w600);
+    return SizedBox(
+      height: 42,
+      child: Column(children: [
+        SizedBox(
+          height: 20,
+          child: OverflowBox(
+            maxHeight: 28, // 글꼴 높이 때문이 아니라 폭이 모자랄 때만 줄인다
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (best != null) Text('내 최고 ${timeLabel(best)}', style: soft),
+                if (best != null && !offline)
+                  Container(
+                      width: 3,
+                      height: 3,
+                      margin: const EdgeInsets.symmetric(horizontal: 7),
+                      decoration: BoxDecoration(
+                          color: t.textTertiary, shape: BoxShape.circle)),
+                if (rankLoading) ...[
+                  const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: AppTheme.gold)),
+                  const SizedBox(width: 7),
+                  Text('등수 집계 중…', style: soft),
+                ] else if (winRank != null)
+                  SfText('🏅 전체 $winRank등',
+                      style: TextStyle(
+                          color: t.goldText,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800, fontFamily: roundedFont))
+                else if (best == null)
+                  notice,
+              ]),
+            ),
+          ),
+        ),
+        // 내 최고와 안내는 한 줄에 다 안 들어가 안내를 아랫줄(간격 안)에 둔다.
+        if (offline && best != null) ...[
+          const SizedBox(height: 1),
+          Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: notice)),
         ],
-      ),
-    );
-  }
-
-  // MARK: 클리어 팝업 (기록 + 등수 + 다시하기/홈)
-
-  Widget _winPopup(AppTheme t) {
-    final result = game.soloWinResult;
-    const gold = AppTheme.gold;
-    final best =
-        result == null ? null : _s.soloBest(result.difficulty);
-    return Stack(
-      children: [
-        Positioned.fill(
-            child: Container(color: Colors.black.withValues(alpha: 0.6))),
-        const Positioned.fill(child: ConfettiView()),
-        Positioned.fill(
-          child: _WinCardAnimator(
-            child: _popupFrameNoDim(
-              t,
-              stroke: gold.withValues(alpha: 0.5),
-              strokeWidth: 1.5,
-              shadow: [
-                BoxShadow(color: gold.withValues(alpha: 0.35), blurRadius: 26)
-              ],
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const _BounceEmoji('🎉'),
-                  const SizedBox(height: 12),
-                  Text('클리어!',
-                      style: TextStyle(
-                          color: t.text,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800, fontFamily: roundedFont)),
-                  const SizedBox(height: 12),
-                  Text(timeLabel(result?.timeSec ?? game.elapsed),
-                      style: TextStyle(
-                          color: t.text,
-                          fontSize: 40,
-                          fontWeight: FontWeight.w800, fontFamily: roundedFont)),
-                  const SizedBox(height: 12),
-                  if (result?.isBest == true)
-                    const _PulsingBestBadge()
-                  else if (best != null)
-                    Text('내 최고 ${timeLabel(best)}',
-                        style: TextStyle(
-                            color: t.textSecondary,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    height: 30,
-                    child: Center(
-                      child: rankLoading
-                          ? Row(mainAxisSize: MainAxisSize.min, children: [
-                              const SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child: CircularProgressIndicator(
-                                      strokeWidth: 2, color: gold)),
-                              const SizedBox(width: 7),
-                              Text('등수 집계 중…',
-                                  style: TextStyle(
-                                      color: t.textSecondary,
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600)),
-                            ])
-                          : winRank != null
-                              ? SfText('🏅 전체 $winRank등',
-                                  style: const TextStyle(
-                                      color: gold,
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w800, fontFamily: roundedFont))
-                              : SfText('전체 등수는 온라인 연결 시 표시돼요',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                      color: t.textTertiary, fontSize: 12)),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  _bigButton(t,
-                      label: '한 번 더',
-                      icon: CupertinoIcons.arrow_clockwise,
-                      fill: AppTheme.accentGreen, onTap: () {
-                    setState(() => showWinPopup = false);
-                    _startNewBoard();
-                  }),
-                  const SizedBox(height: 12),
-                  _bigButton(t,
-                      label: '홈으로',
-                      icon: CupertinoIcons.house_fill,
-                      fill: t.fillElevated,
-                      fg: t.text, onTap: () {
-                    InterstitialAdManager.shared.maybeShow(context);
-                    showWinPopup = false;
-                    _s.clearSoloResume();
-                    setAppOrientation();
-                    Navigator.of(context).pop();
-                  }),
-                  const SizedBox(height: 14),
-                  _textLink(t, '결과 보기',
-                      () => setState(() => showWinPopup = false)),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _popupFrameNoDim(AppTheme t,
-      {required Widget child,
-      Color? stroke,
-      double strokeWidth = 1,
-      List<BoxShadow>? shadow}) {
-    return Center(
-      child: Padding(
-        padding: MediaQuery.viewPaddingOf(context) + const EdgeInsets.all(36),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 300),
-          child: Material(
-            color: Colors.transparent,
-            child: Container(
-              padding: const EdgeInsets.all(26),
-              decoration: SmoothBox(
-                color: t.fill,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                    color: stroke ?? t.fillElevated, width: strokeWidth),
-                boxShadow: shadow,
-              ),
-              child: child,
-            ),
-          ),
-        ),
-      ),
+      ]),
     );
   }
 }
 
-/// 카드가 통통 튀며 등장(0.7 → 1 스프링 오버슈트 + 페이드).
-class _WinCardAnimator extends StatefulWidget {
-  const _WinCardAnimator({required this.child});
-  final Widget child;
+/// "🏆 최고 기록 경신!" — '클리어!' 옆의 금색 캡슐.
+class _BestBadge extends StatelessWidget {
+  const _BestBadge();
 
   @override
-  State<_WinCardAnimator> createState() => _WinCardAnimatorState();
-}
-
-class _WinCardAnimatorState extends State<_WinCardAnimator>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 550))
-    ..forward();
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scale = Tween(begin: 0.7, end: 1.0)
-        .animate(CurvedAnimation(parent: _c, curve: Curves.elasticOut));
-    return FadeTransition(
-      opacity: CurvedAnimation(parent: _c, curve: const Interval(0, 0.4)),
-      child: ScaleTransition(scale: scale, child: widget.child),
-    );
-  }
-}
-
-/// 이모지는 카드보다 살짝 늦게 통통 튀어 오른다.
-class _BounceEmoji extends StatefulWidget {
-  const _BounceEmoji(this.emoji);
-  final String emoji;
-
-  @override
-  State<_BounceEmoji> createState() => _BounceEmojiState();
-}
-
-class _BounceEmojiState extends State<_BounceEmoji>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 700));
-
-  @override
-  void initState() {
-    super.initState();
-    Future.delayed(const Duration(milliseconds: 120), () {
-      if (mounted) _c.forward();
-    });
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final a = CurvedAnimation(parent: _c, curve: Curves.elasticOut);
-    return AnimatedBuilder(
-      animation: a,
-      builder: (_, child) => Transform.rotate(
-        angle: (1 - a.value) * -0.52,
-        child: Transform.scale(scale: 0.2 + 0.8 * a.value, child: child),
-      ),
-      child: AppIcon(widget.emoji, 54),
-    );
-  }
-}
-
-/// "🏆 최고 기록 경신!" — 금색 캡슐이 은은하게 숨 쉰다.
-class _PulsingBestBadge extends StatefulWidget {
-  const _PulsingBestBadge();
-
-  @override
-  State<_PulsingBestBadge> createState() => _PulsingBestBadgeState();
-}
-
-class _PulsingBestBadgeState extends State<_PulsingBestBadge>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 900))
-    ..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    const gold = AppTheme.gold;
-    return AnimatedBuilder(
-      animation: _c,
-      builder: (_, _) {
-        final v = Curves.easeInOut.transform(_c.value);
-        return Transform.scale(
-          scale: 0.9 + 0.1 * v,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-            decoration: SmoothBox(
-              color: gold,
-              borderRadius: BorderRadius.circular(100),
-              boxShadow: [
-                BoxShadow(color: gold.withValues(alpha: 0.7 * v), blurRadius: 10)
-              ],
-            ),
-            child: const SfText('🏆 최고 기록 경신!',
-                style: TextStyle(
-                    color: Colors.black,
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold)),
-          ),
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => Container(
+        height: 24,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: SmoothBox(
+            color: AppTheme.gold, borderRadius: BorderRadius.circular(12)),
+        child: const SfText('🏆 최고 기록 경신!',
+            style: TextStyle(
+                color: Colors.black,
+                fontSize: 12,
+                fontWeight: FontWeight.bold)),
+      );
 }
 
 /// 판 코드(시드) 시트 — 현재 판 코드를 복사하거나, 코드를 입력해 같은 판을 불러온다.
 class _BoardCodeSheet extends StatefulWidget {
-  const _BoardCodeSheet(
-      {required this.code, required this.onNewBoard, required this.onLoad});
+  const _BoardCodeSheet({required this.code, required this.onLoad});
   final String? code;
-  final VoidCallback onNewBoard;
   final bool Function(String) onLoad;
 
   @override
@@ -1068,7 +794,7 @@ class _BoardCodeSheetState extends State<_BoardCodeSheet> {
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
       child: Column(
         children: [
-          Text('판 코드',
+          Text('지뢰찾기 시드',
               style: TextStyle(
                   color: t.text, fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 4),
@@ -1083,24 +809,19 @@ class _BoardCodeSheetState extends State<_BoardCodeSheet> {
             child: Row(
               children: [
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('이 판',
+                  child: widget.code == null
+                      ? Text('첫 칸을 열면 코드가 나와요',
                           style: TextStyle(
-                              color: t.textSecondary,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 2),
-                      SelectableText(widget.code ?? '—',
+                              color: t.textTertiary,
+                              fontSize: 17.7, // 시트가 0.96배로 줄어 화면에서는 17
+                              fontWeight: FontWeight.w600))
+                      : SelectableText(widget.code!,
                           style: TextStyle(
                               color: t.text,
-                              fontSize: 22,
+                              fontSize: 20,
                               fontWeight: FontWeight.bold,
                               fontFamily: monoFont,
                               fontFamilyFallback: monoFallback)),
-                    ],
-                  ),
                 ),
                 PlainButton(
                   onTap: widget.code == null ? null : _copy,
@@ -1114,27 +835,6 @@ class _BoardCodeSheetState extends State<_BoardCodeSheet> {
                       borderRadius: BorderRadius.circular(9),
                     ),
                     child: SfIcon(_copied ? CupertinoIcons.checkmark : CupertinoIcons.doc_on_doc, 15, t.text, bold: true),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                PlainButton(
-                  onTap: () {
-                    Haptics.tap();
-                    widget.onNewBoard();
-                    Navigator.of(context).pop();
-                  },
-                  child: Container(
-                    width: 58,
-                    height: 38,
-                    alignment: Alignment.center,
-                    decoration: SmoothBox(
-                        color: AppTheme.accentBlue,
-                        borderRadius: BorderRadius.circular(9)),
-                    child: const Text('새 판',
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600)),
                   ),
                 ),
               ],

@@ -8,6 +8,8 @@ import '../core/theme.dart';
 import '../core/types.dart';
 import '../core/ui.dart';
 import 'coop_controller.dart';
+import 'sound_wave.dart';
+import 'stun.dart';
 import 'touch_model.dart';
 
 /// "너에게 닿기를" 보드 — 안개(fog) 렌더링. Swift TouchBoardView 이식.
@@ -21,6 +23,7 @@ class TouchBoard extends StatefulWidget {
     required this.game,
     required this.flagMode,
     this.pings = const [],
+    this.covers = const [],
     this.probing = false,
     this.onProbe,
     this.reveal = false,
@@ -29,6 +32,9 @@ class TouchBoard extends StatefulWidget {
   final TouchModel game;
   final bool flagMode;
   final List<TouchPing> pings;
+
+  /// 판 위에 떠 있는 것들(깃발 버튼·아이템 서랍) — 확성기 그림이 비켜 간다.
+  final List<GlobalKey> covers;
   final bool probing;
   final void Function(int r, int c)? onProbe;
 
@@ -44,7 +50,6 @@ class _TouchBoardState extends State<TouchBoard>
   static const cell = 30.0;
   static const gap = 0.8;
   static const pad = 0.4;
-  static const _gold = AppTheme.gold;
 
   final _h = ScrollController();
   final _v = ScrollController();
@@ -114,6 +119,11 @@ class _TouchBoardState extends State<TouchBoard>
     return Offset(pad + c * step + cell / 2, pad + r * step + cell / 2);
   }
 
+  /// 지금 보는 판 화면에서 그 칸의 가운데 자리.
+  Offset _onScreen(int r, int c) =>
+      _cellCenter(r, c) -
+      Offset(_h.hasClients ? _h.offset : 0, _v.hasClients ? _v.offset : 0);
+
   void _centerCamera(int r, int c, {required bool animated}) {
     if (!_h.hasClients || !_v.hasClients) return;
     final p = _cellCenter(r, c);
@@ -139,6 +149,18 @@ class _TouchBoardState extends State<TouchBoard>
     if (!game.inBounds(r, c)) return null;
     return (r, c);
   }
+
+  /// 지금 노란 테두리가 있는 칸들.
+  List<Rect> _stunCells(int n) => [
+        for (var r = 0; r < n; r++)
+          for (var c = 0; c < n; c++)
+            if (_framed(game, r, c))
+              Rect.fromCenter(
+                  center: _cellCenter(r, c), width: cell, height: cell),
+      ];
+
+  static bool _framed(TouchModel g, int r, int c) =>
+      !g.grid[r][c].isRevealed && g.isVisible(r, c) && g.isFrontier(r, c);
 
   bool _vis(int r, int c) => widget.reveal || game.isVisible(r, c);
 
@@ -179,7 +201,7 @@ class _TouchBoardState extends State<TouchBoard>
     return AnimatedBuilder(
       animation: _shake,
       builder: (_, child) => Transform.translate(
-          offset: Offset(7 * sin(_shake.value * pi * 3), 0), child: child),
+          offset: Offset(3 * sin(_shake.value * pi * 3), 0), child: child),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
         child: Container(
@@ -190,6 +212,8 @@ class _TouchBoardState extends State<TouchBoard>
                 controller: _v,
                 child: SingleChildScrollView(
                   controller: _v,
+                  // 맨 아래 칸도 떠 있는 깃발 버튼 위로 밀어 올려 누를 수 있게.
+                  padding: const EdgeInsets.only(bottom: 72),
                   child: Scrollbar(
                     controller: _h,
                     notificationPredicate: (n) => n.depth == 0,
@@ -230,6 +254,10 @@ class _TouchBoardState extends State<TouchBoard>
                                     ),
                                   ),
                                 ),
+                                if (game.stunned &&
+                                    game.state == GameState.playing)
+                                  Positioned.fill(
+                                      child: StunBorders(_stunCells(n))),
                                 for (final b in game.blasts)
                                   Builder(builder: (_) {
                                     final p = _cellCenter(b.r, b.c);
@@ -261,57 +289,19 @@ class _TouchBoardState extends State<TouchBoard>
                   ),
                 ),
               ),
-              if (widget.pings.isNotEmpty)
-                Align(
-                  alignment: Alignment.topCenter,
-                  child: IgnorePointer(child: _pingBanner()),
-                ),
+              // 내가 울린 것은 화면 아래쪽 안내로 알린다(coop_screen).
+              for (final p in widget.pings)
+                if (!p.mine && !widget.reveal)
+                  Positioned.fill(
+                    key: ValueKey(p.id),
+                    child: SoundWave(
+                        target: () => _onScreen(p.r, p.c),
+                        scroll: [_h, _v],
+                        covers: widget.covers),
+                  ),
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _pingBanner() {
-    return Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final p in widget.pings)
-            Container(
-              margin: const EdgeInsets.only(bottom: 6),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: SmoothBox(
-                  color: _gold.withValues(alpha: 0.92),
-                  borderRadius: BorderRadius.circular(100)),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: p.mine
-                    ? const [
-                        SfText('📣 사이렌을 울렸어요! 파트너에게 알렸어요',
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold)),
-                      ]
-                    : [
-                        Transform.rotate(
-                          angle: atan2((p.c - game.myStart.$2).toDouble(),
-                              -(p.r - game.myStart.$1).toDouble()),
-                          child: const SfIcon(CupertinoIcons.location_north_fill, 15, Colors.white),
-                        ),
-                        const SizedBox(width: 8),
-                        const SfText('📣 파트너가 이쪽에서 울렸어요',
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold)),
-                      ],
-              ),
-            ),
-        ],
       ),
     );
   }
@@ -410,7 +400,7 @@ class _TouchPainter extends CustomPainter {
         fill.color = bg;
         canvas.drawRRect(rr, fill);
         if (!vis) continue;
-        if (!reveal && !d.isRevealed && game.isFrontier(r, c)) {
+        if (!reveal && _TouchBoardState._framed(game, r, c)) {
           canvas.drawRRect(rr.deflate(0.8), stroke);
         }
         final center = rect.center;

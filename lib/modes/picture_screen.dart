@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
@@ -10,11 +11,19 @@ import '../core/haptics.dart';
 import '../core/local_store.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
+import '../game/result_popup.dart';
 import '../game/game_header.dart';
+import '../game/item_dock.dart';
 import 'picture_puzzle.dart';
 import 'picture_stages.dart';
 
-/// 그림 지뢰찾기(시험판) 번호 고르기.
+/// 그림 지뢰찾기 시험판을 보일지 — 스토어용 릴리스 빌드에는 보이지 않는다(홈 카드·가이드 공용).
+/// TestFlight 시험판만 `--dart-define=PICTURE_TRIAL=true`로 켠다.
+const showPictureTrial =
+    !kReleaseMode || bool.fromEnvironment('PICTURE_TRIAL');
+
+/// 그림 지뢰찾기(시험판) 번호 고르기 — 위는 고른 번호의 그림 액자, 아래는 번호판.
+/// 안 푼 그림은 모양도 이름도 드러내지 않는다(화면 읽어 주기 포함).
 class PictureListScreen extends StatefulWidget {
   const PictureListScreen({super.key});
 
@@ -23,11 +32,76 @@ class PictureListScreen extends StatefulWidget {
 }
 
 class _PictureListScreenState extends State<PictureListScreen> {
-  Future<void> _open(int index) async {
+  static const _cols = 6, _perPage = _cols * 3;
+
+  PageController? _pages;
+  bool _current = false;
+  int _selected = 0, _page = 0;
+  Set<String> _cleared = const {};
+
+  /// 푸는 중인 판의 진행(0~1). 저장된 판은 돌아올 때마다 한 번만 읽는다.
+  final _progress = <int, double?>{};
+
+  /// 게임 화면이 '다음 번호'로 바뀌면 처음 push의 기다림은 그때 끝난다. 그래서 이 화면이
+  /// 다시 맨 위가 되는 순간을 보고 읽는다.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final current = ModalRoute.isCurrentOf(context) ?? true;
+    if (current && !_current) _load();
+    _current = current;
+  }
+
+  void _load() {
+    final store = LocalStore.shared, last = store.lastPicture;
+    _cleared = store.clearedPictures;
+    _progress.clear();
+    _selected = max(0, pictureStages.indexWhere((s) => s.id == last));
+    _page = _selected ~/ _perPage;
+    if (_pages == null) {
+      _pages = PageController(initialPage: _page);
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_pages!.hasClients) _pages!.jumpToPage(_page);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _pages?.dispose();
+    super.dispose();
+  }
+
+  bool _done(int i) => _cleared.contains(pictureStages[i].id);
+
+  /// 푸는 중이면 열었거나 깃발을 꽂은 칸의 비율, 아니면 null.
+  double? _progressOf(int i) => _progress.putIfAbsent(i, () {
+        final stage = pictureStages[i];
+        final json = LocalStore.shared.pictureSave(stage.id);
+        if (json == null || _done(i)) return null;
+        final game = PictureGame(stage.puzzle), n = game.puzzle.length;
+        if (!game.restore(jsonDecode(json))) return null; // 판이 바뀐 옛 저장
+        return [for (var c = 0; c < n; c++) c]
+                .where((c) => !game.isClosed(c))
+                .length /
+            n;
+      });
+
+  /// 노란 버튼이 열 번호: 안 푼 번호면 그 번호, 푼 번호면 그 뒤(없으면 맨 앞)의 안 푼 번호.
+  int? get _next {
+    final n = pictureStages.length;
+    for (var k = 0; k < n; k++) {
+      final i = (_selected + k) % n;
+      if (!_done(i)) return i;
+    }
+    return null;
+  }
+
+  void _open(int index) {
     Haptics.tap();
-    await Navigator.of(context)
+    Navigator.of(context)
         .push(fadeRoute<void>((_) => PictureGameScreen(index: index)));
-    if (mounted) setState(() {});
   }
 
   @override
@@ -39,103 +113,320 @@ class _PictureListScreenState extends State<PictureListScreen> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-              child: _TopBar(title: '그림 지뢰찾기', subtitle: '시험판'),
+              padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+              child: TopBar(
+                  title: '지뢰 그림찾기',
+                  backLabel: '닫기',
+                  onBack: () => Navigator.of(context).pop()),
             ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                children: [
-                  _rules(t),
-                  const SizedBox(height: 16),
-                  for (var i = 0; i < pictureStages.length; i++) ...[
-                    _row(t, i),
-                    const SizedBox(height: 10),
+            Expanded(child: LayoutBuilder(builder: (context, box) {
+              // 번호판은 402 폭에서 칸 50·사이 12, 좁으면 칸을 줄인다.
+              final pitch = min(62.0, (box.maxWidth - 28) / _cols);
+              final label = MediaQuery.textScalerOf(context).scale(14);
+              final grid = 3 * (label + 3 + pitch - 12) + 2 * 11 + 3;
+              // 낮은 화면은 액자를 줄이고, 그래도 모자라면 스크롤된다.
+              final frame =
+                  (box.maxHeight - grid - 142).clamp(130.0, 312.0);
+              return SingleChildScrollView(
+                child: Column(
+                  children: [
+                    const SizedBox(height: 12),
+                    _frame(t, min(320, box.maxWidth - 40), frame),
+                    const SizedBox(height: 16),
+                    Center(
+                      child: Container(
+                        constraints: const BoxConstraints(maxWidth: 402),
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: _actions(t),
+                      ),
+                    ),
+                    const SizedBox(height: 32),
+                    SizedBox(
+                      height: grid,
+                      child: PageView.builder(
+                        controller: _pages,
+                        itemCount: (pictureStages.length / _perPage).ceil(),
+                        onPageChanged: (p) => setState(() => _page = p),
+                        itemBuilder: (_, p) => _numbers(t, p, pitch, label),
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    _dots(t),
+                    const SizedBox(height: 12),
                   ],
-                ],
-              ),
-            ),
+                ),
+              );
+            })),
           ],
         ),
       ),
     );
   }
 
-  Widget _rules(AppTheme t) {
-    const lines = [
-      '숫자는 모두 주변 8칸에 있는 지뢰의 수예요.',
-      '연 땅에는 늘 숫자가 나와요. 비어 있으면 주변에 지뢰가 없는 거예요.',
-      '깃발은 몇몇에만 숫자가 나와요. 뒤 번호로 갈수록 줄어요.',
-      '지뢰를 열면 목숨이 하나 줄어요.',
-      '깃발은 잘못 꽂아도 목숨이 줄지 않아요. 대신 알려 주지도 않아요. 숫자는 틀린 깃발에도 나올 수 있어요.',
-      '숫자를 누르면 주변 3×3이 노래지고, 깃발을 뺀 남은 지뢰 수가 나와요.',
-      '고른 숫자를 한 번 더 누르면 주변이 정리되고, 깃발이면 빠져요. 숫자가 없는 깃발은 깃발 모드에서 한 번에 빠져요.',
-      '남은 수가 0보다 작으면 어딘가 잘못 꽂은 깃발이 있는 거예요.',
-      '확대한 판은 손가락으로 밀어서 움직여요.',
-      '깃발을 꽂은 칸이 모여 그림이 돼요. 안전한 칸을 다 열면 완성이에요. 찍지 않아도 끝까지 풀 수 있어요.',
-    ];
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration:
-          SmoothBox(color: t.surface, borderRadius: BorderRadius.circular(16)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final l in lines)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: SfText('· $l',
-                  style: TextStyle(
-                      color: t.textSecondary, fontSize: 13, height: 1.35)),
-            ),
-        ],
+  /// 고른 번호의 그림 액자.
+  Widget _frame(AppTheme t, double width, double height) {
+    final stage = pictureStages[_selected];
+    final cols = stage.art.first.length, rows = stage.art.length;
+    final size = '$cols×$rows칸', progress = _progressOf(_selected);
+    final done = _done(_selected);
+    final small = TextStyle(
+        color: t.textSecondary, fontSize: 15, fontWeight: FontWeight.w500);
+    return Semantics(
+      container: true,
+      label: done
+          ? '${stage.name} 그림'
+          : '${progress == null ? '아직 안 푼 그림' : '푸는 중인 그림'}, $size',
+      excludeSemantics: true,
+      child: Container(
+        width: width,
+        height: height,
+        padding: const EdgeInsets.all(16),
+        alignment: Alignment.center,
+        decoration: SmoothBox(
+          color: t.cellOpen, // 그림의 바탕과 같은 색
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: const [
+            BoxShadow(
+                color: Color(0x1A000000), blurRadius: 14, offset: Offset(0, 3))
+          ],
+        ),
+        child: done
+            ? AspectRatio(
+                aspectRatio: cols / rows,
+                child: CustomPaint(painter: _ArtPainter(t, stage)))
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('?',
+                          textScaler: TextScaler.noScaling,
+                          style: TextStyle(
+                              color: t.border,
+                              fontSize: 112,
+                              height: 1.2,
+                              fontWeight: FontWeight.w800,
+                              fontFamily: roundedFont)),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (progress != null) ...[
+                    _bar(t.fill, progress, const Size(140, 8)),
+                    const SizedBox(height: 12),
+                  ],
+                  FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(progress == null ? size : '푸는 중 · $size',
+                          style: small)),
+                ],
+              ),
       ),
     );
   }
 
-  Widget _row(AppTheme t, int i) {
-    final s = pictureStages[i];
-    final done = LocalStore.shared.clearedPictures.contains(s.id);
-    return PlainButton(
-      onTap: () => _open(i),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration:
-            SmoothBox(color: t.fill, borderRadius: BorderRadius.circular(14)),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 48,
-              height: 48,
-              child: done
-                  ? CustomPaint(painter: _ArtPainter(t, s))
-                  : Center(
-                      child: SfIcon(CupertinoIcons.photo, 22, t.textTertiary)),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('${i + 1}번',
+  Widget _bar(Color track, double value, Size size) => ClipRRect(
+        borderRadius: BorderRadius.circular(size.height / 2),
+        child: Container(
+          width: size.width,
+          height: size.height,
+          color: track,
+          alignment: Alignment.centerLeft,
+          child: FractionallySizedBox(
+              widthFactor: value,
+              heightFactor: 1,
+              child: const ColoredBox(color: AppTheme.gold)),
+        ),
+      );
+
+  /// 액자 아래 줄 — 번호(푼 것만 이름도)와 풀기 버튼.
+  Widget _actions(AppTheme t) {
+    final done = _done(_selected), next = _next;
+    Widget button(String label, double width, Color fill, Color color,
+            int index) =>
+        Semantics(
+          container: true,
+          button: true,
+          label: label,
+          child: PlainButton(
+            onTap: () => _open(index),
+            child: ExcludeSemantics(
+              child: Container(
+                width: width,
+                height: 42,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                alignment: Alignment.center,
+                decoration: SmoothBox(
+                    color: fill, borderRadius: BorderRadius.circular(12)),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(label,
                       style: TextStyle(
-                          color: t.text,
-                          fontSize: 17,
+                          color: color,
+                          fontSize: done ? 14 : 15,
                           fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 3),
-                  Text(
-                      '${s.art.first.length}×${s.art.length}칸'
-                      '${LocalStore.shared.pictureSave(s.id) == null ? '' : ' · 푸는 중'}',
-                      style: TextStyle(
-                          color: t.textSecondary,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500)),
-                ],
+                ),
               ),
             ),
-            SfIcon(CupertinoIcons.chevron_right, 13, t.textTertiary,
-                bold: true),
-          ],
+          ),
+        );
+    return Row(
+      children: [
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+                '${_selected + 1}번'
+                '${done ? ' · ${pictureStages[_selected].name}' : ''}',
+                style: TextStyle(
+                    color: t.text, fontSize: 19, fontWeight: FontWeight.bold)),
+          ),
+        ),
+        const SizedBox(width: 8),
+        if (done) button('다시 풀기', 88, t.fill, t.text, _selected),
+        if (done && next != null) const SizedBox(width: 8),
+        if (next != null)
+          button('${next + 1}번 풀기', done ? 92 : 120, AppTheme.gold,
+              Colors.black, next),
+      ],
+    );
+  }
+
+  /// 번호판 한 쪽 — 6칸씩 3줄.
+  Widget _numbers(AppTheme t, int page, double pitch, double label) {
+    return Column(
+      children: [
+        for (var r = 0; r < 3; r++) ...[
+          if (r > 0) const SizedBox(height: 11),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (var c = 0; c < _cols; c++)
+                SizedBox(
+                  width: pitch,
+                  height: label + 3 + pitch - 12,
+                  child: switch (page * _perPage + r * _cols + c) {
+                    final i when i < pictureStages.length =>
+                      _number(t, i, pitch - 12, label),
+                    _ => null,
+                  },
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _number(AppTheme t, int i, double side, double label) {
+    final stage = pictureStages[i], selected = i == _selected;
+    final done = _done(i), progress = _progressOf(i);
+    return Semantics(
+      container: true,
+      button: true,
+      selected: selected,
+      label: '${i + 1}번, '
+          '${done ? stage.name : progress == null ? '안 풀었어요' : '푸는 중'}',
+      child: PlainButton(
+        onTap: () {
+          Haptics.tap();
+          setState(() => _selected = i);
+        },
+        child: ExcludeSemantics(
+          child: Column(
+            children: [
+              SizedBox(
+                height: label,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('${i + 1}',
+                      style: TextStyle(
+                          color:
+                              selected ? AppTheme.soloAccent : t.textSecondary,
+                          fontSize: 11,
+                          fontWeight:
+                              selected ? FontWeight.bold : FontWeight.w500)),
+                ),
+              ),
+              const SizedBox(height: 3),
+              SizedBox.square(
+                dimension: side,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  fit: StackFit.expand,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(3),
+                      alignment: Alignment.center,
+                      decoration: SmoothBox(
+                          color: done ? t.cellOpen : t.fill,
+                          borderRadius: BorderRadius.circular(8)),
+                      child: done
+                          ? AspectRatio(
+                              aspectRatio:
+                                  stage.art.first.length / stage.art.length,
+                              child: CustomPaint(painter: _ArtPainter(t, stage)))
+                          : FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('?',
+                                  style: TextStyle(
+                                      color: t.textTertiary,
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold))),
+                    ),
+                    if (progress != null)
+                      Positioned(
+                          left: 7,
+                          bottom: 5,
+                          child: _bar(
+                              t.fillElevated, progress, Size(side - 14, 4))),
+                    if (selected)
+                      Positioned(
+                        // 선은 가운데가 테두리에 걸린다 — 바깥 끝이 칸에서 3.
+                        left: -1.75,
+                        top: -1.75,
+                        right: -1.75,
+                        bottom: -1.75,
+                        child: DecoratedBox(
+                          decoration: SmoothBox(
+                              borderRadius: BorderRadius.circular(11),
+                              border: Border.all(
+                                  color: AppTheme.soloAccent, width: 2.5)),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _dots(AppTheme t) {
+    final count = (pictureStages.length / _perPage).ceil();
+    return Semantics(
+      container: true,
+      label: '$count쪽 중 ${_page + 1}쪽',
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: FittedBox(
+          fit: BoxFit.scaleDown, // 쪽이 많아도 화면을 넘지 않게
+          child: Row(
+            children: [
+              for (var p = 0; p < count; p++)
+                Container(
+                  width: 6,
+                  height: 6,
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: p == _page ? t.textSecondary : t.border),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -182,6 +473,38 @@ class _PictureGameScreenState extends State<PictureGameScreen>
   int? _denied;
   int _denials = 0;
 
+  /// 자동깃발을 쓸 숫자를 고르는 중.
+  bool probing = false;
+
+  /// 레이더가 막 연 칸 — 파란 테두리를 잠깐 보여 준다.
+  List<int> _scanned = const [];
+  int _scans = 0;
+
+  /// 이 판에서 더 쓸 수 있는 아이템 수.
+  int get _autoFlags => min(LocalStore.shared.ownedFlags,
+      PictureGame.maxItems - game.usedAutoFlags);
+  int get _radars => min(
+      LocalStore.shared.ownedRadars, PictureGame.maxItems - game.usedRadars);
+
+  /// 아래에 보여 주는 Tip. 칸을 누를 때마다 바뀌지 않게 뽑아 둔다.
+  String? _tip;
+
+  /// 지금 상황에 맞는 Tip들.
+  List<String> get _tips => [
+        flagMode
+            ? '길게 누르면 모드 변경하지 않고 열 수 있어요.'
+            : '길게 누르면 모드 변경하지 않고 깃발을 꽂을 수 있어요.',
+        if (zoomed) '손가락으로 밀면 판을 움직일 수 있어요.',
+        '숫자만큼 깃발을 꽂았으면 나머지는 모두 안전해요.',
+        '남은 지뢰와 닫힌 칸의 수가 같으면 모두 지뢰예요.',
+        '막히면 나란히 있는 두 숫자를 비교해 보세요.',
+        if (_autoFlags > 0 || _radars > 0) '막히면 아이템을 써 보세요.',
+      ];
+
+  /// 방금 것만 빼고 새로 뽑는다 — 판을 열거나 다시 시작할 때, 모드·확대가 바뀔 때.
+  void _newTip() =>
+      _tip = ((_tips..remove(_tip))..shuffle()).first;
+
   /// 완성 애니메이션이 끝났는지 — 끝난 뒤에 그림 이름과 버튼을 보여 준다.
   bool painted = false;
 
@@ -190,6 +513,8 @@ class _PictureGameScreenState extends State<PictureGameScreen>
   @override
   void initState() {
     super.initState();
+    LocalStore.shared.setLastPicture(stage.id);
+    _newTip();
     _view.addListener(_keepOnBoard);
     _zoomAnim = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 250))
@@ -208,13 +533,14 @@ class _PictureGameScreenState extends State<PictureGameScreen>
 
   Future<void> _askResume() async {
     _clock.stop();
-    final fresh = await showAppAlert<bool>(
+    final fresh = await showPopup<bool>(
       context,
+      icon: const AppIcon('⏸️', 50),
       title: '이어서 풀까요?',
       message: '풀던 판이 남아 있어요.',
       actions: const [
-        AlertAction('처음부터', true),
-        AlertAction('이어하기', false),
+        PopupAction('이어하기', CupertinoIcons.play_fill, false, primary: true),
+        PopupAction('처음부터', CupertinoIcons.arrow_clockwise, true),
       ],
     );
     if (!mounted) return;
@@ -244,20 +570,23 @@ class _PictureGameScreenState extends State<PictureGameScreen>
         _clock.start();
         selected = _before = null;
         flagMode = true;
-        painted = _focused = false;
+        painted = _focused = probing = false;
         _denied = null;
+        _scanned = const [];
+        _newTip();
       });
 
   /// 얼굴 버튼. 오래 푼 판이 실수로 날아가지 않게 손댄 판이면 한 번 묻는다.
   Future<void> _tapFace() async {
     if (LocalStore.shared.pictureSave(stage.id) != null) {
-      final fresh = await showAppAlert<bool>(
+      final fresh = await showPopup<bool>(
         context,
+        icon: const AppIcon('🔄', 50),
         title: '처음부터 다시 풀까요?',
         message: '지금까지 푼 것이 지워져요.',
         actions: const [
-          AlertAction('취소', false, isCancel: true),
-          AlertAction('다시 풀기', true, destructive: true),
+          PopupAction('계속 풀기', CupertinoIcons.play_fill, false, primary: true),
+          PopupAction('다시 풀기', CupertinoIcons.arrow_clockwise, true),
         ],
       );
       if (fresh != true || !mounted) return;
@@ -267,7 +596,11 @@ class _PictureGameScreenState extends State<PictureGameScreen>
 
   void _syncZoom() {
     final z = _view.value.getMaxScaleOnAxis() > 1.02;
-    if (mounted && z != zoomed) setState(() => zoomed = z);
+    if (!mounted || z == zoomed) return;
+    setState(() {
+      zoomed = z;
+      _newTip();
+    });
   }
 
   /// 확대 버튼의 배율. 큰 판은 칸이 누르기 좋은 크기가 될 때까지 키운다.
@@ -275,7 +608,10 @@ class _PictureGameScreenState extends State<PictureGameScreen>
 
   void _toggleZoom() {
     final p = game.puzzle;
-    setState(() => zoomed = !zoomed);
+    setState(() {
+      zoomed = !zoomed;
+      _newTip();
+    });
     _zoomTween = Matrix4Tween(
         begin: _view.value.clone(),
         end: zoomed
@@ -289,6 +625,7 @@ class _PictureGameScreenState extends State<PictureGameScreen>
   /// 3×3 안에 깃발을 꽂거나 빼면 남은 수가 바로 바뀐다.
   void _tap(int i) {
     if (game.won || game.lost) return;
+    if (probing) return _probe(i);
     if (!game.showsNumber(i)) {
       if (game.isClosed(i) || game.isFlag(i)) {
         _press(i, flag: flagMode);
@@ -315,11 +652,50 @@ class _PictureGameScreenState extends State<PictureGameScreen>
   void _longPress(Offset at) {
     final i = _cellAt(at);
     if (i == null || game.won || game.lost) return;
+    if (probing) return _probe(i);
     if (game.showsNumber(i)) {
       _did(game.settle(i), i);
     } else if (game.isClosed(i) || game.isFlag(i)) {
       _press(i, flag: !flagMode);
     }
+  }
+
+  /// 자동깃발을 [i]에 쓴다. 쓸 수 없는 칸이면 솔로처럼 그냥 해제하고 아이템은 줄지 않는다.
+  void _probe(int i) {
+    final move = game.autoFlag(i);
+    setState(() => probing = false);
+    if (move == PictureMove.flagged) {
+      LocalStore.shared.consumeFlag();
+      Haptics.success();
+    }
+    if (!_did(move, i)) Haptics.tap();
+  }
+
+  void _fireRadar() {
+    final cells = game.radar();
+    if (cells.isEmpty) return;
+    LocalStore.shared.consumeRadar();
+    Haptics.success();
+    setState(() {
+      _scanned = cells;
+      _scans++;
+    });
+    _did(PictureMove.opened, cells.first);
+    if (game.won || cells.any(_inView)) return;
+    _zoomTween = Matrix4Tween(
+        begin: _view.value.clone(),
+        end: _focusOn(cells.first, _view.value.getMaxScaleOnAxis()));
+    _zoomAnim.forward(from: 0);
+  }
+
+  /// [i] 칸의 가운데가 지금 화면에 보이는지.
+  bool _inView(int i) {
+    final p = game.puzzle;
+    final at = _viewSize.center(Offset.zero) +
+        Offset(i % p.cols + 0.5 - p.cols / 2, i ~/ p.cols + 0.5 - p.rows / 2) *
+            _cellSize;
+    return (Offset.zero & _viewSize)
+        .contains(MatrixUtils.transformPoint(_view.value, at));
   }
 
   int? _cellAt(Offset at) {
@@ -378,13 +754,14 @@ class _PictureGameScreenState extends State<PictureGameScreen>
   }
 
   Future<void> _showLost() async {
-    final again = await showAppAlert<bool>(
+    final again = await showPopup<bool>(
       context,
+      icon: const AppIcon('💔', 50),
       title: '목숨을 다 썼어요',
       message: '처음부터 다시 풀어 볼까요?',
       actions: const [
-        AlertAction('번호 고르기', false, isCancel: true),
-        AlertAction('다시 하기', true),
+        PopupAction('다시 하기', CupertinoIcons.arrow_clockwise, true, primary: true),
+        PopupAction('번호 고르기', Icons.grid_view_sharp, false),
       ],
     );
     if (!mounted) return;
@@ -400,36 +777,71 @@ class _PictureGameScreenState extends State<PictureGameScreen>
         fit: StackFit.expand,
         children: [
           SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-              child: Column(
-                children: [
-                  _TopBar(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
+                  child: TopBar(
                     title: '${widget.index + 1}번',
-                    subtitle: '${stage.art.first.length}×${stage.art.length}칸',
-                    trailing: _hearts(t),
+                    backLabel: '닫기',
+                    onBack: () => Navigator.of(context).pop(),
+                    trailing: Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: _hearts(t)),
                   ),
-                  const SizedBox(height: 12),
-                  _header(),
-                  const SizedBox(height: 12),
-                  Expanded(child: _board()),
-                  const SizedBox(height: 12),
-                  // 판이 끝나도 보드 위치가 흔들리지 않게 높이를 고정한다.
-                  SizedBox(
-                      height: 132,
-                      child: painted
-                          ? _result(t)
-                          : game.won
-                              ? null
-                              : _guide(t)),
-                ],
-              ),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                    child: Column(
+                      children: [
+                        _header(),
+                        const SizedBox(height: 18),
+                        Expanded(child: _board()),
+                        const SizedBox(height: 12),
+                        // 판이 끝나도 보드 위치가 흔들리지 않게 높이를 고정한다.
+                        SizedBox(
+                            height: 132,
+                            child: painted
+                                ? _result(t)
+                                : game.won
+                                    ? null
+                                    : _guide(t)),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
+          // 묻는 창이 떠 있거나 판이 끝나면 숨긴다. 자리는 솔로와 같다(판과 아래 안내 사이).
+          if (!game.won &&
+              !game.lost &&
+              (ModalRoute.isCurrentOf(context) ?? true))
+            SafeArea(
+              right: false, // 손잡이는 화면 끝에 붙인다
+              child: Stack(children: [
+                ItemDock(
+                  solo: true,
+                  tickets: _autoFlags,
+                  ticketCap: PictureGame.maxItems,
+                  ticketsUsed: game.usedAutoFlags,
+                  isPlaying: true,
+                  probing: probing,
+                  onProbingChanged: (v) => setState(() {
+                    probing = v;
+                    selected = _before = null;
+                  }),
+                  radarTickets: _radars,
+                  radarCap: PictureGame.maxItems,
+                  radarsUsed: game.usedRadars,
+                  onRadar: _fireRadar,
+                ),
+              ]),
+            ),
           ToastOverlay(
               controller: _toast,
-              alignment: Alignment.topCenter,
-              padding: const EdgeInsets.only(top: 64)),
+              padding: const EdgeInsets.only(bottom: 64)), // 판 아래 안내 자리
         ],
       ),
     );
@@ -469,7 +881,10 @@ class _PictureGameScreenState extends State<PictureGameScreen>
               glow: true,
               onFill: AppTheme.dangerRed,
               onStroke: const Color.fromRGBO(255, 140, 115, 1),
-              onTap: () => setState(() => flagMode = !flagMode)),
+              onTap: () => setState(() {
+                    flagMode = !flagMode;
+                    _newTip();
+                  })),
           const Spacer(),
           StreamBuilder<void>(
               stream: _everySecond,
@@ -542,7 +957,7 @@ class _PictureGameScreenState extends State<PictureGameScreen>
       final board = SizedBox.fromSize(
         key: const ValueKey('board'),
         size: boardSize,
-        child: Stack(children: [
+        child: Stack(clipBehavior: Clip.none, children: [
           if (!painted)
             RawGestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -566,6 +981,18 @@ class _PictureGameScreenState extends State<PictureGameScreen>
               child: RepaintBoundary(
                   child: CustomPaint(
                       size: boardSize, painter: _BoardPainter(t, game, selected))),
+            ),
+          if (_scanned.isNotEmpty && !game.won)
+            IgnorePointer(
+              key: ValueKey('scan$_scans'),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 1, end: 0),
+                duration: const Duration(seconds: 2),
+                curve: const Interval(0.85, 1), // 보이다가 끝에만 스르르
+                onEnd: () => setState(() => _scanned = const []),
+                builder: (_, v, _) => CustomPaint(
+                    size: boardSize, painter: _ScanPainter(_scanned, cols, v)),
+              ),
             ),
           if (_denied case final d?)
             Positioned(
@@ -623,27 +1050,33 @@ class _PictureGameScreenState extends State<PictureGameScreen>
     });
   }
 
-  /// 아래 두 줄 안내 — 들여다보는 숫자가 있으면 그 셈을 보여 준다.
+  /// 아래 한 줄 Tip(솔로와 같은 모양). 보고 있는 숫자가 있으면 그에 맞는 것을, 아니면 뽑아 둔 것을
+  /// 보여 준다.
   Widget _guide(AppTheme t) {
-    final String text;
-    if (selected case final s?) {
-      final n = game.puzzle.mineCount[s], left = game.remaining(s);
-      text = '숫자 $n - 주변 깃발 ${n - left}개 = '
-          '${left < 0 ? '깃발이 ${-left}개 많아요' : '남은 지뢰 $left개'}\n'
-          '${game.flags.contains(s) ? '한 번 더 탭: 깃발 빼기 · 길게 누르기: 주변 정리' : '한 번 더 탭: 주변 정리'}';
-    } else {
-      text =
-          '${flagMode ? '🚩 깃발 모드 · 탭: 깃발 꽂기·빼기 · 길게 누르기: 칸 열기' : '탭: 칸 열기 · 길게 누르기: 깃발 꽂기·빼기'}\n'
-          '숫자 탭: 주변 보기${zoomed ? ' · 밀기: 판 이동' : ''}';
-    }
-    return Align(
+    if (!_tips.contains(_tip)) _newTip(); // 아이템을 다 써서 안 맞게 됐다
+    final s = selected;
+    final text = probing
+        ? '숫자를 누르면 주변 지뢰에 깃발이 꽂혀요.'
+        : s == null
+            ? _tip!
+            : game.remaining(s) < 0
+                ? '숫자가 빨개지면 주변에 잘못 꽂은 깃발이 있어요.'
+                : game.flags.contains(s)
+                    ? '한 번 더 누르면 깃발이 빠져요.'
+                    : '한 번 더 누르면 주변을 한꺼번에 정리해요.';
+    return Container(
       alignment: Alignment.bottomCenter,
-      child: SfText(text,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-              color: t.textSecondary,
-              fontSize: 13,
-              fontWeight: FontWeight.w500)),
+      padding: const EdgeInsets.only(bottom: 2),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: SfText('Tip. $text',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                color: t.textSecondary,
+                fontSize: 13,
+                height: 16 / 13,
+                fontWeight: FontWeight.w500)),
+      ),
     );
   }
 
@@ -816,58 +1249,31 @@ class _BoardPainter extends CustomPainter {
   bool shouldRepaint(_BoardPainter old) => true;
 }
 
-/// 닫기 버튼 + 가운데 제목 + 오른쪽 내용.
-class _TopBar extends StatelessWidget {
-  const _TopBar({required this.title, required this.subtitle, this.trailing});
-  final String title, subtitle;
-  final Widget? trailing;
+/// 레이더가 연 칸의 파란 테두리(칸 바로 바깥에 두른다).
+class _ScanPainter extends CustomPainter {
+  const _ScanPainter(this.cells, this.cols, this.opacity);
+  final List<int> cells;
+  final int cols;
+  final double opacity;
 
   @override
-  Widget build(BuildContext context) {
-    final t = AppTheme.of(context);
-    return Row(
-      children: [
-        SizedBox(
-          width: 84,
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Semantics(
-              label: '닫기',
-              button: true,
-              child: PlainButton(
-                onTap: () => Navigator.of(context).pop(),
-                child: Container(
-                  width: 36,
-                  height: 36,
-                  decoration:
-                      BoxDecoration(color: t.fill, shape: BoxShape.circle),
-                  child: SfIcon(CupertinoIcons.xmark, 15, t.textSecondary,
-                      bold: true),
-                ),
-              ),
-            ),
-          ),
-        ),
-        Expanded(
-          child: Column(children: [
-            Text(title,
-                style: TextStyle(
-                    color: t.text,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    fontFamily: roundedFont)),
-            const SizedBox(height: 1),
-            Text(subtitle,
-                style: TextStyle(
-                    color: t.textTertiary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600)),
-          ]),
-        ),
-        SizedBox(width: 84, child: trailing),
-      ],
-    );
+  void paint(Canvas canvas, Size size) {
+    final cell = size.width / cols, k = _lineScale(cell);
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2 * k
+      ..color = AppTheme.radarSky.withValues(alpha: opacity);
+    for (final i in cells) {
+      final box = Rect.fromLTWH(i % cols * cell, i ~/ cols * cell, cell, cell);
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(box.inflate(0.5 * k), Radius.circular(2 * k)),
+          line);
+    }
   }
+
+  @override
+  bool shouldRepaint(_ScanPainter old) =>
+      old.opacity != opacity || old.cells != cells;
 }
 
 /// 완성한 그림. [progress]가 0→1로 가면 왼쪽 위부터 대각선으로 숫자가
@@ -887,6 +1293,7 @@ class _ArtPainter extends CustomPainter {
         RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(8)));
     final rows = stage.art.length, cols = stage.art.first.length;
     final w = size.width / cols, h = size.height / rows;
+    final overlap = min(1, w * .15); // 작은 그림은 뭉개지지 않게 조금만
     for (var r = 0; r < rows; r++) {
       for (var c = 0; c < cols; c++) {
         final delay = (r + c) / (rows + cols - 2) * (1 - _pop);
@@ -897,8 +1304,8 @@ class _ArtPainter extends CustomPainter {
         canvas.drawRect(
             Rect.fromCenter(
                 center: Offset((c + 0.5) * w, (r + 0.5) * h),
-                width: (w + 1) * scale,
-                height: (h + 1) * scale),
+                width: (w + overlap) * scale,
+                height: (h + overlap) * scale),
             Paint()..color = stage.art[r][c] == '#' ? theme.cellFlag : theme.cellOpen);
       }
     }

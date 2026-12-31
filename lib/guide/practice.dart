@@ -8,9 +8,10 @@ import '../core/haptics.dart';
 import '../core/ui.dart';
 import '../core/theme.dart';
 import '../game/cell_view.dart';
+import '../game/game_header.dart';
 
 // 게임별 연습 보드(온보딩) — Swift TutorialPracticeView/GameOnboarding 이식.
-// 첫 진입 때 한 번 자동으로, 이후엔 모드 카드/탭의 ? 버튼으로 다시 볼 수 있다.
+// 가이드의 '연습해 보기' 버튼으로 연다.
 
 /// 연습 보드 좌표 (row, col).
 typedef PPos = (int, int);
@@ -18,7 +19,6 @@ typedef PPos = (int, int);
 /// 한 단계에서 해야 할 행동 — 이 행동을 해야 다음 단계로 넘어간다.
 enum PKind {
   tap, // 칸 열기 (지뢰면 일부러 밟아보기)
-  flagMode, // 깃발 모드 켜기
   flag, // 깃발 꽂기
   chord, // 숫자 탭 = 주변 일괄 열기
   info, // 읽고 [다음]
@@ -36,7 +36,6 @@ class PStep {
 /// 모드별 연습 보드 — 고정 보드 + 단계 목록. 규칙 차이(안개·프런티어·보물·파트너)는 옵션으로 켠다.
 class PracticeScript {
   const PracticeScript({
-    required this.emoji,
     required this.title,
     required this.rows,
     required this.cols,
@@ -51,7 +50,6 @@ class PracticeScript {
     this.fogRadius,
     this.mineResetRadius,
   });
-  final String emoji;
   final String title;
   final int rows;
   final int cols;
@@ -77,7 +75,6 @@ enum OnboardKind {
 
   PracticeScript get script => switch (this) {
         OnboardKind.solo => PracticeScript(
-            emoji: '🙂',
             title: '솔로',
             rows: 6,
             cols: 5,
@@ -85,10 +82,9 @@ enum OnboardKind {
             steps: [
               ..._basicSteps,
               const PStep(PKind.info, '🎉 클리어!',
-                  '지뢰가 아닌 칸을 모두 열면 승리예요. 더 많은 공식은 홈의 가이드에 있어요.'),
+                  '지뢰가 아닌 칸을 모두 열면 승리예요. 더 많은 공식은 가이드의 공략에 있어요.'),
             ]),
         OnboardKind.mine => PracticeScript(
-            emoji: '💣',
             title: '지뢰찾기 대전',
             rows: 6,
             cols: 5,
@@ -98,13 +94,12 @@ enum OnboardKind {
               const PStep(
                   PKind.info,
                   '같은 보드, 세 가지 승부',
-                  '🏃 스피드: 안전한 칸을 먼저 다 열면 승리\n'
-                      '⚔️ 지뢰 대결: 방금처럼 깃발로 맞힌 지뢰 +1, 틀린 깃발 −1\n'
-                      '🤝 합동: 둘이 함께 열고, 누구든 지뢰를 밟으면 함께 패배'),
+                  '🏃 스피드: 안전한 칸을 먼저 다 열면 승리. 한 사람이 지뢰를 밟으면, 남은 사람은 15초 안에 그 기록을 넘어야 이겨요.\n'
+                      '⚔️ 지뢰 대결: 깃발로 맞힌 지뢰 +1, 틀린 깃발 −1 (끝날 때 공개), 지뢰를 터뜨리면 상대 +1, 상대의 틀린 깃발을 빼면 +2, 맞는 깃발을 빼면 −3\n'
+                      '🤝 협동: 둘이 함께 열고, 누구든 지뢰를 밟으면 함께 패배'),
             ]),
         // 7×7 — 왼쪽 위 구석에서 출발해 가운데 💎까지. 지뢰를 일부러 밟아 '도로 닫힘'을 겪어 본다.
         OnboardKind.treasure => const PracticeScript(
-            emoji: '💎',
             title: '보물찾기',
             rows: 7,
             cols: 7,
@@ -118,20 +113,19 @@ enum OnboardKind {
                   '내 출발 구석(왼쪽 위)은 처음부터 열려 있어요. 금색 테두리 칸(이미 연 칸 옆)만 열 수 있어요. 반짝이는 칸을 열어 길을 이어가세요.',
                   at: (6, 2)),
               PStep(PKind.tap, '지뢰를 밟으면? 일부러 밟아봐요',
-                  '반짝이는 칸은 지뢰예요. 밟아도 게임오버는 아니니 눌러보세요!',
+                  '반짝이는 칸은 지뢰예요. 한 번 밟았다고 지지는 않으니 눌러보세요!',
                   at: (6, 0)),
               PStep(PKind.tap, '주변이 도로 닫혔어요',
-                  '지뢰를 밟으면 주변 5×5 칸이 다시 닫혀서 그만큼 시간을 잃어요. 반짝이는 칸을 열어 길을 다시 뚫으세요.',
+                  '혼자 할 땐 지뢰를 밟으면 주변 5×5 칸이 닫히고, 출발점과 끊긴 칸도 함께 닫혀요. 반짝이는 칸을 열어 길을 다시 뚫으세요.',
                   at: (4, 0)),
               PStep(PKind.tap, '가운데 보물을 열어요',
                   '💎 보물 칸이 금색 테두리 안에 들어왔어요. 먼저 여는 사람이 승리!',
                   at: (3, 3)),
               PStep(PKind.info, '🎉 보물 발견!',
-                  '온라인에선 상대가 반대편 구석에서 출발해요. 가운데로 갈수록 지뢰가 빽빽하고, 온라인에선 지뢰를 5번 밟으면 패배예요.'),
+                  '온라인에선 상대가 반대편 구석에서 출발해요. 가운데로 갈수록 지뢰가 빽빽해요. 온라인에선 칸이 닫히는 대신 3초 멈추고, 지뢰를 5번 밟으면 패배예요.'),
             ]),
         // 8×8 — 안개 속에서 오른쪽 위의 파트너 쪽으로 파 들어가, 파트너 칸과 맞닿으면 성공.
         OnboardKind.touch => const PracticeScript(
-            emoji: '🤝',
             title: '너에게 닿기를',
             rows: 8,
             cols: 8,
@@ -147,16 +141,16 @@ enum OnboardKind {
             fogRadius: 2,
             steps: [
               PStep(PKind.tap, '안개 속에서 길 뚫기',
-                  '내가 연 칸 주변만 보이고 나머지는 구름이에요. 파트너는 오른쪽 위 어딘가에 있어요. 반짝이는 칸을 열어 다가가세요.',
+                  '내가 연 칸 주변만 보이고 나머지는 안개에 가려요. 파트너는 오른쪽 위 어딘가에 있어요. 반짝이는 칸을 열어 다가가세요.',
                   at: (5, 2)),
               PStep(PKind.tap, '숨은 확성기 찾기',
-                  "반짝이는 칸을 열어보세요. 확성기 📣 칸을 열면 파트너 화면에 '여기서 울렸어요' 방향 화살표가 떠요.",
+                  '반짝이는 칸을 열어보세요. 확성기 📣 칸을 열면 파트너 화면에 소리가 난 쪽에서 물결이 퍼져요.',
                   at: (3, 4)),
               PStep(PKind.tap, '주황색 = 파트너',
                   '안개 안에 파트너가 연 칸과 깃발(주황)이 보여요. 내 칸이 파트너 칸과 위·아래·옆으로 맞닿으면 만나요!',
                   at: (2, 4)),
               PStep(PKind.info, '🎉 만났어요!',
-                  '둘 다 성공! 걸린 시간이 협동 랭킹에 올라가요. 지뢰를 밟으면 1.5초 멈추고 파트너 깃발 1개가 빠지니 조심하세요.'),
+                  '둘 다 성공! 걸린 시간이 랭킹에 올라가요. 지뢰를 밟으면 3초 멈추고 파트너 깃발 1개가 빠지니 조심하세요.'),
             ]),
       };
 
@@ -168,11 +162,8 @@ enum OnboardKind {
     PStep(PKind.tap, '칸을 탭해서 열어보세요',
         '반짝이는 칸을 탭하세요. 첫 칸은 절대 지뢰가 아니라서, 주변 빈 칸이 한꺼번에 열려요.',
         at: (5, 0)),
-    PStep(PKind.flagMode, '깃발 모드를 켜보세요',
-        "맨 위 '1' 주변에 닫힌 칸은 딱 하나뿐이에요. 그러니 그 칸이 지뢰! 위의 깃발 버튼을 눌러 깃발 모드를 켜세요.",
-        hint: (0, 1)),
     PStep(PKind.flag, '지뢰 칸에 깃발을 꽂으세요',
-        '반짝이는 칸을 탭하면 깃발이 꽂혀요. (깃발 모드를 끈 상태에선 길게 눌러도 꽂혀요.)',
+        "첫 칸을 열면 위의 깃발 모드가 저절로 켜져서 탭하면 깃발이 꽂혀요. 맨 위 '1' 주변에 닫힌 칸은 하나뿐이니 그 칸이 지뢰! 반짝이는 칸을 탭하세요.",
         at: (0, 2), hint: (0, 1)),
     PStep(PKind.chord, '숫자를 탭해 한꺼번에 열기',
         "이 '1' 주변 지뢰는 이미 깃발로 찾았어요. 숫자를 탭하면 남은 닫힌 칸이 한 번에 열려요.",
@@ -292,7 +283,7 @@ class PracticeBoard {
 
 // MARK: 진입 헬퍼
 
-/// 게임 시작. 연습 보드는 자동으로 띄우지 않고 ? 버튼(openPractice)으로만 연다.
+/// 게임 시작. 연습 보드는 자동으로 띄우지 않고 가이드의 '연습해 보기' 버튼(openPractice)으로만 연다.
 /// 원본 RootView.start: 큰 판(최고급)은 세로 기본 + 가로 허용. 게임 화면은 닫힐 때 세로로 되돌린다.
 void pushGame(
   BuildContext context,
@@ -306,7 +297,7 @@ void pushGame(
   (replace ? nav.pushReplacement : nav.push)(fadeRoute((_) => game()));
 }
 
-/// ? 버튼 — 연습 보드만 풀스크린으로 열고, 끝나면 닫는다.
+/// 연습 보드만 풀스크린으로 열고, 끝나거나 <를 누르면 닫는다(가이드의 보던 자리로).
 void openPractice(BuildContext context, OnboardKind kind) {
   presentFullScreen<void>(
       context,
@@ -315,45 +306,6 @@ void openPractice(BuildContext context, OnboardKind kind) {
             finishTitle: '닫기',
             onFinish: () => Navigator.of(ctx).pop(),
           ));
-}
-
-/// 모드 카드/탭 모서리의 작은 ? 버튼.
-class PracticeHelpButton extends StatelessWidget {
-  const PracticeHelpButton({super.key, required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = AppTheme.of(context);
-    return Semantics(
-      button: true,
-      label: '연습해 보기',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          Haptics.tap();
-          onTap();
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(5), // 누르기 쉽게 터치 영역을 넓힌다
-          child: Container(
-            width: 18,
-            height: 18,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: t.fillElevated,
-              shape: BoxShape.circle,
-              border: Border.all(
-                  color: t.border, strokeAlign: BorderSide.strokeAlignCenter),
-            ),
-            child: Text('?',
-                style: TextStyle(
-                    color: t.text, fontSize: 11, fontWeight: FontWeight.w800, fontFamily: roundedFont)),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 // MARK: 연습 보드 화면
@@ -368,7 +320,7 @@ class PracticeScreen extends StatefulWidget {
   });
   final PracticeScript script;
 
-  /// 마지막 단계 버튼 문구 — 첫 진입이면 "실전 시작하기", ? 버튼이면 "닫기".
+  /// 마지막 단계 버튼 문구.
   final String finishTitle;
   final VoidCallback onFinish;
 
@@ -392,7 +344,7 @@ class _PracticeScreenState extends State<PracticeScreen>
   PracticeScript get s => widget.script;
   PStep get step => s.steps[stepIndex];
   bool get isLast => stepIndex == s.steps.length - 1;
-  bool get usesFlags => s.steps.any((x) => x.kind == PKind.flagMode);
+  bool get usesFlags => s.steps.any((x) => x.kind == PKind.flag);
   // 340 = 화면 폭 안에 들어오는 보드 폭. 좁은 화면에서 넘치지 않게 실제 폭으로 한 번 더 줄인다.
   double get cellSize {
     final avail = MediaQuery.sizeOf(context).width - 40;
@@ -421,6 +373,7 @@ class _PracticeScreenState extends State<PracticeScreen>
         stepOnMine(p);
       } else {
         board.flood(p);
+        flagMode = usesFlags; // 실제 게임처럼 첫 칸을 열면 켜진다
         next();
       }
     } else if (step.kind == PKind.chord) {
@@ -460,36 +413,19 @@ class _PracticeScreenState extends State<PracticeScreen>
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
-    return Scaffold(
-      backgroundColor: t.bg,
-      body: SafeArea(
+    return PageScaffold(
+      title: '${s.title} 연습',
+      onBack: widget.onFinish,
+      child: SafeArea(
+        top: false,
         child: Align(
           alignment: Alignment.topCenter,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 460),
               child: Column(
                 children: [
-                  Row(children: [
-                    Expanded(
-                      child: SfText('${s.emoji} ${s.title} 연습',
-                          style: TextStyle(
-                              color: t.text,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800, fontFamily: roundedFont)),
-                    ),
-                    if (!isLast)
-                      PlainButton(
-                        onTap: widget.onFinish,
-                        child: Text('건너뛰기',
-                            style: TextStyle(
-                                color: t.textSecondary,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600)),
-                      ),
-                  ]),
-                  const SizedBox(height: 16),
                   _instructionCard(t),
                   const SizedBox(height: 18),
                   if (usesFlags) ...[
@@ -568,24 +504,20 @@ class _PracticeScreenState extends State<PracticeScreen>
       label: flagMode ? '깃발 모드 켜짐' : '깃발 모드 꺼짐',
       child: GestureDetector(
         onTap: () {
-          if (step.kind != PKind.flagMode && step.kind != PKind.flag) return;
+          if (step.kind != PKind.flag) return;
           Haptics.tap();
           setState(() => flagMode = !flagMode);
-          if (step.kind == PKind.flagMode && flagMode) next();
         },
-        child: Stack(children: [
-          Container(
-            width: 50,
-            height: 50,
-            decoration: SmoothBox(
-              color: flagMode ? _flagRed : t.fillElevated,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: SfIcon(CupertinoIcons.flag_fill, 22, flagMode ? Colors.white : t.textSecondary),
+        child: Container(
+          width: 50,
+          height: 50,
+          decoration: SmoothBox(
+            color: flagMode ? _flagRed : t.fillElevated,
+            borderRadius: BorderRadius.circular(10),
           ),
-          if (step.kind == PKind.flagMode)
-            Positioned.fill(child: _ring(12)),
-        ]),
+          child: SfIcon(CupertinoIcons.flag_fill, 22,
+              flagMode ? Colors.white : t.textSecondary),
+        ),
       ),
     );
   }

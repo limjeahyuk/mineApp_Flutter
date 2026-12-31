@@ -72,12 +72,13 @@ extension RaceRuleTitle on RaceRule {
   String get title => switch (this) {
         RaceRule.speed => '스피드',
         RaceRule.score => '지뢰 대결',
-        RaceRule.coop => '합동',
+        RaceRule.coop => '협동',
       };
   String get subtitle => switch (this) {
-        RaceRule.speed => '먼저 다 클리어하면 승',
-        RaceRule.score => '보드 끝났을 때 더 많이 찾으면 승',
-        RaceRule.coop => '둘이서 함께 모두 클리어',
+        RaceRule.speed =>
+          '상대보다 빨리 안전한 땅을 다 찾으면 승리해요! 한 사람이 지뢰를 밟으면, 남은 사람은 15초 안에 그 기록을 넘어야 이겨요.',
+        RaceRule.score => '같은 판에서 지뢰를 더 많이 찾은 사람이 승리해요.',
+        RaceRule.coop => '둘이 한 보드를 같이 풀어요.',
       };
 }
 
@@ -152,11 +153,14 @@ class OpponentStatus {
 
 enum RaceResult { win, lose, draw }
 
+/// 스피드: 한 사람이 지뢰를 밟은 뒤 남은 사람에게 주는 시간(초).
+const suddenSeconds = 15;
+
 /// 매칭 중 발생할 수 있는 오류
 enum MatchError implements Exception {
   roomNotFound('해당 코드의 방을 찾을 수 없어요'),
   roomFull('이미 다른 상대가 입장한 방이에요'),
-  cancelled('취소되었습니다'),
+  cancelled('취소했어요'),
   opponentLeft('상대가 게임에서 나갔어요'),
   noOpponent('상대를 찾지 못했어요. 잠시 후 다시 시도해 주세요');
 
@@ -212,6 +216,12 @@ abstract class MatchService {
       required int score});
   void pushReveal(List<int> safe, List<int> exploded);
   void pushFlag(int index, {required bool set});
+
+  /// 지뢰 대결: 상대 깃발을 뺐다 — 깃발 지우기와 점수 기록이 함께 가야 한다.
+  void pushFlagRemoval(int index);
+
+  /// 내가 보낸 공유 보드 동작이 모두 서버에 닿으면 끝난다.
+  Future<void> boardSynced() async {}
   void pushPing(int index) {}
   void pushFlagPenalty() {}
   void leave();

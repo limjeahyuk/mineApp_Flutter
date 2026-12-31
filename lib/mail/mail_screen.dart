@@ -5,9 +5,10 @@ import '../core/haptics.dart';
 import '../core/local_store.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
+import '../game/game_header.dart';
 import 'mail.dart';
 
-/// 선물함 시트 — Swift MailListView 이식. 운영이 보낸 선물을 최신순으로 보여주고,
+/// 선물함 화면 — Swift MailListView 이식. 운영이 보낸 선물을 최신순으로 보여주고,
 /// "받기"로 코인·아이템을 지급한다(로컬에 수령 표시 → 1회만).
 class MailScreen extends StatefulWidget {
   const MailScreen({super.key, this.service});
@@ -50,7 +51,7 @@ class _MailScreenState extends State<MailScreen> {
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
-    return SheetScaffold(
+    return PageScaffold(
       title: '선물함',
       child: !_loaded && _gifts.isEmpty
           ? Center(child: CupertinoActivityIndicator(color: t.textSecondary))

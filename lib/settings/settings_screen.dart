@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -6,9 +8,11 @@ import '../core/haptics.dart';
 import '../core/local_store.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
+import '../game/game_header.dart';
 import '../multiplayer/match_widgets.dart' show InviteLink;
+import '../shop/shop_screen.dart';
 
-/// 환경설정 시트 — Swift StartView.SettingsView 이식.
+/// 환경설정 화면 — Swift StartView.SettingsView 이식.
 /// 화면 테마(시스템/라이트/다크) + 색상 테마(스킨) 갤러리 + 공용 햅틱·깃발 진동 on/off.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -21,26 +25,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
   static const _accent = AppTheme.soloAccent; // (0.25,0.55,0.95)
   bool _hapticsOn = Haptics.isEnabled;
   bool _flagHapticsOn = Haptics.isFlagEnabled;
+  final _toast = ToastController();
+
+  @override
+  void dispose() {
+    _toast.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
-    return SheetScaffold(
-      title: '환경설정',
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _themeSection(t),
-            const SizedBox(height: 20),
-            const _ColorThemeGallery(),
-            const SizedBox(height: 20),
-            _hapticsSection(t),
-            const SizedBox(height: 20),
-            _infoSection(t),
-          ],
-        ),
+    // 업적 화면의 토스트와 같은 자리.
+    final toastBottom = max(0.0, 74 - MediaQuery.paddingOf(context).bottom);
+    return PageScaffold(
+      title: '설정',
+      trailing: CoinChip(
+          onTap: () => presentFullScreen(
+              context, (_) => const ShopScreen(initialTab: 1))),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _themeSection(t),
+                const SizedBox(height: 20),
+                _ColorThemeGallery(_toast),
+                const SizedBox(height: 20),
+                _hapticsSection(t),
+                const SizedBox(height: 20),
+                _infoSection(t),
+              ],
+            ),
+          ),
+          ToastOverlay(
+              controller: _toast,
+              padding: EdgeInsets.fromLTRB(16, 0, 16, toastBottom)),
+        ],
       ),
     );
   }
@@ -100,9 +124,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ],
         ),
-        const SizedBox(height: 8),
-        SfText('시스템은 기기 설정을 따르고, 라이트·다크는 그 모드로 고정돼요',
-            style: TextStyle(color: t.textTertiary, fontSize: 11)),
       ],
     );
   }
@@ -196,83 +217,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
 }
 
 /// 색상 테마(스킨) 갤러리 — 보유 테마는 탭으로 바로 적용, 미보유는 1000코인에 구매.
-class _ColorThemeGallery extends StatefulWidget {
-  const _ColorThemeGallery();
-
-  @override
-  State<_ColorThemeGallery> createState() => _ColorThemeGalleryState();
-}
-
-class _ColorThemeGalleryState extends State<_ColorThemeGallery> {
-  final LocalStore _s = LocalStore.shared;
-  final _toast = ToastController();
-
-  @override
-  void dispose() {
-    _toast.dispose();
-    super.dispose();
-  }
+class _ColorThemeGallery extends StatelessWidget {
+  const _ColorThemeGallery(this._toast);
+  final ToastController _toast;
+  LocalStore get _s => LocalStore.shared;
 
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
     return ListenableBuilder(
       listenable: Listenable.merge([_s, colorThemeNotifier]),
-      builder: (context, _) => Stack(
-        clipBehavior: Clip.none,
+      builder: (context, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(children: [
-                Text('색상 테마',
-                    style: TextStyle(
-                        color: t.textSecondary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600)),
-                const Spacer(),
-                const CoinIcon(size: 13),
-                const SizedBox(width: 4),
-                Text(formatNumber(_s.coins),
-                    style: TextStyle(
-                        color: t.textSecondary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold)),
-              ]),
-              const SizedBox(height: 10),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.all(2),
-                child: Row(children: [
-                  for (final theme in ColorTheme.all) ...[
-                    if (theme != ColorTheme.classic) const SizedBox(width: 12),
-                    _card(t, theme),
-                  ],
-                ]),
-              ),
-              const SizedBox(height: 10),
-              SfText('테마를 구매하면 앱 전체 색이 바뀌어요. 보유한 테마는 언제든 바꿀 수 있어요.',
-                  style: TextStyle(color: t.textTertiary, fontSize: 11)),
-            ],
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: -6,
-            child: ToastOverlay(
-                controller: _toast, padding: const EdgeInsets.only(bottom: 8)),
+          Text('색상 테마',
+              style: TextStyle(
+                  color: t.textSecondary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600)),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.all(2),
+            child: Row(children: [
+              for (final theme in ColorTheme.all) ...[
+                if (theme != ColorTheme.classic) const SizedBox(width: 12),
+                _card(context, t, theme),
+              ],
+            ]),
           ),
         ],
       ),
     );
   }
 
-  Widget _card(AppTheme t, ColorTheme theme) {
+  Widget _card(BuildContext context, AppTheme t, ColorTheme theme) {
     final accent = AppTheme(t.dark, theme).cellFlag;
     final owned = _s.ownsTheme(theme.id);
     final selected = ColorTheme.active.id == theme.id;
     return PlainButton(
-      onTap: () => _tap(theme),
+      onTap: () => _tap(context, theme),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         width: 96,
@@ -377,23 +361,57 @@ class _ColorThemeGalleryState extends State<_ColorThemeGallery> {
     );
   }
 
-  Future<void> _tap(ColorTheme theme) async {
+  Future<void> _tap(BuildContext context, ColorTheme theme) async {
     Haptics.tap();
     if (_s.ownsTheme(theme.id)) {
       selectColorTheme(theme.id);
       return;
     }
-    final ok = await showConfirmSheet(context,
-        title: '테마 구매',
-        message:
-            '‘${theme.name}’ 테마를 ${formatNumber(LocalStore.themeCost)}코인에 구매합니다.\n지금 ${formatNumber(_s.coins)}코인 보유 중이에요.',
-        confirmLabel: '${formatNumber(LocalStore.themeCost)}코인에 구매');
-    if (!ok) return;
     if (_s.coins < LocalStore.themeCost) {
       Haptics.error();
-      _toast.show('코인이 부족해요 · 상점에서 충전할 수 있어요');
+      _toast.show(coinShortMessage(LocalStore.themeCost));
       return;
     }
+    final t = AppTheme.of(context);
+    final price = formatNumber(LocalStore.themeCost);
+    final preview = AppTheme(t.dark, theme);
+    final ok = await showAskSheet<bool>(
+      context,
+      gap: 18,
+      actions: [
+        const SheetAction('취소', false),
+        SheetAction('$price 구매', true,
+            color: AppTheme.gold,
+            ink: goldInk,
+            icon: const CoinIcon(size: 16),
+            spoken: '$price코인으로 구매'),
+      ],
+      child: Column(children: [
+        // 카드의 미리보기(72×56)를 키운 것. 바탕이 시트와 비슷해 테두리를 두른다.
+        Container(
+          width: 90,
+          height: 70,
+          foregroundDecoration: SmoothBox(
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(color: preview.border)),
+          child: FittedBox(child: _preview(preview, true)),
+        ),
+        const SizedBox(height: 12),
+        SfText('‘${theme.name}’ 테마를 살까요?',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                color: t.text,
+                fontSize: 20,
+                height: 25 / 20,
+                fontWeight: FontWeight.bold)),
+        const SizedBox(height: 5),
+        SfText('사고 나면 ${formatNumber(_s.coins - LocalStore.themeCost)}코인이 남아요',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                color: t.textSecondary, fontSize: 14, height: 20 / 14)),
+      ]),
+    );
+    if (ok != true) return;
     if (_s.purchaseTheme(theme.id)) {
       Haptics.success();
       selectColorTheme(theme.id);

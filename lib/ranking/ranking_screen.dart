@@ -6,11 +6,12 @@ import '../core/haptics.dart';
 import '../core/local_store.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
+import '../game/game_header.dart';
 import '../progression/title.dart';
 import 'ranking_service.dart';
 
 /// 랭킹 화면 — Swift RankingView 이식.
-/// [솔로 랭킹 | 대전·협동] 세그먼트. 솔로는 난이도별 내 기록(로컬) + 전체 상위 기록(온라인)을
+/// [솔로 랭킹 | 멀티] 세그먼트. 솔로는 난이도별 내 기록(로컬) + 전체 상위 기록(온라인)을
 /// 좌우 스와이프로 넘기고, 대전·협동은 승패 전적 + 협동 최고 기록·전체 등수.
 class RankingScreen extends StatefulWidget {
   const RankingScreen({super.key, this.service});
@@ -83,68 +84,22 @@ class _RankingScreenState extends State<RankingScreen> {
   @override
   Widget build(BuildContext context) {
     final t = AppTheme.of(context);
-    return Material(
-      color: t.bg,
+    return PageScaffold(
+      title: '랭킹',
       child: Column(
         children: [
-          const SizedBox(height: 14),
-          _header(t),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           _segment(t),
           const SizedBox(height: 16),
-          Expanded(
-              child: SafeArea(
-                  top: false,
-                  child: _soloTab ? _soloContent(t) : _versusContent(t))),
+          Expanded(child: _soloTab ? _soloContent(t) : _versusContent(t)),
         ],
       ),
     );
   }
 
-  Widget _header(AppTheme t) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        children: [
-          PlainButton(
-            onTap: () => Navigator.of(context).maybePop(),
-            child: Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(color: t.fill, shape: BoxShape.circle),
-              child: SfIcon(CupertinoIcons.xmark, 15, t.textSecondary, bold: true),
-            ),
-          ),
-          const Spacer(),
-          SfText('🏆 랭킹',
-              style: TextStyle(
-                  color: t.text, fontSize: 20, fontWeight: FontWeight.w800, fontFamily: roundedFont)),
-          const Spacer(),
-          // 내 닉네임 표시(읽기 전용) — 변경은 '내 정보'에서.
-          Container(
-            height: 36,
-            constraints: const BoxConstraints(maxWidth: 130),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: SmoothBox(
-                color: t.fill, borderRadius: BorderRadius.circular(100)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const SfIcon(CupertinoIcons.person_crop_circle, 13, _gold),
-              const SizedBox(width: 5),
-              Flexible(
-                child: Text(_s.nickname,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        color: _gold,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600)),
-              ),
-            ]),
-          ),
-        ],
-      ),
-    );
-  }
+  /// 목록은 화면 끝까지 흐르고, 마지막 줄만 홈 막대 위로 올린다.
+  EdgeInsets get _listPadding => EdgeInsets.fromLTRB(
+      18, 4, 18, 24 + MediaQuery.viewPaddingOf(context).bottom);
 
   Widget _segment(AppTheme t) {
     Widget btn(bool solo, String label) {
@@ -181,7 +136,7 @@ class _RankingScreenState extends State<RankingScreen> {
         child: Row(children: [
           btn(true, '솔로 랭킹'),
           const SizedBox(width: 6),
-          btn(false, '대전·협동'),
+          btn(false, '멀티'),
         ]),
       ),
     );
@@ -237,7 +192,7 @@ class _RankingScreenState extends State<RankingScreen> {
             children: [
               for (final d in Difficulty.values)
                 SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
+                  padding: _listPadding,
                   child: Column(
                     children: [
                       _myRecordCard(t, d),
@@ -263,6 +218,7 @@ class _RankingScreenState extends State<RankingScreen> {
         border: Border.all(color: _accent(d).withValues(alpha: 0.35)),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -337,7 +293,7 @@ class _RankingScreenState extends State<RankingScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 24),
             child: Center(
-              child: SfText('아직 등록된 기록이 없어요.\n클리어하면 자동으로 등록됩니다.',
+              child: SfText('아직 등록된 기록이 없어요.\n클리어하면 자동으로 등록돼요.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: t.textTertiary, fontSize: 13)),
             ),
@@ -373,7 +329,7 @@ class _RankingScreenState extends State<RankingScreen> {
             child: SfText(_rankBadge(rank),
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                    color: rank <= 3 ? _gold : t.textSecondary,
+                    color: rank <= 3 ? t.goldText : t.textSecondary,
                     fontSize: 15,
                     fontWeight: FontWeight.w800, fontFamily: roundedFont)),
           ),
@@ -389,7 +345,7 @@ class _RankingScreenState extends State<RankingScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                            color: mine ? _gold : t.text,
+                            color: mine ? t.goldText : t.text,
                             fontSize: 15,
                             fontWeight:
                                 mine ? FontWeight.bold : FontWeight.w500)),
@@ -433,7 +389,7 @@ class _RankingScreenState extends State<RankingScreen> {
 
   Widget _versusContent(AppTheme t) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
+      padding: _listPadding,
       child: Column(
         children: [
           _raceStatsCard(t),
@@ -443,7 +399,7 @@ class _RankingScreenState extends State<RankingScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
             child: SfText(
-                '대전은 레이스·지뢰 대결의 승패가, 협동은 ‘너에게 닿기를’을 함께 클리어한 기록이 쌓여요.',
+                '전적에는 스피드·지뢰 대결의 승패만 들어가요.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                     color: t.textTertiary,
@@ -497,7 +453,7 @@ class _RankingScreenState extends State<RankingScreen> {
           const SizedBox(height: 12),
           Row(children: [
             _statItem(t, '${_s.raceWins}', '승',
-                const Color.fromRGBO(77, 199, 115, 1)),
+                t.readable(const Color.fromRGBO(77, 199, 115, 1))),
             _divider(t),
             _statItem(t, '${_s.raceLosses}', '패',
                 const Color.fromRGBO(235, 102, 97, 1)),
@@ -506,7 +462,7 @@ class _RankingScreenState extends State<RankingScreen> {
               _statItem(t, '${_s.raceDraws}', '무', t.textSecondary),
             ],
             _divider(t),
-            _statItem(t, '${_s.raceWinRate}%', '승률', _gold),
+            _statItem(t, '${_s.raceWinRate}%', '승률', t.goldText),
           ]),
         ],
       ),
@@ -529,7 +485,7 @@ class _RankingScreenState extends State<RankingScreen> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('너에게 닿기를 · 협동 최고',
+              Text('너에게 닿기를 최고 기록',
                   style: TextStyle(
                       color: t.textSecondary,
                       fontSize: 12,
@@ -559,8 +515,8 @@ class _RankingScreenState extends State<RankingScreen> {
                       fontWeight: FontWeight.w600)),
               const SizedBox(height: 2),
               Text('$_touchRank등',
-                  style: const TextStyle(
-                      color: _coopAccent,
+                  style: TextStyle(
+                      color: t.readable(_coopAccent),
                       fontSize: 20,
                       fontWeight: FontWeight.w800, fontFamily: roundedFont)),
             ]),

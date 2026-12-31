@@ -15,6 +15,7 @@ class BoardWidget extends StatefulWidget {
     required this.flagMode,
     this.probing = false,
     this.onProbe,
+    this.locked = false,
     this.zoomed = false,
     this.onZoomChanged,
   });
@@ -23,6 +24,9 @@ class BoardWidget extends StatefulWidget {
   final bool flagMode;
   final bool probing;
   final void Function(int r, int c)? onProbe;
+
+  /// 보기만 한다 — 아직 안 끝난 판이라도 칸이 눌리지 않는다(확대·이동은 된다).
+  final bool locked;
 
   /// 확대 버튼 상태. 핀치로 배율이 바뀌면 [onZoomChanged]로 알려 버튼과 맞춘다.
   final bool zoomed;
@@ -46,7 +50,21 @@ class _BoardWidgetState extends State<BoardWidget>
   Matrix4Tween _tween = Matrix4Tween();
   Size _viewport = Size.zero;
 
+  /// 마지막으로 만진 자리(확대 전 좌표) — 확대 버튼은 여기를 가운데로 키운다.
+  Offset? _touched;
+
   bool get _isZoomed => _view.value.getMaxScaleOnAxis() > 1.02;
+
+  @override
+  void initState() {
+    super.initState();
+    // 화면을 돌리면 판이 새로 만들어져 원래 크기로 돌아온다 — 켜져 있던 확대 버튼도 끈다.
+    if (widget.zoomed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncZoom();
+      });
+    }
+  }
 
   @override
   void didUpdateWidget(BoardWidget old) {
@@ -54,11 +72,15 @@ class _BoardWidgetState extends State<BoardWidget>
     // 버튼으로 바뀐 경우만 배율을 적용한다(핀치로 바뀐 값은 이미 화면과 같다).
     if (old.zoomed == widget.zoomed || widget.zoomed == _isZoomed) return;
     final s = widget.zoomed ? _buttonZoom : 1.0;
+    final center = _viewport.center(Offset.zero);
+    final focus = _touched ?? center;
     _tween = Matrix4Tween(
       begin: _view.value.clone(),
       end: Matrix4.diagonal3Values(s, s, 1)
-        ..setTranslationRaw(_viewport.width * (1 - s) / 2,
-            _viewport.height * (1 - s) / 2, 0),
+        ..setTranslationRaw(
+            (center.dx - focus.dx * s).clamp(_viewport.width * (1 - s), 0),
+            (center.dy - focus.dy * s).clamp(_viewport.height * (1 - s), 0),
+            0),
     );
     _anim.forward(from: 0);
   }
@@ -74,8 +96,7 @@ class _BoardWidgetState extends State<BoardWidget>
     if (_isZoomed != widget.zoomed) widget.onZoomChanged?.call(_isZoomed);
   }
 
-  double _fitSide(Size size) {
-    final cols = widget.game.cols, rows = widget.game.rows;
+  double _fitSide(Size size, int rows, int cols) {
     final side = [size.width / cols, size.height / rows, _maxCell]
         .reduce((a, b) => a < b ? a : b);
     return side < 1 ? 1 : side;
@@ -89,42 +110,42 @@ class _BoardWidgetState extends State<BoardWidget>
         game.state == GameState.won || game.state == GameState.lost;
     return LayoutBuilder(builder: (context, constraints) {
       final viewport = _viewport = constraints.biggest;
-      final cell = _fitSide(viewport);
+      // 세로로 긴 판을 가로 화면에서 볼 땐 눕혀서 그린다 — 그대로 두면 칸이 너무 작아진다.
+      final turned =
+          viewport.width > viewport.height && game.rows > game.cols;
+      final (rows, cols) =
+          turned ? (game.cols, game.rows) : (game.rows, game.cols);
+      final cell = _fitSide(viewport, rows, cols);
       return ClipRect(
-        child: InteractiveViewer(
-          transformationController: _view,
-          onInteractionStart: (_) => _anim.stop(),
-          onInteractionUpdate: (_) => _syncZoom(),
-          onInteractionEnd: (_) => _syncZoom(),
-          minScale: 1,
-          maxScale: _maxZoom,
-          child: SizedBox(
-            width: viewport.width,
-            height: viewport.height,
-            child: Center(
-              child: ColoredBox(
-                color: t.boardLine,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (var r = 0; r < game.rows; r++)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (var c = 0; c < game.cols; c++)
-                            CellView(
-                              cell: game.grid[r][c],
-                              gameEnded: gameEnded,
-                              flagMode: widget.flagMode,
-                              size: cell,
-                              probing: widget.probing,
-                              onProbe: () => widget.onProbe?.call(r, c),
-                              onReveal: () => game.reveal(r, c),
-                              onFlag: () => game.toggleFlag(r, c),
-                            ),
-                        ],
-                      ),
-                  ],
+        child: Listener(
+          onPointerDown: (e) => _touched = _view.toScene(e.localPosition),
+          child: InteractiveViewer(
+            transformationController: _view,
+            onInteractionStart: (_) => _anim.stop(),
+            onInteractionUpdate: (_) => _syncZoom(),
+            onInteractionEnd: (_) => _syncZoom(),
+            minScale: 1,
+            maxScale: _maxZoom,
+            child: SizedBox(
+              width: viewport.width,
+              height: viewport.height,
+              child: Center(
+                child: ColoredBox(
+                  color: t.boardLine,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var y = 0; y < rows; y++)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (var x = 0; x < cols; x++)
+                              _cell(turned ? x : y, turned ? rows - 1 - y : x,
+                                  cell, gameEnded),
+                          ],
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -132,5 +153,19 @@ class _BoardWidgetState extends State<BoardWidget>
         ),
       );
     });
+  }
+
+  Widget _cell(int r, int c, double size, bool gameEnded) {
+    final game = widget.game;
+    return CellView(
+      cell: game.grid[r][c],
+      gameEnded: gameEnded,
+      flagMode: widget.flagMode,
+      size: size,
+      probing: widget.probing,
+      onProbe: () => widget.onProbe?.call(r, c),
+      onReveal: () => widget.locked ? null : game.reveal(r, c),
+      onFlag: () => widget.locked ? null : game.toggleFlag(r, c),
+    );
   }
 }

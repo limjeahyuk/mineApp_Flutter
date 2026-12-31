@@ -3,9 +3,11 @@ import 'dart:math';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../core/haptics.dart';
 import '../core/theme.dart';
 import '../core/types.dart';
 import '../core/ui.dart';
+import 'stun.dart';
 import 'treasure_model.dart';
 
 /// 보물찾기 보드 렌더링 — 솔로/멀티 공용. Swift TreasureBoardView 이식.
@@ -48,6 +50,10 @@ class _TreasureBoardState extends State<TreasureBoard>
   int _lastHits = 0;
   int _lastSeed = 0;
 
+  /// 내가 마지막으로 연 칸(화면 기준 행·열) — '내 자리' 버튼이 여기로 데려간다.
+  (int, int) _mine = (0, 0);
+  final _hint = ToastController();
+
   TreasureModel get game => widget.game;
 
   @override
@@ -56,6 +62,10 @@ class _TreasureBoardState extends State<TreasureBoard>
     _lastHits = game.minesHit;
     _lastSeed = game.seed;
     game.addListener(_onGame);
+    // 화면 크기를 알아야 보물 방향을 그릴 수 있다 — 첫 배치 뒤에 한 번 더 그린다.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
@@ -79,6 +89,7 @@ class _TreasureBoardState extends State<TreasureBoard>
     _h.dispose();
     _v.dispose();
     _shake.dispose();
+    _hint.dispose();
     super.dispose();
   }
 
@@ -87,29 +98,142 @@ class _TreasureBoardState extends State<TreasureBoard>
     if (game.minesHit != _lastHits) {
       _lastHits = game.minesHit;
       if (game.minesHit > 0) _shake.forward(from: 0);
+      _hint.value = null; // 같은 자리에 지뢰 안내가 뜬다
     }
     // 새 판이면 출발점(좌상단)으로.
     if (game.seed != _lastSeed) {
       _lastSeed = game.seed;
+      _mine = (0, 0);
       if (_h.hasClients) _h.jumpTo(0);
       if (_v.hasClients) _v.jumpTo(0);
     }
   }
 
-  void _scrollToCenter() {
+  void _scrollToCenter() => _scrollTo(game.center, game.center);
+
+  void _scrollTo(int row, int col) {
     if (!mounted || !_h.hasClients || !_v.hasClients) return;
-    final step = _cell + _gap;
-    final mid = _pad + game.center * step + _cell / 2;
-    void go(ScrollController s) {
-      final target = (mid - s.position.viewportDimension / 2)
+    void go(ScrollController s, int i) {
+      final target = (_middleOf(i) - s.position.viewportDimension / 2)
           .clamp(0.0, s.position.maxScrollExtent);
       s.animateTo(target,
           duration: const Duration(milliseconds: 400), curve: Curves.easeInOut);
     }
 
-    go(_h);
-    go(_v);
+    go(_h, col);
+    go(_v, row);
   }
+
+  static double _middleOf(int i) => _pad + i * (_cell + _gap) + _cell / 2;
+
+  void _open(int r, int c, int dr, int dc) {
+    final d = game.grid[r][c];
+    if (_tooFar(r, c)) return;
+    game.tap(r, c);
+    if (d.isRevealed) _mine = (dr, dc);
+  }
+
+  void _flag(int r, int c) {
+    if (!game.grid[r][c].isFlagged && _tooFar(r, c)) return;
+    game.toggleFlag(r, c);
+  }
+
+  /// 아직 닿지 않은 칸이면 왜 안 열리는지 알려 준다.
+  bool _tooFar(int r, int c) {
+    if (game.state != GameState.playing || game.stunned) return false;
+    if (game.isFrontier(r, c)) return false;
+    _hint.show('금색 테두리 칸만 열거나 깃발을 꽂을 수 있어요');
+    return true;
+  }
+
+  /// 왼쪽 아래 '내 자리로' 버튼과, 보물이 안 보일 때 오른쪽 아래 모서리의 보물 표시.
+  Widget _guides(AppTheme t) => AnimatedBuilder(
+        animation: Listenable.merge([_h, _v]),
+        builder: (_, _) {
+          final ready = [_h, _v].every(
+              (s) => s.hasClients && s.position.hasViewportDimension);
+          if (!ready) return const SizedBox.shrink();
+          final view = Offset(
+              _h.position.viewportDimension, _v.position.viewportDimension);
+          final mid = _middleOf(game.center);
+          final to = Offset(mid - _h.offset - view.dx / 2,
+              mid - _v.offset - view.dy / 2);
+          // 보물이 화면 밖으로 벗어난 거리 — 0이면 막 보이는 자리.
+          final out =
+              max(to.dx.abs() - view.dx / 2, to.dy.abs() - view.dy / 2);
+          final seen = out < 0;
+          return Stack(clipBehavior: Clip.none, children: [
+            Positioned(
+              left: 8,
+              bottom: 8,
+              child: _guideButton(
+                '내 자리로',
+                () => _scrollTo(_mine.$1, _mine.$2),
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: t.surface,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: t.border),
+                    boxShadow: [
+                      BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.25),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2))
+                    ],
+                  ),
+                  child: Center(child: SfIcon(sfMyLocation, 18, t.text)),
+                ),
+              ),
+            ),
+            Positioned(
+              right: 1,
+              bottom: 1,
+              child: IgnorePointer(
+                ignoring: seen,
+                child: ExcludeSemantics(
+                  excluding: seen,
+                  child: AnimatedOpacity(
+                    opacity: seen ? 0 : 1,
+                    duration: const Duration(milliseconds: 200),
+                    child: _guideButton(
+                      '보물 쪽 보기',
+                      _scrollToCenter,
+                      CustomPaint(
+                        size: const Size.square(_TreasurePin.side),
+                        // 끝은 늘 보물 쪽(8방향) — 시작한 자리에서는 오른쪽 아래.
+                        painter: _TreasurePin(
+                            (to.direction / (pi / 4)).round() * pi / 4,
+                            (out / 400).clamp(0, 1)),
+                        child: const Padding(
+                          // 다이아(38.75)는 동그라미 한가운데
+                          padding:
+                              EdgeInsets.all(_TreasurePin.center - 38.75 / 2),
+                          child: AppIcon('💎', 38.75 / 1.2),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ]);
+        },
+      );
+
+  Widget _guideButton(String label, VoidCallback onTap, Widget child) =>
+      Semantics(
+        button: true,
+        label: label,
+        child: PlainButton(
+          onTap: () {
+            Haptics.tap();
+            onTap();
+          },
+          child: child,
+        ),
+      );
 
   (int, int) _flip(int r, int c) => widget.flipped
       ? (game.size - 1 - r, game.size - 1 - c)
@@ -123,10 +247,23 @@ class _TreasureBoardState extends State<TreasureBoard>
     return AnimatedBuilder(
       animation: _shake,
       builder: (_, child) => Transform.translate(
-        offset: Offset(7 * sin(_shake.value * pi * 3), 0),
+        offset: Offset(3 * sin(_shake.value * pi * 3), 0),
         child: child,
       ),
-      child: ClipRRect(
+      child: Stack(children: [
+        Positioned.fill(child: _scroller(t, n, side)),
+        if (!widget.reviewing)
+          // 따로 그려서, 표시가 바뀌거나 흐려질 때 판까지 다시 그리지 않게 한다.
+          Positioned.fill(child: RepaintBoundary(child: _guides(t))),
+        Positioned.fill(
+            child: ToastOverlay(
+                controller: _hint,
+                padding: const EdgeInsets.only(bottom: 87))), // 보물 표시 위
+      ]),
+    );
+  }
+
+  Widget _scroller(AppTheme t, int n, double side) => ClipRRect(
         borderRadius: BorderRadius.circular(12),
         child: Container(
           color: t.boardLine,
@@ -169,6 +306,8 @@ class _TreasureBoardState extends State<TreasureBoard>
                               ],
                             ),
                           ),
+                          if (game.stunned && game.state == GameState.playing)
+                            Positioned.fill(child: StunBorders(_stunCells(n))),
                           for (final b in game.blasts)
                             Builder(builder: (_) {
                               final (dr, dc) = _flip(b.r, b.c);
@@ -193,14 +332,26 @@ class _TreasureBoardState extends State<TreasureBoard>
             ),
           ),
         ),
-      ),
-    );
-  }
+      );
+
+  /// 지금 노란 테두리가 있는 칸들.
+  List<Rect> _stunCells(int n) => [
+        for (var dr = 0; dr < n; dr++)
+          for (var dc = 0; dc < n; dc++)
+            if (_framed(_flip(dr, dc)))
+              Rect.fromCenter(
+                  center: Offset(_middleOf(dc), _middleOf(dr)),
+                  width: _cell,
+                  height: _cell),
+      ];
+
+  bool _framed((int, int) p) =>
+      !game.grid[p.$1][p.$2].isRevealed && game.isFrontier(p.$1, p.$2);
 
   Widget _cellView(AppTheme t, int dr, int dc) {
     final (r, c) = _flip(dr, dc); // 화면 → 모델
     final d = game.grid[r][c];
-    final frontier = !d.isRevealed && game.isFrontier(r, c);
+    final frontier = _framed((r, c));
     return RawGestureDetector(
       behavior: HitTestBehavior.opaque,
       gestures: {
@@ -213,9 +364,9 @@ class _TreasureBoardState extends State<TreasureBoard>
             } else if (game.grid[r][c].isRevealed) {
               game.chord(r, c); // 열린 숫자 탭 = 주변 일괄 열기(모드 무관)
             } else if (widget.flagMode) {
-              game.toggleFlag(r, c);
+              _flag(r, c);
             } else {
-              game.tap(r, c);
+              _open(r, c, dr, dc);
             }
           },
         ),
@@ -226,9 +377,9 @@ class _TreasureBoardState extends State<TreasureBoard>
           (rec) => rec.onLongPress = () {
             if (widget.probing || game.grid[r][c].isRevealed) return;
             if (widget.flagMode) {
-              game.tap(r, c);
+              _open(r, c, dr, dc);
             } else {
-              game.toggleFlag(r, c);
+              _flag(r, c);
             }
           },
         ),
@@ -254,14 +405,13 @@ class _TreasureBoardState extends State<TreasureBoard>
         Color.alphaBlend(c.withValues(alpha: a), base);
     if (d.isRevealed) {
       if (d.isTreasure) return over(t.cellOpen, _gold, 0.32);
-      if (d.exploded) return t.cellExploded;
-      // 상대가 연 칸은 상대 색으로 → "상대가 어디까지 왔는지" 한눈에 보인다.
-      return d.owner == FlagOwner.opponent
-          ? over(t.cellOpen, _opp, 0.30)
-          : t.cellOpen;
+      return d.exploded ? t.cellExploded : t.cellOpen;
     }
     if (d.isFlagged) return d.isGolden ? _gold : t.cellFlag;
-    return d.isTreasure ? over(t.cellClosed, _gold, 0.18) : t.cellClosed;
+    final closed =
+        d.isTreasure ? over(t.cellClosed, _gold, 0.18) : t.cellClosed;
+    // 상대가 지나간 자리 — 닫힌 칸 그대로, 상대 색만 옅게.
+    return d.trail ? over(closed, _opp, 0.26) : closed;
   }
 
   Widget? _label(AppTheme t, TrCell d) {
@@ -384,4 +534,57 @@ class _TreasureBlastState extends State<_TreasureBlast>
       ),
     );
   }
+}
+
+/// 보물 표시의 바탕 — 흰 바탕·검은 테두리 동그라미에서 [angle] 쪽 끝만 둥글게 뾰족한 물방울.
+/// 어느 판·어느 밝기에서도 같은 모양이라 색을 테마에서 가져오지 않는다.
+class _TreasurePin extends CustomPainter {
+  _TreasurePin(this.angle, this.k);
+  final double angle; // 끝이 가리키는 쪽
+  final double k; // 보물까지 남은 거리 — 1 멀다(뾰족), 0 막 보이기 직전(뭉툭)
+
+  static const side = 73.56;
+  static const center = 35.5; // 동그라미 가운데(왼쪽 위에서)
+
+  Path get shape {
+    // 가장 가까울 때도 완전한 동그라미가 되지 않고 끝이 살짝 남는다.
+    final p = 0.45 + 0.55 * k;
+    // 큰 동그라미와 끝 동그라미를 접선으로 잇는다. 두 반지름의 차와 거리가 함께 줄어
+    // 접선 각도가 늘 같으므로(27.5 - 8 = 0.625 × 31.2) 어느 단계에서도 꺾이지 않는다.
+    final beta = acos(0.625);
+    return Path()
+      ..arcTo(
+          Rect.fromCircle(
+              center: Offset.fromDirection(angle, 31.2 * p),
+              radius: 27.5 - 19.5 * p),
+          angle - beta,
+          2 * beta,
+          true)
+      ..arcTo(Rect.fromCircle(center: Offset.zero, radius: 27.5), angle + beta,
+          2 * (pi - beta), false)
+      ..close();
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.translate(center, center);
+    final drop = shape;
+    Paint line(Color c, double w) => Paint()
+      ..color = c
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawPath(
+        drop.shift(const Offset(0, 5)),
+        line(Colors.black.withValues(alpha: 0.28), 10.5)
+          ..style = PaintingStyle.fill
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7));
+    canvas.drawPath(drop, line(Colors.white.withValues(alpha: 0.7), 10.5));
+    canvas.drawPath(drop, Paint()..color = Colors.white);
+    canvas.drawPath(drop, line(const Color(0xFF1D1E1F), 2.5));
+  }
+
+  @override
+  bool shouldRepaint(_TreasurePin old) =>
+      old.angle != angle || old.k != k;
 }
