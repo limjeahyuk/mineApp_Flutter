@@ -18,6 +18,7 @@ class BoardWidget extends StatefulWidget {
     this.locked = false,
     this.zoomed = false,
     this.onZoomChanged,
+    this.cover = Size.zero,
   });
 
   final GameModel game;
@@ -32,6 +33,10 @@ class BoardWidget extends StatefulWidget {
   final bool zoomed;
   final ValueChanged<bool>? onZoomChanged;
 
+  /// 판 자리의 오른쪽 아래 구석을 덮는 것(떠 있는 깃발 버튼)의 크기.
+  /// 판이 여기에 걸리면 아래를 그만큼 비우고, 그래서 칸이 너무 작아지면 밀어 올릴 수 있게 한다.
+  final Size cover;
+
   @override
   State<BoardWidget> createState() => _BoardWidgetState();
 }
@@ -39,6 +44,7 @@ class BoardWidget extends StatefulWidget {
 class _BoardWidgetState extends State<BoardWidget>
     with SingleTickerProviderStateMixin {
   static const _maxCell = 64.0;
+  static const _minCell = 18.0; // 버튼 자리를 비우느라 이보다 작아지지는 않게
   static const _maxZoom = 4.0;
   static const _buttonZoom = 2.5; // 버튼으로 확대했을 때 배율
 
@@ -115,7 +121,16 @@ class _BoardWidgetState extends State<BoardWidget>
           viewport.width > viewport.height && game.rows > game.cols;
       final (rows, cols) =
           turned ? (game.cols, game.rows) : (game.rows, game.cols);
-      final cell = _fitSide(viewport, rows, cols);
+      var cell = _fitSide(viewport, rows, cols);
+      final cover = widget.cover;
+      final covered =
+          (viewport.width + cols * cell) / 2 > viewport.width - cover.width &&
+              (viewport.height + rows * cell) / 2 >
+                  viewport.height - cover.height;
+      final small = _fitSide(
+          Size(viewport.width, viewport.height - cover.height), rows, cols);
+      final makeRoom = covered && small >= _minCell;
+      if (makeRoom) cell = small;
       return ClipRect(
         child: Listener(
           onPointerDown: (e) => _touched = _view.toScene(e.localPosition),
@@ -126,7 +141,10 @@ class _BoardWidgetState extends State<BoardWidget>
             onInteractionEnd: (_) => _syncZoom(),
             minScale: 1,
             maxScale: _maxZoom,
-            child: SizedBox(
+            boundaryMargin: EdgeInsets.only(
+                bottom: covered && !makeRoom ? cover.height : 0),
+            child: Container(
+              padding: EdgeInsets.only(bottom: makeRoom ? cover.height : 0),
               width: viewport.width,
               height: viewport.height,
               child: Center(

@@ -307,6 +307,8 @@ class _VersusScreenState extends State<VersusScreen>
                         probing: probing,
                         onProbe: _handleProbe,
                         locked: vm.flow == RaceFlow.finished,
+                        // 깃발 버튼(64, 오른쪽 20·아래 12)이 판 자리를 덮는 만큼 + 여유 8
+                        cover: const Size(84, 72),
                       ),
                       if (sudden != null)
                         Positioned(

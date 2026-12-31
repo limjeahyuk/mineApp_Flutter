@@ -217,20 +217,23 @@ class _CoopScreenState extends State<CoopScreen> {
                   children: [
                     AppIcon('🤝', 13),
                     const SizedBox(width: 6),
-                    Flexible(
-                      child: Text('${withWa(vm.opponentName)} 길을 뚫어 만나기',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              color: t.textSecondary,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600)),
+                    Expanded(
+                      child: Row(children: [
+                        Flexible(
+                          child: Text('${withWa(vm.opponentName)} 길을 뚫어 만나기',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  color: t.textSecondary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600)),
+                        ),
+                        if (vm.opponentTitle.isNotEmpty) ...[
+                          const SizedBox(width: 6),
+                          TitleBadge(name: vm.opponentTitle, size: 8),
+                        ],
+                      ]),
                     ),
-                    if (vm.opponentTitle.isNotEmpty) ...[
-                      const SizedBox(width: 6),
-                      TitleBadge(name: vm.opponentTitle, size: 8),
-                    ],
-                    const Spacer(),
                     if (g.minesHit > 0)
                       SfText('💣 ${g.minesHit}',
                           style: const TextStyle(

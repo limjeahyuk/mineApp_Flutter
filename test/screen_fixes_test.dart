@@ -850,48 +850,77 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
-  testWidgets('대전: 큰 판에서 깃발 버튼에 가린 구석 칸도 확대해서 누를 수 있다', (tester) async {
+  testWidgets('대전: 큰 판의 오른쪽 아래 칸도 1배와 확대에서 모두 깃발 버튼에 안 가리고 눌린다',
+      (tester) async {
     mockSavedPrefs({});
     await LocalStore.init();
-    useScreen(tester, const Size(402, 874));
-    const safe = EdgeInsets.only(top: 62, bottom: 34);
-    await tester.pumpWidget(MaterialApp(
-        builder: (c, child) => MediaQuery(
-            data: MediaQuery.of(c).copyWith(padding: safe, viewPadding: safe),
-            child: child!),
-        home: VersusScreen(
-            mode: RaceMode.bot(Difficulty.expert, RaceRule.speed))));
-    for (var i = 0; i < 6; i++) {
-      await tester.pump(const Duration(milliseconds: 900));
-    }
-    final button = find.byType(CircleFlagToggle);
-    expect(tester.getRect(button), const Rect.fromLTWH(318, 764, 64, 64));
-    final corner = find.byType(CellView).last;
-    expect(tester.getRect(button).contains(tester.getCenter(corner)), isTrue);
+    for (final (size, safe, d, room) in const [
+      // room: 처음부터 안 가린다(아래를 비웠거나 눕힌 판). 아니면 1배에서 판을 밀어 올린다.
+      (Size(402, 874), EdgeInsets.fromLTRB(0, 62, 0, 34), Difficulty.expert, true),
+      (Size(402, 874), EdgeInsets.fromLTRB(0, 62, 0, 34), Difficulty.ultimate, false),
+      (Size(375, 667), EdgeInsets.only(top: 20), Difficulty.expert, false),
+      (Size(375, 667), EdgeInsets.only(top: 20), Difficulty.ultimate, false),
+      (Size(667, 375), EdgeInsets.zero, Difficulty.ultimate, true),
+    ]) {
+      useScreen(tester, size);
+      await tester.pumpWidget(MaterialApp(
+          key: UniqueKey(),
+          builder: (c, child) => MediaQuery(
+              data: MediaQuery.of(c).copyWith(padding: safe, viewPadding: safe),
+              child: child!),
+          home: VersusScreen(mode: RaceMode.bot(d, RaceRule.speed))));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 900));
+      }
+      final why = '$size ${d.name}';
+      final button = find.byType(CircleFlagToggle);
+      expect(tester.getRect(button).bottomRight,
+          Offset(size.width - 20, size.height - safe.bottom - 12));
+      final cells = find.byType(CellView);
+      Rect corner() => tester.getRect(cells.last);
+      bool hidden() => tester.getRect(button).overlaps(corner());
+      final board = tester.getRect(find.byType(BoardWidget));
+      Future<void> push(Offset by) async {
+        await tester.dragFrom(board.center, by);
+        await tester.pump(const Duration(milliseconds: 600));
+      }
 
-    // 두 손가락으로 벌리고, 오른쪽 아래 끝까지 민다.
-    final f1 = await tester.startGesture(const Offset(190, 500), pointer: 11);
-    final f2 = await tester.startGesture(const Offset(210, 500), pointer: 12);
-    for (var i = 1; i <= 10; i++) {
-      await f1.moveBy(const Offset(-15, 0));
-      await f2.moveBy(const Offset(15, 0));
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-    await f1.up();
-    await f2.up();
-    await tester.pump(const Duration(milliseconds: 300));
-    for (var i = 0; i < 6; i++) {
-      await tester.dragFrom(const Offset(250, 700), const Offset(-200, -400));
+      Future<void> flag() async {
+        final cell = tester.widget<CellView>(cells.last).cell;
+        final was = cell.isFlagged;
+        await tester.tapAt(corner().center);
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(cell.isFlagged, !was, reason: why);
+      }
+
+      expect(hidden(), !room, reason: why);
+      final side = corner().width;
+      if (!room) await push(const Offset(0, -150));
+      expect(hidden(), isFalse, reason: why);
+      expect(corner().width, side);
+      await flag();
+
+      // 두 손가락으로 벌리고, 오른쪽 아래 끝까지 민다.
+      final at = board.center;
+      final f1 = await tester.startGesture(at - const Offset(10, 0), pointer: 11);
+      final f2 = await tester.startGesture(at + const Offset(10, 0), pointer: 12);
+      for (var i = 1; i <= 10; i++) {
+        await f1.moveBy(const Offset(-8, 0));
+        await f2.moveBy(const Offset(8, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await f1.up();
+      await f2.up();
       await tester.pump(const Duration(milliseconds: 300));
+      for (var i = 0; i < 12; i++) {
+        await push(const Offset(-120, -90));
+      }
+      expect(corner().width, greaterThan(side * 1.5));
+      expect(hidden(), isFalse, reason: why);
+      await flag();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
     }
-    final at = tester.getRect(corner).topLeft + const Offset(4, 4);
-    expect(tester.getRect(button).inflate(4).contains(at), isFalse);
-    final game = tester.widget<BoardWidget>(find.byType(BoardWidget)).game;
-    await tester.tapAt(at);
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(game.grid.last.last.isFlagged, isTrue);
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('너에게 닿기를: 깃발 버튼은 오른쪽 아래에 떠 있고, 게임 중에만 보인다', (tester) async {
